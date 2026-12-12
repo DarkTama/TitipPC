@@ -97,7 +97,7 @@ internal static class TunnelChecks
             vps.Send(new Call("n-1", "device.linked", JsonDocument.Parse($$"""{"childSid":"{{kakak.Sid}}","childName":"Kakak","deviceId":"d9","deviceName":"Pixel 8","pending":false}""").RootElement.Clone()));
             Debug.Assert(vps.Next("reply", TimeSpan.FromSeconds(10)) is { } lr && lr.GetProperty("ok").GetBoolean(), "device.linked is acknowledged");
             Debug.Assert(EventRepository.GetEvents(DateTime.Now.AddMinutes(-5), DateTime.Now.AddMinutes(1)).Any(e => e.EventType == EventType.DEVICE_LINKED && e.Details == "Pixel 8" && e.UserSid == kakak.Sid), "DEVICE_LINKED event written");
-            Debug.Assert(Encoding.UTF8.GetString(ViaTunnel("GET", "/api/admin/dashboard", new TunnelIdentity("admin"), null).Body!).Contains("\"newDevices\":[{") , "Dashboard carries newDevices");
+            Debug.Assert(Encoding.UTF8.GetString(ViaTunnel("GET", "/api/admin/dashboard", new TunnelIdentity("admin"), null).Body!).Contains("\"newDevices\"") == false, "Dashboard no longer carries newDevices");
             vps.Send(new Call("n-2", "device.revoked", JsonDocument.Parse($$"""{"childSid":"{{kakak.Sid}}","deviceId":"d9","deviceName":"Pixel 8"}""").RootElement.Clone()));
             vps.Next("reply", TimeSpan.FromSeconds(10));
             Debug.Assert(EventRepository.GetEvents(DateTime.Now.AddMinutes(-5), DateTime.Now.AddMinutes(1)).Any(e => e.EventType == EventType.DEVICE_REVOKED), "DEVICE_REVOKED event written");

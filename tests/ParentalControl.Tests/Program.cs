@@ -861,6 +861,7 @@ EnforcementChecks.Run();
 VpsMonitorChecks.Run();
 PortalIdentityChecks.Run();
 PcSessionChecks.Run();
+ParentalControl.Tests.Phase5.VpsDeclineChecks.Run();
 GuardChecks5.Run();
 ServiceDiChecks.Run();
 
