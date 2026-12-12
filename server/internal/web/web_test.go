@@ -1,32 +1,16 @@
 package web
 
 import (
-	"bytes"
 	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 )
 
-const wwwroot = "../../../src/ParentalControl.Service/wwwroot/css/"
-
-func TestSharedCSSMatchesPC(t *testing.T) {
-	for _, n := range []string{"tokens.css", "base.css"} {
-		pc, err := os.ReadFile(filepath.Join(wwwroot, n))
-		if err != nil {
-			t.Fatal(err)
-		}
-		mine, _ := files.ReadFile("assets/css/" + n)
-		if !bytes.Equal(pc, mine) {
-			t.Errorf("%s differs from the PC copy; run scripts/sync-assets.ps1", n)
-		}
-	}
-}
+// The shared CSS check against the PC copy is in assets_test.go.
 
 func TestI18nKeysMatchAndPagesUseKnownKeys(t *testing.T) {
 	load := func(l string) map[string]string {

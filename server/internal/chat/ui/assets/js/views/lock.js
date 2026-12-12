@@ -1,3 +1,4 @@
+import { formatTime } from '../datefmt.js';
 import { el } from '../dom.js';
 import { t } from '../i18n.js';
 
@@ -26,7 +27,7 @@ export function showLock(ctx, { onUnlocked }) {
       msg.dataset.kind = 'error';
       if (e.code === 'pin_locked') {
         const until = e.data && e.data.lockedUntil ? new Date(e.data.lockedUntil * 1000) : null;
-        msg.textContent = until ? t('chat.lock.locked_until', { time: until.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) }) : t('chat.lock.locked');
+        msg.textContent = until ? t('chat.lock.locked_until', { time: formatTime(until, document.documentElement.lang || 'id') }) : t('chat.lock.locked');
       } else if (e.code === 'wrong_pin') {
         const n = e.data && e.data.attemptsLeft;
         msg.textContent = n !== undefined ? t('chat.lock.wrong_left', { n }) : t('chat.lock.wrong');

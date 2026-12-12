@@ -11,9 +11,15 @@ const status = document.getElementById('status');
 const token = decodeURIComponent(location.hash.replace(/^#/, ''));
 if (token) history.replaceState(null, '', location.pathname);
 
+const errbox = document.getElementById('errbox');
+
+// Errors go in a box at the top of the card, where the eye already is; progress stays in the status line.
 function say(kind, key) {
-  status.dataset.kind = kind;
-  status.textContent = key ? t(key) : '';
+  const text = key ? t(key) : '';
+  errbox.hidden = !(kind === 'error' && text);
+  errbox.textContent = kind === 'error' ? text : '';
+  status.dataset.kind = kind === 'error' ? '' : kind;
+  status.textContent = kind === 'error' ? '' : text;
 }
 
 async function enroll() {
@@ -39,12 +45,11 @@ async function enroll() {
 
 await loadI18n();
 mountPrefs();
-if (!token) {
-  say('error', 'enroll.error_no_token');
-  btn.disabled = true;
-} else if (!supported()) {
-  say('error', 'enroll.error_unsupported');
-  btn.disabled = true;
+if (!token || !supported()) {
+  // Nothing can be done on this page: say why and what to do next, and do not show a dead button.
+  say('error', !token ? 'enroll.error_no_token' : 'enroll.error_unsupported');
+  if (!token) errbox.append(document.createElement('br'), document.createTextNode(t('enroll.next_step')));
+  document.getElementById('form').hidden = true;
 } else {
   nameInput.value = t('enroll.name_default');
   btn.addEventListener('click', enroll);

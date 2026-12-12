@@ -363,3 +363,91 @@ func TestLinkResetClearsOnlyEndedRequests(t *testing.T) {
 }
 
 func storeHash(s string) string { return store.Hash(s) }
+
+// The peek reply tells a mistyped code, a code that ran out and a code nobody issued apart,
+// so the phone can say which (LK-03).
+func TestPeekTellsWrongFormatFromExpired(t *testing.T) {
+	e := newEnv(t)
+	code := func(rec *httptest.ResponseRecorder) string {
+		var out struct {
+			Code string `json:"code"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return out.Code
+	}
+	for _, short := range []string{"12", "12345", "1234567", "12ab56"} {
+		if rec := e.byCode("/api/vps/link/peek", short, "10.7.0.1"); rec.Code != 400 || code(rec) != CodeCodeFormat {
+			t.Errorf("%q: %d %s, want 400 %s", short, rec.Code, rec.Body, CodeCodeFormat)
+		}
+	}
+	if rec := e.byCode("/api/vps/link/peek", "000000", "10.7.0.2"); rec.Code != 404 || code(rec) != CodeLinkFailed {
+		t.Errorf("unknown code: %d %s", rec.Code, rec.Body)
+	}
+	_, issued := e.createLink(sid)
+	e.advance(2*time.Minute + time.Second)
+	if rec := e.byCode("/api/vps/link/peek", issued, "10.7.0.3"); rec.Code != 404 || code(rec) != CodeLinkExpired {
+		t.Errorf("expired code: %d %s, want 404 %s", rec.Code, rec.Body, CodeLinkExpired)
+	}
+	// a link that was used is not "expired"
+	_, used := e.createLink(sid)
+	if rec := e.byCode("/api/vps/link/redeem", used, "10.7.0.4"); rec.Code != 200 {
+		t.Fatalf("redeem: %d", rec.Code)
+	}
+	e.advance(3 * time.Minute)
+	if rec := e.byCode("/api/vps/link/peek", used, "10.7.0.5"); code(rec) != CodeLinkFailed {
+		t.Errorf("used code: %s", rec.Body)
+	}
+}
+
+// "Batalkan permintaan": a pending phone withdraws; the device ends as superseded, the admin's card
+// closes through OnSuperseded and the cookie goes. Nothing else is touched.
+func TestLinkCancelWithdrawsAPendingPhone(t *testing.T) {
+	e := newEnv(t)
+	var superseded []string
+	e.s.OnSuperseded = func(_ context.Context, id string) { superseded = append(superseded, id) }
+	cancel := func(c *http.Cookie, origin2 string) (*httptest.ResponseRecorder, bool) {
+		req := httptest.NewRequest("POST", "/api/vps/link/cancel", nil)
+		req.Header.Set("Origin", origin2)
+		if c != nil {
+			req.AddCookie(c)
+		}
+		rec := httptest.NewRecorder()
+		e.mux.ServeHTTP(rec, req)
+		cleared := false
+		for _, k := range rec.Result().Cookies() {
+			cleared = cleared || (k.Name == CookieName && k.MaxAge < 0)
+		}
+		return rec, cleared
+	}
+	// a foreign origin is refused and changes nothing
+	c := e.pendingLink("10.8.0.1")
+	id := e.deviceID(c)
+	if rec, _ := cancel(c, "https://evil.test"); rec.Code != 403 || e.statusOf(id) != StatusPending {
+		t.Fatalf("foreign origin: %d %s", rec.Code, e.statusOf(id))
+	}
+	rec, cleared := cancel(c, origin)
+	if rec.Code != 200 || !cleared || !strings.Contains(rec.Body.String(), `"cancelled":true`) {
+		t.Fatalf("cancel: %d %s cleared=%v", rec.Code, rec.Body, cleared)
+	}
+	if got := e.statusOf(id); got != StatusSuperseded {
+		t.Fatalf("status %s, want superseded", got)
+	}
+	if len(superseded) != 1 || superseded[0] != id {
+		t.Fatalf("OnSuperseded saw %v, want [%s]", superseded, id)
+	}
+	// the phone is unlinked now, and a second cancel finds nothing
+	if got := e.status(c); got.Status != StatusSuperseded {
+		t.Errorf("status after cancel %q", got.Status)
+	}
+	if rec, cleared := cancel(c, origin); rec.Code != 200 || cleared || strings.Contains(rec.Body.String(), `"cancelled":true`) {
+		t.Errorf("second cancel: %d %s", rec.Code, rec.Body)
+	}
+	// an active phone is not cancellable
+	live := e.seed("cancel-live", sid, StatusActive)
+	if rec, cleared := cancel(live, origin); rec.Code != 200 || cleared {
+		t.Errorf("active: %d cleared=%v", rec.Code, cleared)
+	}
+	if e.statusOf("cancel-live") != StatusActive {
+		t.Error("active phone changed")
+	}
+}

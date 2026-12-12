@@ -2,29 +2,34 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/v/assets/css/tokens.css">
+<link rel="stylesheet" href="/v/assets/css/base.css">
+<link rel="stylesheet" href="/v/assets/css/vps.css">
 <title>Hubungkan HP</title>
-<link rel="stylesheet" href="/v/link.css">
 </head>
 <body>
-<main>
-  <div class="card">
+<main class="page">
+  <section class="panel">
     <h1 data-i18n="link.title">Hubungkan HP</h1>
-    <p id="status" class="muted" data-i18n="link.loading">Memeriksa kode...</p>
-    <form id="form" hidden>
+    <p id="status" class="muted" role="status" aria-live="polite" data-i18n="link.loading">Memeriksa kode...</p>
+    <form id="form" class="stack" hidden>
       <p id="ask"></p>
-      <label for="deviceName" data-i18n="link.deviceName">Nama HP</label>
-      <input id="deviceName" name="deviceName" maxlength="40" autocomplete="off">
-      <button id="go" type="submit" data-i18n="link.button">Hubungkan</button>
+      <div>
+        <label class="field-label" for="deviceName" data-i18n="link.deviceName">Nama HP</label>
+        <input id="deviceName" name="deviceName" class="field" maxlength="40" autocomplete="off">
+      </div>
+      <button id="go" type="submit" class="btn btn-primary btn-block" data-i18n="link.button">Hubungkan</button>
     </form>
-    <div id="next" hidden>
-      <p><a id="nextLink" href="/" data-i18n="link.open">Buka halaman permintaan</a></p>
-      <button id="installBtn" type="button" class="secondary" hidden data-i18n="link.install">Pasang aplikasi</button>
+    <div id="next" class="stack" hidden>
+      <a id="nextLink" class="btn btn-primary btn-block" href="/" data-i18n="link.open">Buka halaman permintaan</a>
+      <button id="installBtn" type="button" class="btn btn-block" hidden data-i18n="link.install">Pasang aplikasi</button>
       <p class="muted" data-i18n="link.saveHint">Simpan halaman ini: menu browser → Tambahkan ke layar utama.</p>
     </div>
-    <p class="small"><a href="/v/unlinked.html" data-i18n="link.scanHere">Pindai dari halaman ini</a></p>
-  </div>
+    <a class="btn btn-text btn-block" href="/v/unlinked.html" data-i18n="link.scanHere">Pindai dari halaman ini</a>
+  </section>
 </main>
 <script type="module" src="/v/link.js"></script>
 </body>

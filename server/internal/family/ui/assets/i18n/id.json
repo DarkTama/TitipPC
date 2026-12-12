@@ -196,5 +196,6 @@
   "fam.adminBadge": "Admin",
   "fam.err.adminName": "Nama harus 1 sampai 40 karakter.",
   "fam.set.adminNameHint": "Nama ini juga dipakai di PC dan di semua pesan untuk anak. Mengubahnya butuh PC yang menyala.",
-  "fam.dash.link": "Dasbor"
+  "fam.dash.link": "Dasbor",
+  "fam.time.today": "Hari ini"
 }

@@ -3,6 +3,7 @@
 // The cookie that results belongs to this browser, which is the point.
 
 import { loadI18n, t } from "/v/assets/js/i18n.js";
+import { mountPrefs } from "/v/assets/js/prefs.js";
 import { parseLinkText, codeDigits } from "/v/assets/js/linkcore.js";
 import { peek, redeem, REDIRECT_MS } from "/v/assets/js/linkflow.js";
 import { startScan } from "/v/assets/js/scanner.js";
@@ -11,9 +12,11 @@ import { createStatusPoller, formatScanTime } from "/v/assets/js/linkstatus.js";
 import { captureInstallPrompt, isStandalone, isIOSDevice } from "/v/assets/chat/js/install.js";
 
 await loadI18n();
+mountPrefs(); // the same theme and language buttons as login and enroll
 
 const $ = (id) => document.getElementById(id);
 const status = $("status");
+const codeError = $("codeError");
 const views = ["choose", "scanner", "codeForm", "form", "done", "statusScreen"];
 let stopScan = null;
 let cred = null;      // { token } or { code } once peek said yes
@@ -29,15 +32,20 @@ function show(name) {
   for (const v of views) $(v).hidden = v !== name;
   const quiet = name === "done" || name === "statusScreen";
   $("iosSteps").hidden = !layout.iosSteps || quiet;
-  $("note").hidden = quiet || !layout.controls;
+  $("note").hidden = name !== "choose" || !layout.controls; // only on the first screen, never while typing a code
   $("title").hidden = name === "statusScreen";
 }
 
 function say(text, isError) {
   status.textContent = text;
   status.hidden = !text;
-  status.classList.toggle("error", !!isError);
-  status.classList.toggle("muted", !isError);
+  status.className = isError ? "notice notice-error" : "muted";
+}
+
+// A mistake in the code field sits right under the field, announced by its live region.
+function fieldError(text) {
+  codeError.textContent = text || "";
+  $("code").setAttribute("aria-invalid", text ? "true" : "false");
 }
 
 function endScan() {
@@ -56,11 +64,20 @@ async function begin(c) {
   say(t("link.loading"), false);
   const p = await peek(c);
   if (!p.ok) {
+    if (c.code) { // a typed code stays in its field with the reason under it
+      cred = null;
+      say("", false);
+      show("codeForm");
+      fieldError(t(p.key));
+      $("code").focus();
+      return;
+    }
     cred = null;
     show("choose");
     say(t(p.key), true);
     return;
   }
+  fieldError("");
   cred = c;
   childName = p.childName;
   say("", false);
@@ -94,14 +111,21 @@ $("cancelScan").addEventListener("click", () => {
 
 $("codeBtn").addEventListener("click", () => {
   say("", false);
+  fieldError("");
   show("codeForm");
   $("code").focus();
 });
 
+$("codeBack").addEventListener("click", () => {
+  fieldError("");
+  show("choose");
+});
+$("code").addEventListener("input", () => fieldError(""));
+
 $("codeForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const code = codeDigits($("code").value);
-  if (!code) { say(t("link.invalid"), true); $("code").focus(); return; }
+  if (!code) { fieldError(t("link.codeFormat")); $("code").focus(); return; }
   $("codeGo").disabled = true;
   await begin({ code });
   $("codeGo").disabled = false;
@@ -129,7 +153,6 @@ $("form").addEventListener("submit", async (ev) => {
   }
   show("done");
   say(t("link.done", { name: childName }), false);
-  $("nextLink").parentElement.hidden = false;
   // The install button needs the browser's prompt, which may arrive late: look now and once more.
   const offer = () => { $("installBtn").hidden = !installButtonAfterLink({ hasPrompt: installer.has(), ...env }); };
   offer();
@@ -159,7 +182,13 @@ function renderStatus(v) {
   endScan();
   say("", false);
   show("statusScreen");
+  const waiting = v.status === "pending";
   $("stTitle").textContent = t(v.titleKey);
+  $("stTitle").hidden = waiting; // while waiting, the pulsing line below says it
+  $("stPendingText").textContent = t(v.titleKey);
+  $("stPending").hidden = !waiting;
+  $("stHint").hidden = !waiting;
+  $("cancelReq").hidden = !waiting;
   const child = $("stChild");
   child.textContent = v.childName ? t("link.status.child", { name: v.childName }) : "";
   child.hidden = !v.childName;
@@ -194,6 +223,19 @@ $("retryBtn").addEventListener("click", async () => {
     await fetch("/api/vps/link/reset", { method: "POST", credentials: "same-origin" });
   } catch (e) { /* offline: the next visit asks again */ }
   $("retryBtn").disabled = false;
+  show("choose");
+  say("", false);
+});
+
+// "Batalkan permintaan": the server withdraws the pending device (the admin's card closes) and
+// drops the cookie; the phone goes back to the first screen.
+$("cancelReq").addEventListener("click", async () => {
+  poller.stop();
+  $("cancelReq").disabled = true;
+  try {
+    await fetch("/api/vps/link/cancel", { method: "POST", credentials: "same-origin" });
+  } catch (e) { /* offline: the request stays; the next visit asks again */ }
+  $("cancelReq").disabled = false;
   show("choose");
   say("", false);
 });

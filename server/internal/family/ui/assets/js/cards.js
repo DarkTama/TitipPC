@@ -4,6 +4,8 @@
 // The server (family/cards.go, links.go) is the authority. These helpers only decide
 // what the page offers; a refused decision still comes back as an error code.
 
+import { formatDateTime } from './datefmt.js';
+
 export const CARD_KINDS = Object.freeze(['extra_time', 'schedule', 'day_off', 'turn', 'link']);
 export const MAX_PARTIAL_SCHEDULE_MINUTES = 480;
 export const MAX_REASON_CHARS = 200;
@@ -90,16 +92,12 @@ export function cardDetail(card) {
   };
 }
 
-// formatLinkedAt shows when a phone was scanned (unix seconds) as a local date and time,
+// formatLinkedAt shows when a phone was scanned (unix seconds) as "Sen, 14 Des 15.00",
 // so two cards for the same child can be told apart. '' when the time is unknown.
 export function formatLinkedAt(seconds, locale) {
   const n = Number(seconds);
   if (!Number.isFinite(n) || n <= 0) return '';
-  try {
-    return new Date(n * 1000).toLocaleString(locale || undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  } catch (e) {
-    return new Date(n * 1000).toISOString().slice(0, 16).replace('T', ' ');
-  }
+  return formatDateTime(n, locale);
 }
 
 // partialError checks an admin's partial approval before it is sent.

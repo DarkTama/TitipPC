@@ -588,10 +588,11 @@ func TestWrongCodeIsGenericAndLimited(t *testing.T) {
 			first = rec.Body.String()
 		}
 	}
-	// Malformed input looks the same as a wrong code.
-	if rec := e.byCode("/api/vps/link/peek", "12ab56", "10.5.0.9"); rec.Code != 404 || rec.Body.String() != first {
-		t.Fatalf("malformed: %d %s vs %s", rec.Code, rec.Body, first)
+	// Malformed input is named as such (LK-03): the format reveals nothing about any real code.
+	if rec := e.byCode("/api/vps/link/peek", "12ab56", "10.5.0.9"); rec.Code != 400 || !strings.Contains(rec.Body.String(), CodeCodeFormat) {
+		t.Fatalf("malformed: %d %s", rec.Code, rec.Body)
 	}
+	_ = first
 	// The sixth lookup from this IP is refused, even with the right code.
 	if rec := e.byCode("/api/vps/link/peek", code, "10.5.0.1"); rec.Code != 429 {
 		t.Fatalf("sixth: %d", rec.Code)

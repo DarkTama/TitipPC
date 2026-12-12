@@ -15,6 +15,7 @@ import { remainingView, countdownParts, weekRows, localDate } from './timeleft.j
 import { qrSvg } from './qr.js';
 import { ASK_KINDS, buildAsk, errorKey, newClientId, queuedAnswer } from './asks.js';
 import { historyItems } from './requests.js';
+import { formatDay, formatHM } from './datefmt.js';
 
 // h builds an element. props: className, attrs, on (listeners), value, checked, disabled, hidden.
 // Children may be strings, nodes, arrays or null/false (skipped).
@@ -43,29 +44,41 @@ function chip(state) {
   return h('span', { className: 'chip chip-' + tone, text: t(key) });
 }
 
-// sheet opens a small panel inside root with a title, body nodes and buttons.
-// It returns close(). Buttons: [{label, primary, onClick}].
+// sheet opens a real bottom sheet (a modal over the tab bar; a centred card on a wide screen) with a
+// title, body nodes and buttons. It is the same .sheet-backdrop / .sheet the chat app uses, so a form
+// is never hidden behind the tab bar (CH-01). It returns { close, showError }; Esc and a tap on the
+// backdrop close it. Buttons: [{label, primary, danger, onClick}]. `root` keeps the old call shape.
 function sheet(root, title, body, buttons = []) {
-  const err = h('p', { className: 'error', hidden: true, attrs: { role: 'alert' } });
-  const panel = h('section', { className: 'sheet', attrs: { role: 'dialog', 'aria-label': title } },
-    h('h3', { text: title }),
-    body,
-    err,
-    h('div', { className: 'actions' },
+  const prev = document.activeElement;
+  const err = h('p', { className: 'sheet-error', hidden: true, attrs: { role: 'alert' } });
+  const panel = h('section', { className: 'sheet', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': title } },
+    h('div', { className: 'sheet-head' }, h('h2', { className: 'sheet-title', text: title })),
+    h('div', { className: 'sheet-body' }, body, err),
+    h('div', { className: 'sheet-actions' },
       buttons.map((b) => h('button', {
-        className: b.primary ? 'primary' : 'secondary',
+        className: b.primary ? 'btn btn-primary' : b.danger ? 'btn btn-danger' : 'btn',
         text: b.label,
+        attrs: { type: 'button' },
         on: { click: () => b.onClick(showError) },
       }))));
+  const backdrop = h('div', { className: 'sheet-backdrop' }, panel);
   function showError(key) {
     err.textContent = t(key);
     err.hidden = false;
   }
-  root.prepend(panel);
-  return {
-    close: () => panel.remove(),
-    showError,
-  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  backdrop.addEventListener('pointerdown', (e) => { if (e.target === backdrop) close(); });
+  document.addEventListener('keydown', onKey);
+  function close() {
+    document.removeEventListener('keydown', onKey);
+    backdrop.remove();
+    if (prev && prev.isConnected && prev.focus) prev.focus();
+  }
+  // On the body, not inside the thread or the tab: no scroll container or transform can hide it.
+  (document.body || root).append(backdrop);
+  const first = panel.querySelector('input, textarea, select');
+  if (first) first.focus();
+  return { close, showError };
 }
 
 function minutesInput(value, label) {
@@ -94,8 +107,8 @@ export function renderCard({ payload, role, pcOnline, api, onChanged }) {
   if (detail.decidedMinutes !== null && state.current !== 'pending') {
     facts.push(t('fam.card.granted', { minutes: detail.decidedMinutes }));
   }
-  if (detail.start && detail.end) facts.push(t('fam.card.window', { start: detail.start, end: detail.end }));
-  if (detail.targetDate) facts.push(t('fam.card.date', { date: detail.targetDate }));
+  if (detail.start && detail.end) facts.push(t('fam.card.window', { start: formatHM(detail.start, document.documentElement.lang || 'id'), end: formatHM(detail.end, document.documentElement.lang || 'id') }));
+  if (detail.targetDate) facts.push(t('fam.card.date', { date: formatDay(detail.targetDate, document.documentElement.lang || 'id') }));
   if (detail.deviceName) facts.push(t('fam.card.device', { name: detail.deviceName }));
   if (detail.oldDeviceName) facts.push(t('fam.card.oldDevice', { name: detail.oldDeviceName }));
   if (detail.linkedAt) facts.push(t('fam.card.linkedAt', { when: formatLinkedAt(detail.linkedAt, document.documentElement.lang) }));
@@ -178,7 +191,7 @@ export function renderCard({ payload, role, pcOnline, api, onChanged }) {
         { label: t('fam.card.cancel'), onClick: () => sh.close() },
         {
           label: t('fam.card.decline'),
-          primary: true,
+          danger: true,
           onClick: async (showError) => {
             const bad = reasonError(reasonInput.value);
             if (bad) return showError(bad);
@@ -247,7 +260,7 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
 
   // refresh(true) is the timer / frame / visibility refresh: it leaves an open ask form alone.
   async function refresh(auto = false) {
-    if (auto && askHost.querySelector('.sheet')) return;
+    if (auto && document.querySelector('.sheet-backdrop')) return;
     const [res, reqRes] = await Promise.all([api.snapshot(), api.requests ? api.requests() : Promise.resolve(null)]);
     if (!res.ok) {
       view.replaceChildren(h('p', { className: 'error', text: t(errorKey(res.body && res.body.code)) }));
@@ -280,20 +293,20 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
       } else {
         countdown.hidden = true;
         staticLine.hidden = false;
-        staticLine.textContent = v.asOfHM ? t('fam.time.perHM', { time: v.asOfHM }) : t('fam.time.unknown');
+        staticLine.textContent = v.asOfHM ? t('fam.time.perHM', { time: formatHM(v.asOfHM, document.documentElement.lang || 'id') }) : t('fam.time.unknown');
       }
     };
     tick();
     if (timer) clearInterval(timer);
     timer = setInterval(tick, 1000);
 
+    const lang = document.documentElement.lang || 'id';
     const rows = weekRows(mine.week, mine.today?.date).map((d) => h('li', { className: d.isToday ? 'today' : '' },
-      h('span', { text: d.date }),
-      h('span', { text: t('fam.time.dayLine', { minutes: d.minutes, start: d.start, end: d.end }) }),
-      d.isException ? h('span', { className: 'chip chip-neutral', text: t('fam.time.exception') }) : null));
+      h('span', { className: 'week-day', text: formatDay(d.date, lang, { now: nowFn() }), attrs: d.isToday ? { 'data-today': t('fam.time.today') } : {} }),
+      h('span', { className: 'week-plan', text: t('fam.time.dayLine', { minutes: d.minutes, start: formatHM(d.start, lang), end: formatHM(d.end, lang) }) + (d.isException ? ' · ' + t('fam.time.exception') : '') })));
 
     const askRow = h('div', { className: 'actions wrap' }, ASK_KINDS.map((k) => h('button', {
-      className: 'secondary',
+      className: 'btn',
       text: t('fam.ask.' + k),
       disabled: k === 'turn' && !pcOnline,
       attrs: k === 'turn' && !pcOnline ? { title: t('fam.card.pcOff') } : {},
@@ -308,7 +321,7 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
       countdown,
       staticLine,
       h('p', { text: t('fam.time.window', {
-        start: today.start || '--:--', end: today.end || '--:--',
+        start: today.start ? formatHM(today.start, lang) : '--:--', end: today.end ? formatHM(today.end, lang) : '--:--',
       }) }),
       h('h3', { text: t('fam.time.week') }),
       h('ul', { className: 'week' }, rows),
@@ -369,7 +382,7 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
         showError(errorKey(res.body && res.body.code));
       };
       sh = sheet(askHost, t('fam.ask.' + kind), h('div', { className: 'stack' }, fields), [
-        { label: t('fam.card.cancel'), onClick: () => { askHost.replaceChildren(); } },
+        { label: t('fam.card.cancel'), onClick: () => sh.close() },
         { label: t('fam.ask.send'), primary: true, onClick: send },
       ]);
     }
@@ -408,7 +421,7 @@ export async function mountAdminChildren(root, { api = makeApi(), nowFn = () => 
 
   // refresh(true) is the timer / frame / visibility refresh: it leaves an open sheet alone.
   async function refresh(auto = false) {
-    if (auto && list.querySelector('.sheet')) return;
+    if (auto && document.querySelector('.sheet-backdrop')) return;
     const [res, reqRes] = await Promise.all([api.snapshot(), api.requests ? api.requests() : Promise.resolve(null)]);
     if (res.ok) renderPending(reqRes && reqRes.ok && reqRes.body ? reqRes.body.requests : [], Boolean(res.body && res.body.pcOnline));
     if (!res.ok) {

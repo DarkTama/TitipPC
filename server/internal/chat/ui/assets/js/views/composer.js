@@ -24,14 +24,13 @@ export function createComposer(ctx) {
   );
   const levelBar = el('div', { class: 'level-bar', role: 'radiogroup', 'aria-label': t('alert.level.label'), hidden: true }, levelBtns);
   const optionList = el('ul', { class: 'alert-chips', 'aria-label': t('alert.options.label') });
-  const optionInput = el('input', { type: 'text', class: 'field alert-option-input', id: 'alert-option-input', maxlength: MAX_OPTION_CHARS, autocomplete: 'off', enterkeyhint: 'done' });
+  const optionInput = el('input', { type: 'text', class: 'field alert-option-input', id: 'alert-option-input', maxlength: MAX_OPTION_CHARS, autocomplete: 'off', enterkeyhint: 'done', placeholder: t('alert.options.add'), 'aria-label': t('alert.options.add') });
   const optionAdd = el('button', { type: 'button', class: 'btn alert-option-add', text: t('alert.options.add_btn') });
   const optionNote = el('p', { class: 'alert-note muted', role: 'status' });
   const optionsRow = el(
     'div', { class: 'alert-options', hidden: true },
     el('span', { class: 'alert-options-title', text: t('alert.options.label') }),
     optionList,
-    el('label', { class: 'alert-option-label', for: 'alert-option-input', text: t('alert.options.add') }),
     el('div', { class: 'alert-option-add-row' }, optionInput, optionAdd),
     optionNote,
   );

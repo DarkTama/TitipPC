@@ -10,6 +10,9 @@ import { openSheet, toast } from './sheet.js';
 import { openImage } from './image-viewer.js';
 import { createComposer } from './composer.js';
 import { alertOf, statusOf } from '../alerts.js';
+import { formatDay, formatTime } from '../datefmt.js';
+
+const currentLang = () => document.documentElement.lang || 'id';
 
 export function convTitle(conv, me) {
   if (conv.title) return conv.title;
@@ -47,12 +50,12 @@ export function showsReaderNotice(conv, me) {
 }
 
 function timeLabel(sec, tz) {
-  return new Intl.DateTimeFormat(undefined, { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(sec * 1000));
+  return formatTime(sec, currentLang(), { tz });
 }
 function dayLabel(item, tz) {
   if (item.relative === 'today') return t('chat.today');
   if (item.relative === 'yesterday') return t('chat.yesterday');
-  return new Intl.DateTimeFormat(undefined, { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(item.sec * 1000));
+  return formatDay(item.sec, currentLang(), { tz });
 }
 
 export function createThread(ctx) {

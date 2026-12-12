@@ -54,7 +54,10 @@ const outbox = createOutbox(idbStorage(indexedDB));
 const store = createStore({ outbox });
 let socket = null;
 let locked = false;
+// The install offer is a single overlay on the first visit; once dismissed it stays away (the settings sheet keeps the button).
+const INSTALL_SEEN = 'pc.installSeen';
 let sessionDismissed = false;
+try { sessionDismissed = localStorage.getItem(INSTALL_SEEN) === '1'; } catch { /* no storage: this visit only */ }
 let redirected = false;
 // Whether the admin has the chat switched on. Off: no Chat tab, no socket, no chat sends.
 const gate = createChatGate({
@@ -104,7 +107,10 @@ async function lockDown(reason) {
 
 const prompt = captureInstallPrompt(window, { onInstalled: () => renderInstall() });
 const installEnv = { standalone: isStandalone(window), isIOS: isIOSDevice(navigator), prompt, linked: true };
-const installUi = createInstallUi(installEnv, { dismissed: () => sessionDismissed, dismiss: () => { sessionDismissed = true; }, rerender: () => renderInstall() });
+const installUi = createInstallUi(installEnv, { dismissed: () => sessionDismissed, dismiss: () => {
+  sessionDismissed = true;
+  try { localStorage.setItem(INSTALL_SEEN, '1'); } catch { /* this visit only */ }
+}, rerender: () => renderInstall() });
 
 // ---- context shared with the views and the family layer ----
 
@@ -133,7 +139,8 @@ const ctx = {
     } catch { /* applies for this visit only */ }
     applyTheme(v);
   },
-  installNode: (inSettings) => (inSettings ? installUi.settingsNode() : installUi.headerButton()),
+  // "Pasang aplikasi" lives in the settings sheet only; the first-visit overlay is the banner.
+  installNode: (inSettings) => (inSettings ? installUi.settingsNode() : null),
   send: (item) => store.send(item).then((i) => {
     flush();
     return i;
@@ -253,8 +260,6 @@ function showExtTab(tab) {
   for (const [id, h] of tabHosts) h.hidden = id !== tab.id;
   tabTitle.textContent = tab.label;
   clear(tabActions);
-  const inst = ctx.installNode ? ctx.installNode() : null;
-  if (inst) tabActions.append(inst);
   tabActions.append(iconButton('gear', t('chat.settings'), () => ctx.navigate('#/settings')));
   try {
     if (tab.spec.show) tab.spec.show();
@@ -270,8 +275,6 @@ function renderInstall() {
   list.renderActions();
   if (activeTab !== CHAT_TAB) {
     clear(tabActions);
-    const inst = ctx.installNode ? ctx.installNode() : null;
-    if (inst) tabActions.append(inst);
     tabActions.append(iconButton('gear', t('chat.settings'), () => ctx.navigate('#/settings')));
   }
 }

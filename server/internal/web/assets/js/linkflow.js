@@ -18,7 +18,16 @@ export async function post(path, body) {
 export async function peek(cred) {
   const r = await post('/api/vps/link/peek', cred);
   if (r.status === 200) return { ok: true, childName: r.data.childName, deviceName: r.data.deviceName || '' };
-  return { ok: false, key: r.status === 429 ? 'link.tooMany' : 'link.invalid' };
+  return { ok: false, key: peekKey(r) };
+}
+
+// The server tells a mistyped code, a code that ran out and an unknown one apart (LK-03).
+export function peekKey(r) {
+  if (r.status === 429) return 'link.tooMany';
+  const code = r.data && r.data.code;
+  if (code === 'code_format') return 'link.codeFormat';
+  if (code === 'link_expired') return 'link.expired';
+  return 'link.invalid';
 }
 
 // redeem -> { ok: true, pending } or { ok: false, key }.
@@ -27,7 +36,7 @@ export async function redeem(cred, deviceName) {
   if (r.status === 200) return { ok: true, pending: r.data.status === 'pending' };
   if (r.status === 409) return { ok: false, key: 'link.deviceCap' };
   if (r.status === 429) return { ok: false, key: 'link.tooMany' };
-  return { ok: false, key: r.status === 400 ? 'link.invalid' : 'link.failed' };
+  return { ok: false, key: r.status === 400 ? 'link.gone' : 'link.failed' };
 }
 
 // After a good link the page waits a moment and opens the child portal.
