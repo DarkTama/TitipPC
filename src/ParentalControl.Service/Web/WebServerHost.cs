@@ -721,6 +721,7 @@ public sealed class WebServerHost : BackgroundService
                 {
                     userId = u.Id,
                     username = u.Username,
+                    sid = u.Sid, // the Beranda matches phones and opens the chat by it
                     hasLimit = status.HasLimit,
                     remainingMinutes = status.RemainingMinutes,
                     usedMinutes = status.UsedMinutes,
@@ -804,7 +805,6 @@ public sealed class WebServerHost : BackgroundService
                 hourlyTimeline = hourlyDistribution,
                 totalMinutes,
                 availableUsers,
-                newDevices = VpsEndpoints.NewDevices(DateTime.Now),
                 vpsOutage = ParentalControl.Service.Tunnel.VpsHealthMonitor.CurrentOutage(),
                 selectedUser = string.IsNullOrWhiteSpace(filterUser) ? "all" : filterUser,
                 selectedDate = targetDate.ToString("yyyy-MM-dd"),

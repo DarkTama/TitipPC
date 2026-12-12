@@ -879,3 +879,45 @@ func TestReadyAndMeCarryLastReadPerMember(t *testing.T) {
 		t.Fatalf("me lastRead of A = %v, want 1", got)
 	}
 }
+
+// The admin's conversation list names each child's SID ("ref") so the dashboard can open
+// "/chat#/to/<sid>"; the child's own list never carries it.
+func TestMeCarriesChildRefForTheAdminOnly(t *testing.T) {
+	r := newHubRig(t, nil)
+	kid := mustPerson(t, r.core, "child", "S-1-5-21-77", "Zed")
+	conv, err := r.core.EnsureDirect(context.Background(), r.admin.ID, kid.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := func(person int64) []string {
+		var body struct {
+			Convs []struct {
+				ID      int64 `json:"id"`
+				Members []struct {
+					Role string `json:"role"`
+					Ref  string `json:"ref"`
+				} `json:"members"`
+			} `json:"convs"`
+		}
+		w := r.restDo(person, "GET", "/api/chat/me", "")
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, c := range body.Convs {
+			if c.ID != conv {
+				continue
+			}
+			for _, m := range c.Members {
+				out = append(out, m.Role+"="+m.Ref)
+			}
+		}
+		return out
+	}
+	if got := strings.Join(refs(r.admin.ID), ","); !strings.Contains(got, "child=S-1-5-21-77") {
+		t.Fatalf("admin members: %q", got)
+	}
+	if got := strings.Join(refs(kid.ID), ","); strings.Contains(got, "S-1-5-21-77") {
+		t.Fatalf("the child's own list must not carry the SID: %q", got)
+	}
+}

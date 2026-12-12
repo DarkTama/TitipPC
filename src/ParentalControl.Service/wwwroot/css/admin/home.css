@@ -83,8 +83,20 @@
   .session-row .icon { display: block; }
 }
 
-/* New phone linked (strip above the cards) */
-.new-device { display: flex; align-items: center; gap: 12px; }
-.new-device-text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-.new-device-text span { color: var(--fg); font-size: 13px; }
-.new-device .btn { flex-shrink: 0; }
+/* Perlu tindakan: one calm box (gold tint, no red) for everything that waits for the admin */
+.action-box { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--accent); border-radius: 14px; background-color: var(--accent-soft); }
+.action-title { margin: 0; color: var(--accent-text); font-size: 16px; font-weight: 600; }
+.action-count { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 11px; background-color: var(--accent); color: var(--on-accent); font-size: 13px; line-height: 22px; text-align: center; }
+.action-row { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.action-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.action-meta { color: var(--fg-muted); font-size: 13px; }
+.action-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 600px) {
+  .action-row { flex-direction: row; align-items: center; justify-content: space-between; }
+  .action-buttons { flex-shrink: 0; grid-template-columns: repeat(2, 120px); }
+}
+
+/* Phone line on a child card */
+.child-phone { color: var(--fg); font-size: 13px; overflow-wrap: anywhere; }
+.child-phone.is-none { color: var(--fg-muted); }
+.link-btn { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration: underline; cursor: pointer; }

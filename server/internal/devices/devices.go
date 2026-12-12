@@ -169,6 +169,7 @@ func (s *Service) Handlers() map[string]RPCFunc {
 		"devices.list":    s.rpcDevicesList,
 		"devices.revoke":  s.rpcDevicesRevoke,
 		"devices.approve": s.rpcDevicesApprove,
+		"devices.decline": s.rpcDevicesDecline,
 	}
 }
 
@@ -383,6 +384,24 @@ func (s *Service) rpcDevicesApprove(ctx context.Context, _ string, raw json.RawM
 		return nil, &Error{CodeBadArgs}
 	}
 	if err := s.Approve(ctx, a.ID); err != nil {
+		return nil, err
+	}
+	return map[string]bool{"ok": true}, nil
+}
+
+type declineArgs struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
+// rpcDevicesDecline is the dashboard's "Tolak" with an optional reason. It takes the same path as the
+// link card (Decline), so OnDeclined closes the card and the phone's status screen shows the reason.
+func (s *Service) rpcDevicesDecline(ctx context.Context, _ string, raw json.RawMessage) (any, error) {
+	var a declineArgs
+	if json.Unmarshal(raw, &a) != nil || a.ID == "" {
+		return nil, &Error{CodeBadArgs}
+	}
+	if err := s.Decline(ctx, a.ID, a.Reason); err != nil {
 		return nil, err
 	}
 	return map[string]bool{"ok": true}, nil

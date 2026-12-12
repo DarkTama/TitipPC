@@ -138,7 +138,7 @@ internal static class EndToEndChecks
             Check(answers[1].Contains("-> 200") && answers[1].Contains("Pixel test") && answers[1].Contains("E2EKakak"), "The facade lists the linked phone: " + answers[1]);
             Check(answers[2].Contains("-> 200") && answers[2].Contains("E2E virtual phone"), "The facade lists the passkey: " + answers[2]);
             Check(answers[3].Contains("\"connected\":true"), "The facade says the VPS is connected: " + answers[3]);
-            Check(answers[4].Contains("-> 200") && answers[4].Contains("newDevices"), "The dashboard comes through the tunnel: " + answers[4][..Math.Min(160, answers[4].Length)]);
+            Check(answers[4].Contains("-> 200") && answers[4].Contains("children"), "The dashboard comes through the tunnel: " + answers[4][..Math.Min(160, answers[4].Length)]);
             var deviceId = JsonDocument.Parse(answers[1][(answers[1].IndexOf("-> 200 ", StringComparison.Ordinal) + 7)..]).RootElement.EnumerateArray()
                 .First(d => d.GetProperty("name").GetString() == "Pixel test").GetProperty("id").GetString()!;
 
