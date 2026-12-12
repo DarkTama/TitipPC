@@ -91,6 +91,7 @@ func (f *familyService) mount(mux *http.ServeMux) {
 	tunnel.RegisterOp("fam.card.upsert", f.handleCardUpsertOp)
 	tunnel.RegisterOp("fam.settings.set", f.handleSettingsOp)
 	chainAck(f.onAck)
+	f.registerAlerts()
 	env := f.core.Env()
 	env.OnMessage = append(env.OnMessage, f.onMessage)
 	env.OnRead = append(env.OnRead, f.onRead)

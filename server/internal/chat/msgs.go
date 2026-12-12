@@ -284,6 +284,21 @@ func (c *Core) sendMessage(ctx context.Context, p Principal, req sendReq) (Messa
 	if len(req.Payload) > 4096 || (len(req.Payload) > 0 && !json.Valid(req.Payload)) {
 		return Message{}, http.StatusBadRequest, "bad_payload", 0
 	}
+	// Level and alert state are set here and nowhere else: whatever a client
+	// sent for them is dropped, then Penting and Mendesak (admin only) are rebuilt.
+	reqPayload := req.Payload
+	req.Payload = scrubAlertKeys(req.Payload)
+	ap, code := alertPayloadFor(p, reqPayload)
+	switch {
+	case code == "forbidden":
+		return Message{}, http.StatusForbidden, code, 0
+	case code != "":
+		return Message{}, http.StatusBadRequest, code, 0
+	case ap != nil && req.Kind != "text":
+		return Message{}, http.StatusBadRequest, "bad_level", 0
+	case ap != nil:
+		req.Payload = ap
+	}
 	if kind.Validate != nil {
 		if err := kind.Validate(req.Body, req.Payload); err != nil {
 			return Message{}, http.StatusBadRequest, "bad_message", 0
