@@ -14,13 +14,12 @@
   --bg: #12141F;
   --surface: #1B1E2E;
   --raised: #2A2D40;
-  --line: #3A3D52;
-  /* Borders of controls (inputs, checkboxes, choice cards). #767B92 is 3.95:1 on --surface, 4.38:1 on --bg
-     and 3.24:1 on --raised. --line stays for decorative dividers only. */
-  --line-strong: rgb(118 123 146); /* = #767B92; rgb() so the WPF token check (hex only) is not tripped before the XAML brush exists */
+  --line: #3A3D52; /* decorative dividers only */
+  /* Control borders (inputs, checkboxes, outlined buttons). Dark #737894 (same as the WPF LineStrong brush): at least 3:1 on bg, surface and raised. */
+  --line-strong: #737894;
   --fg-strong: #ECEAE3;
   --fg: #C9CBD6;
-  --fg-muted: #8B8FA3;
+  --fg-muted: #979BAE; /* 4.92:1 on raised #2A2D40, 5.99:1 on surface */
   --accent: #D8B46A;
   --on-accent: #12141F;
   --accent-text: #D8B46A;
@@ -35,7 +34,26 @@
   --danger-solid: #B83D3D;
   --on-danger: #ECEAE3;
 
-  /* Shared scale (same values as the server pages). Spacing: 4 8 12 16 24 32 48. Type: 12 14 16 18 22 28. */
+  /* scale:begin (identical in the chat, VPS and PC dashboard tokens.css) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --fs-xs: 12px;
+  --fs-sm: 14px;
+  --fs-md: 16px;
+  --fs-lg: 18px;
+  --fs-xl: 22px;
+  --fs-2xl: 28px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+  --tap: 44px;
+  /* the PC dashboard's names for the same scale */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -52,6 +70,7 @@
   --radius-control: 12px;
   --radius-card: 16px;
   --control-h: 44px;
+  /* scale:end */
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.36);
@@ -61,9 +80,8 @@
   --bg: #F5F3EE;
   --surface: #FFFFFF;
   --raised: #F0EDE6;
-  --line: #DDD9CF;
-  /* #8A8678 is 3.64:1 on --surface (white), 3.29:1 on --bg and 3.12:1 on --raised. */
-  --line-strong: rgb(138 134 120); /* = #8A8678 */
+  --line: #DDD9CF; /* decorative dividers only */
+  --line-strong: #8A8676; /* controls, same as the WPF LineStrong brush: 3.65:1 on surface #FFFFFF, at least 3:1 on bg and raised */
   --fg-strong: #12141F;
   --fg: #2B2E3E;
   --fg-muted: #5D6070;
@@ -87,8 +105,8 @@
     --bg: #F5F3EE;
     --surface: #FFFFFF;
     --raised: #F0EDE6;
-    --line: #DDD9CF;
-    --line-strong: rgb(138 134 120); /* = #8A8678 */ /* 3.64:1 on --surface, 3.29:1 on --bg, 3.12:1 on --raised */
+    --line: #DDD9CF; /* decorative dividers only */
+    --line-strong: #8A8676; /* controls, same as the WPF LineStrong brush: 3.65:1 on surface #FFFFFF, at least 3:1 on bg and raised */
     --fg-strong: #12141F;
     --fg: #2B2E3E;
     --fg-muted: #5D6070;

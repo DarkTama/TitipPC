@@ -16,7 +16,7 @@
     <SolidColorBrush x:Key="--line-strong" Color="#737894" />
     <SolidColorBrush x:Key="--fg-strong" Color="#ECEAE3" />
     <SolidColorBrush x:Key="--fg" Color="#C9CBD6" />
-    <SolidColorBrush x:Key="--fg-muted" Color="#8B8FA3" />
+    <SolidColorBrush x:Key="--fg-muted" Color="#979BAE" />
     <SolidColorBrush x:Key="--accent" Color="#D8B46A" />
     <SolidColorBrush x:Key="--on-accent" Color="#12141F" />
     <SolidColorBrush x:Key="--accent-text" Color="#D8B46A" />

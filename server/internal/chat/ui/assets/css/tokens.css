@@ -15,8 +15,8 @@
   --surface: #1B1E2E;
   --raised: #2A2D40;
   --line: #3A3D52; /* decorative dividers only */
-  /* Control borders (inputs, checkboxes, outlined buttons). Dark #767A92: 4.34:1 on bg #12141F, 3.91:1 on surface #1B1E2E, 3.21:1 on raised #2A2D40. */
-  --line-strong: #767A92;
+  /* Control borders (inputs, checkboxes, outlined buttons). Dark #737894 (same as the WPF LineStrong brush): at least 3:1 on bg, surface and raised. */
+  --line-strong: #737894;
   --fg-strong: #ECEAE3;
   --fg: #C9CBD6;
   --fg-muted: #979BAE; /* 4.92:1 on raised #2A2D40, 5.99:1 on surface */
@@ -53,6 +53,23 @@
   --r-lg: 16px;
   --r-pill: 999px;
   --tap: 44px;
+  /* the PC dashboard's names for the same scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --control-h: 44px;
   /* scale:end */
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -64,7 +81,7 @@
   --surface: #FFFFFF;
   --raised: #F0EDE6;
   --line: #DDD9CF; /* decorative dividers only */
-  --line-strong: #857F70; /* controls: 3.60:1 on bg #F5F3EE, 3.99:1 on surface #FFFFFF, 3.41:1 on raised #F0EDE6 */
+  --line-strong: #8A8676; /* controls, same as the WPF LineStrong brush: 3.65:1 on surface #FFFFFF, at least 3:1 on bg and raised */
   --fg-strong: #12141F;
   --fg: #2B2E3E;
   --fg-muted: #5D6070;
@@ -89,7 +106,7 @@
     --surface: #FFFFFF;
     --raised: #F0EDE6;
     --line: #DDD9CF; /* decorative dividers only */
-    --line-strong: #857F70; /* controls: 3.60:1 on bg #F5F3EE, 3.99:1 on surface #FFFFFF, 3.41:1 on raised #F0EDE6 */
+    --line-strong: #8A8676; /* controls, same as the WPF LineStrong brush: 3.65:1 on surface #FFFFFF, at least 3:1 on bg and raised */
     --fg-strong: #12141F;
     --fg: #2B2E3E;
     --fg-muted: #5D6070;
