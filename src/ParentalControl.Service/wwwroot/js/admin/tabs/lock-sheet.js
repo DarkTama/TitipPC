@@ -25,7 +25,7 @@ async function forceLogoff(username, sessionId) {
   const confirmed = await confirmSheet({
     title: t('admin.lock.logoff_action'),
     body: t('admin.lock.logoff_confirm', { user: username }),
-    confirmLabel: t('admin.lock.logoff_action'),
+    confirmLabel: t('admin.lock.logoff_confirm_btn'),
     danger: true,
     needsPc: true
   });
@@ -60,7 +60,7 @@ export function openLockSheet({ username, sessionId }) {
   select(seconds);
 
   const logoff = el('button', {
-    type: 'button', class: 'btn btn-quiet btn-danger btn-block', 'data-needs-pc': true,
+    type: 'button', class: 'btn btn-danger-outline btn-block', 'data-needs-pc': true,
     onClick: () => { sheet.close(); forceLogoff(username, sessionId); }
   }, t('admin.lock.logoff'));
 
@@ -71,7 +71,9 @@ export function openLockSheet({ username, sessionId }) {
       el('div', { class: 'field-label', id: 'lockDelayLabel' }, t('admin.lock.delay_label')),
       el('div', { class: 'lock-delays', role: 'group', 'aria-labelledby': 'lockDelayLabel' }, options),
       confirm,
-      logoff)
+      el('div', { class: 'lock-danger' }, logoff, el('p', { class: 'sheet-note' }, t('admin.lock.logoff_note'))))
   });
   applyOnline(sheet.root);
+  // The ring starts on the chosen delay, not on the first one.
+  options[DELAYS.findIndex(d => d.seconds === seconds)]?.focus();
 }

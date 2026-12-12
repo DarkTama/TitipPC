@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { GROUPS, ALL_ITEMS, groupOf, MOVED_FROM_CHAT, vpsGroupMode } from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-model.js';
+import { GROUPS, ALL_ITEMS, groupOf, MOVED_FROM_CHAT, vpsGroupMode, groupSummary, groupIsOpen, parseGroupState, CLOSED_BY_DEFAULT } from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-model.js';
 
 const WWW = 'src/ParentalControl.Service/wwwroot/';
 const read = (p) => fs.readFileSync(p, 'utf8');
@@ -81,4 +81,46 @@ test('nothing in the chat app still has an admin settings section', () => {
   const main = read('server/internal/family/ui/assets/js/main.js');
   assert.ok(!/registerSettingsSection/.test(main));
   assert.ok(!/mountAdminSettings/.test(read('server/internal/family/ui/assets/js/screens.js')));
+});
+
+test('rarely used groups start closed, the rest open, and a saved choice wins', () => {
+  assert.deepEqual([...CLOSED_BY_DEFAULT], ['history', 'telegram', 'security']);
+  for (const g of GROUPS) assert.equal(groupIsOpen(g.id, {}), !CLOSED_BY_DEFAULT.includes(g.id), g.id);
+  assert.equal(groupIsOpen('telegram', { telegram: true }), true);
+  assert.equal(groupIsOpen('general', { general: false }), false);
+  assert.deepEqual(parseGroupState('{"a":true,"b":"x","c":false}'), { a: true, c: false });
+  assert.deepEqual(parseGroupState('not json'), {});
+  assert.deepEqual(parseGroupState(null), {});
+  assert.deepEqual(parseGroupState('[1]'), {});
+});
+
+test('every group has a one-line summary in both languages, built from its current values', () => {
+  for (const lang of ['id', 'en']) {
+    const d = dict(lang);
+    const tr = (k, v = {}) => String(d[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n]);
+    const settings = {
+      languagePreset: 'id', alertIntervals: '15,5,1', maxDailyRequests: 3, chatEnabled: true, linkModes: { a: 'required' },
+      telegramConfigured: true, telegramNotifySignIn: true, telegramNotifySignOut: false, telegramNotifyAdminLogon: true
+    };
+    const vps = { quiet: [{ name: 'Kakak', from: '21:00', to: '06:00' }], pinTotal: 2, pinned: 1, retentionMonths: 3, freePercent: 80.4, passkeys: 2 };
+    for (const g of GROUPS) {
+      const text = groupSummary(g.id, { settings, dashLang: 'id', childLang: 'id', theme: 'system', vps, t: tr });
+      assert.ok(text && !/\{|admin\./.test(text) && !text.includes('\n'), `${lang} ${g.id}: ${text}`);
+    }
+    assert.match(groupSummary('time', { settings, dashLang: 'id', theme: 'system', t: tr }), /15, 5, 1/);
+    assert.match(groupSummary('telegram', { settings, dashLang: 'id', theme: 'system', t: tr }), /2/);
+  }
+  // Before the PC or the VPS has answered there is nothing to show yet, never "undefined".
+  const tr = (k) => k;
+  assert.equal(groupSummary('pin', { settings: null, dashLang: 'id', theme: 'system', t: tr }), '');
+  assert.equal(groupSummary('security', { settings: null, dashLang: 'id', theme: 'system', t: tr }), '');
+});
+
+test('the settings page has pills, collapsible groups and no permanent gold Save', () => {
+  const src = read(`${WWW}js/admin/tabs/settings.js`) + read(`${WWW}js/admin/tabs/settings-chat.js`);
+  assert.ok(/settings-pills/.test(src) && /aria-expanded/.test(src));
+  assert.ok(!/btn-primary btn-block[^\n]*t\('common\.save'\)/.test(src), 'a gold Simpan is back');
+  assert.ok((src.match(/saveWhenDirty\(/g) || []).length >= 5);
+  const css = read(`${WWW}css/admin/settings.css`);
+  assert.ok(/\.settings-pills \{[^}]*position: sticky/.test(css));
 });

@@ -1,20 +1,20 @@
 /* Settings tab. Colours come from tokens.css only; buttons, chips, fields and switches are in components.css. */
 
-.section-title { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.section-title { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
 
 .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; }
-.setting-label { min-width: 0; color: var(--fg); font-size: 15px; overflow-wrap: anywhere; }
+.setting-label { min-width: 0; color: var(--fg); font-size: 16px; overflow-wrap: anywhere; }
 
-.settings-group { display: flex; flex-direction: column; gap: 6px; }
-.field-error { margin: 0; color: var(--danger); font-size: 13px; }
+.settings-group { display: flex; flex-direction: column; gap: 8px; }
+.field-error { margin: 0; color: var(--danger); font-size: 14px; }
 
 .update-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .update-status { margin: 0; flex: 1; min-width: 0; color: var(--fg-muted); font-size: 14px; overflow-wrap: anywhere; }
 
 .release-notes {
-  display: flex; flex-direction: column; gap: 6px; max-height: 40dvh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 8px; max-height: 40dvh; overflow-y: auto;
   color: var(--fg); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
 }
 .release-line { margin: 0; }
@@ -23,14 +23,14 @@
 
 /* Child messages. The rows sit on the card surface, so muted text is safe here. */
 .msg-list { margin: 0; padding: 0; list-style: none; }
-.msg-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.msg-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .msg-row:last-child { padding-bottom: 0; }
 .msg-row .btn { flex-shrink: 0; }
 .msg-main { flex: 1; min-width: 0; }
 .msg-name { margin: 0; color: var(--fg-strong); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .msg-text {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
-  margin: 2px 0 0; color: var(--fg-muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere;
+  margin: 4px 0 0; color: var(--fg-muted); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere;
 }
 
 /* Linked phones and passkeys (settings-vps.js). Names come from outside, so every text wraps. */
@@ -39,12 +39,12 @@
 .vps-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .vps-child { margin: 0; color: var(--fg-strong); font-size: 14px; overflow-wrap: anywhere; }
 .vps-list { margin: 0; padding: 0; list-style: none; }
-.vps-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.vps-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
 .vps-list > .vps-row:first-child { border-top: 0; }
 .vps-main { flex: 1; min-width: 0; }
 .vps-name { margin: 0; color: var(--fg-strong); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.vps-meta { margin: 2px 0 0; color: var(--fg-muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
-.vps-badge { margin: 4px 0 0; color: var(--warning); font-size: 13px; font-weight: 600; }
+.vps-meta { margin: 4px 0 0; color: var(--fg-muted); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.vps-badge { margin: 4px 0 0; color: var(--warning); font-size: 14px; font-weight: 600; }
 .vps-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; flex-shrink: 0; }
 @media (max-width: 480px) {
   .vps-row { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -52,15 +52,42 @@
   .vps-actions .btn { flex: 1 1 auto; }
 }
 
-/* Groups: each has a heading and a one-sentence hint, then its cards. */
-.settings-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* Groups: a heading button (name, one-line summary, chevron), then the hint and the cards. */
+.settings-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; scroll-margin-top: calc(var(--header-h) + 64px); }
 .settings-block + .settings-block { margin-top: 12px; }
-.group-title { margin: 0; color: var(--fg-strong); font-size: 17px; overflow-wrap: anywhere; }
+.group-title { margin: 0; font-size: 18px; }
+.group-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px;
+  padding: 8px 16px; box-sizing: border-box; text-align: left;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-control);
+  background-color: var(--surface); color: var(--fg-strong); font: inherit; font-size: 18px; font-weight: 700;
+}
+.group-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.group-name { overflow-wrap: anywhere; }
+.group-summary { color: var(--fg-muted); font-size: 14px; font-weight: 400; overflow-wrap: anywhere; }
+.group-toggle .icon { flex-shrink: 0; transform: rotate(-90deg); transition: transform 200ms var(--ease-out); } /* closed: points down */
+.group-toggle[aria-expanded="true"] .icon { transform: rotate(90deg); } /* open: points up */
+.group-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .group-hint { margin: 0 0 4px; }
-.vps-lan { padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .group-toggle .icon { transition: none; } }
+
+/* The row of pills under the title: always in reach, jumps to a group. */
+.settings-pills {
+  position: sticky; top: var(--header-h); z-index: 5;
+  display: flex; gap: 8px; margin: 0 -16px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none;
+  background-color: var(--bg); border-bottom: 1px solid var(--line);
+}
+.settings-pills::-webkit-scrollbar { display: none; }
+.pill {
+  flex: none; min-height: 44px; padding: 0 16px; box-sizing: border-box;
+  border: 1px solid var(--line-strong); border-radius: 22px;
+  background-color: var(--surface); color: var(--fg-strong); font-size: 14px; font-weight: 600; white-space: nowrap;
+}
+@media (min-width: 900px) { .settings-pills { margin: 0 -32px; padding: 8px 32px; } }
+.vps-lan { padding: 12px 12px; border: 1px dashed var(--line); border-radius: 12px; }
 
 /* Quiet hours: "dari – sampai" stays on one row, whatever the screen. */
-.quiet-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
+.quiet-row { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); }
 .quiet-row:first-child { padding-top: 0; border-top: 0; }
 .quiet-row .field-label { margin: 0; overflow-wrap: anywhere; }
 .quiet-times { display: flex; align-items: center; gap: 8px; }

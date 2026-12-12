@@ -7,6 +7,7 @@
 //
 // The view is built once per child. Store polls only update the status line and the gated buttons,
 // so the picture and any open lightbox are never reset by a poll.
+import { formatTime } from '/assets/js/components/datetime.js';
 import { t } from '/assets/js/i18n.js';
 import { el, icon } from '/assets/js/components/dom.js';
 import { api } from '/assets/js/admin/api.js';
@@ -24,13 +25,13 @@ function statusText(child) {
   const s = child.session;
   if (s && !s.isLocked) return s.isAppLive ? t('admin.home.online_app', { app: s.currentApp }) : t('admin.home.online');
   if (s) return t('admin.home.locked');
-  return child.lastSeen ? t('admin.home.offline_since', { time: child.lastSeen }) : t('admin.home.offline');
+  return child.lastSeen ? t('admin.home.offline_since', { time: formatTime(child.lastSeen) }) : t('admin.home.offline');
 }
 
 // The latest endpoint says "yyyy-MM-dd HH:mm:ss", the recent one "HH:mm:ss". Show the clock part.
 function timeOf(capture) {
   const ts = String(capture.timestamp ?? '');
-  return ts.length > 8 ? ts.slice(-8) : ts;
+  return formatTime(ts.length > 8 ? ts.slice(-8) : ts); // HH:mm:ss is read as HH:mm
 }
 
 // Writes only on change, so a poll does not touch the DOM for nothing.

@@ -15,6 +15,9 @@
   --surface: #1B1E2E;
   --raised: #2A2D40;
   --line: #3A3D52;
+  /* Borders of controls (inputs, checkboxes, choice cards). #767B92 is 3.95:1 on --surface, 4.38:1 on --bg
+     and 3.24:1 on --raised. --line stays for decorative dividers only. */
+  --line-strong: #767B92;
   --fg-strong: #ECEAE3;
   --fg: #C9CBD6;
   --fg-muted: #8B8FA3;
@@ -32,6 +35,24 @@
   --danger-solid: #B83D3D;
   --on-danger: #ECEAE3;
 
+  /* Shared scale (same values as the server pages). Spacing: 4 8 12 16 24 32 48. Type: 12 14 16 18 22 28. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 22px;
+  --text-2xl: 28px;
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --control-h: 44px;
+
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --shadow-elevated: 0 8px 24px rgba(0, 0, 0, 0.36);
 }
@@ -41,6 +62,8 @@
   --surface: #FFFFFF;
   --raised: #F0EDE6;
   --line: #DDD9CF;
+  /* #8A8678 is 3.64:1 on --surface (white), 3.29:1 on --bg and 3.12:1 on --raised. */
+  --line-strong: #8A8678;
   --fg-strong: #12141F;
   --fg: #2B2E3E;
   --fg-muted: #5D6070;
@@ -65,6 +88,7 @@
     --surface: #FFFFFF;
     --raised: #F0EDE6;
     --line: #DDD9CF;
+    --line-strong: #8A8678; /* 3.64:1 on --surface, 3.29:1 on --bg, 3.12:1 on --raised */
     --fg-strong: #12141F;
     --fg: #2B2E3E;
     --fg-muted: #5D6070;

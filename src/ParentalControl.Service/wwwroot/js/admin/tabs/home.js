@@ -3,6 +3,7 @@
 // Contract: see js/admin/main.js.
 import { t, tn, getLang } from '/assets/js/i18n.js';
 import { el, icon } from '/assets/js/components/dom.js';
+import { formatTime, formatDateTime } from '/assets/js/components/datetime.js';
 import { createRequestCard } from '/assets/js/components/request-card.js';
 import { openDeclineSheet } from '/assets/js/components/decline-sheet.js';
 import { openMessageSheet } from '/assets/js/components/message-sheet.js';
@@ -11,7 +12,7 @@ import { api } from '/assets/js/admin/api.js';
 import { store } from '/assets/js/admin/store.js';
 import { applyOnline, isBusy, noChildren, runAction, skeleton } from '/assets/js/admin/ui.js';
 import { openLockSheet } from '/assets/js/admin/tabs/lock-sheet.js';
-import { actionRows, chatHref, chatTarget, pendingPhones, phoneLine } from '/assets/js/admin/tabs/home-model.js';
+import { actionRows, sessionIdOf, chatHref, chatTarget, pendingPhones, phoneLine } from '/assets/js/admin/tabs/home-model.js';
 
 const STEPS = [-15, 15, 30, 60];
 const LOW_MINUTES = 10;
@@ -154,7 +155,7 @@ function turnRow(turn) {
   const counting = turn.status === 'COUNTDOWN';
   return el('li', { class: 'home-row turn-row' },
     el('span', { class: 'turn-text' }, counting
-      ? t('admin.turn.locks_at', { holder, user, time: turn.lockAt })
+      ? t('admin.turn.locks_at', { holder, user, time: formatTime(turn.lockAt) })
       : t('admin.turn.waiting', { holder, user })),
     actionButton({
       focus: `turn:${id}`,
@@ -170,7 +171,7 @@ function turnStrip(board, rows) {
   let next = t('admin.turn.next_nobody');
   if (board.next) {
     next = board.nextAt
-      ? t('admin.turn.next_at', { user: board.next, time: board.nextAt })
+      ? t('admin.turn.next_at', { user: board.next, time: formatTime(board.nextAt) })
       : t('admin.turn.next', { user: board.next });
   }
   return el('section', { class: 'card home-list turn-strip', 'aria-label': t('admin.turn.board') },
@@ -252,9 +253,7 @@ function scanTime(seconds) {
   if (!seconds) return '';
   const when = new Date(seconds * 1000);
   const sameDay = when.toDateString() === new Date().toDateString();
-  return when.toLocaleString(getLang() === 'en' ? 'en-US' : 'id-ID', sameDay
-    ? { hour: '2-digit', minute: '2-digit' }
-    : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return sameDay ? formatTime(when) : formatDateTime(when);
 }
 
 function phoneRow(device, onDone) {
@@ -282,14 +281,8 @@ function phoneLineNode(child) {
   if (line.state === 'active') return el('div', { class: 'child-phone is-active' }, t('admin.home.phone_active', { device: line.device }));
   if (line.state === 'pending') {
     return el('div', { class: 'child-phone is-pending' },
-      el('button', {
-        type: 'button', class: 'link-btn',
-        onClick: () => {
-          const row = document.getElementById(`phone-${line.deviceId}`);
-          row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-          row?.querySelector('button')?.focus({ preventScroll: true });
-        }
-      }, t('admin.home.phone_pending')));
+      // Plain text: the box above ("Perlu tindakan") has the action; a second look-alike link only confused.
+      t('admin.home.phone_pending'));
   }
   // The dashboard has no link-code sheet for a child (the Agent and the chat app own that), so this is text only.
   return el('div', { class: 'child-phone is-none' }, t('admin.home.phone_none'));
@@ -298,9 +291,9 @@ function phoneLineNode(child) {
 // ═══ RENDER ═══
 
 // data-focus names a control, so focus can follow it across re-renders.
-function actionButton({ focus, busy, className, onClick, label, needsPc = true }, ...content) {
+function actionButton({ focus, busy, className, onClick, label, title, needsPc = true }, ...content) {
   return el('button', {
-    type: 'button', class: className, disabled: busy, onClick,
+    type: 'button', class: className, disabled: busy, onClick, title,
     'data-focus': focus, 'data-needs-pc': needsPc, 'aria-label': label
   }, ...content);
 }
@@ -314,6 +307,7 @@ function lockButton(username, sessionId, focus, className) {
     focus,
     className,
     busy: sessionId === null || isBusy(`lock:${sessionId}`) || isBusy(`logoff:${sessionId}`),
+    title: sessionId === null ? t('admin.home.lock_unavailable') : null,
     onClick: () => openLockSheet({ username, sessionId })
   }, icon('lock', 18), t('admin.home.lock'));
 }
@@ -334,7 +328,7 @@ function messageButton(username, focus, className, sid = '') {
 // Chat: the conversation with this child through the VPS, or the same explanation the Obrolan tab gives.
 function chatButton(sid, focus) {
   return actionButton({
-    focus, className: 'btn btn-raised', needsPc: false,
+    focus, className: 'btn btn-quiet', needsPc: false,
     onClick: () => {
       const target = chatTarget(store.settings);
       if (target === 'vps' && sid) {
@@ -353,7 +347,7 @@ function chatButton(sid, focus) {
 function statusLine(child) {
   const session = child.session;
   let state = 'offline';
-  let text = child.lastSeen ? t('admin.home.offline_since', { time: child.lastSeen }) : t('admin.home.offline');
+  let text = child.lastSeen ? t('admin.home.offline_since', { time: formatTime(child.lastSeen) }) : t('admin.home.offline');
   if (session?.isLocked) {
     state = 'locked';
     text = t('admin.home.locked');
@@ -400,7 +394,7 @@ function childCard(child) {
           fillBar(percent)),
         el('div', { class: 'child-usage' },
           el('span', {}, t('admin.home.used', { used: child.usedMinutes, total: child.totalAllowed })),
-          child.windowEnd ? el('span', {}, t('admin.home.until', { time: child.windowEnd })) : null))
+          child.windowEnd ? el('span', {}, t('admin.home.until', { time: formatTime(child.windowEnd) })) : null))
       : el('div', { class: 'child-no-limit' }, t('admin.home.no_limit')),
     el('div', { class: 'child-steps' }, STEPS.map(minutes => {
       const text = minutes < 0 ? `−${-minutes}` : `+${minutes}`;
@@ -412,7 +406,7 @@ function childCard(child) {
       }, busy && tapped.get(userId) === minutes ? '…' : text);
     })),
     el('div', { class: 'child-actions' },
-      lockButton(username, child.session?.sessionId ?? null, `lock:${userId}`, 'btn btn-quiet'),
+      lockButton(username, sessionIdOf(child.session), `lock:${userId}`, 'btn btn-quiet'),
       messageButton(username, `message:${userId}`, 'btn btn-quiet', child.sid),
       chatButton(child.sid, `chat:${userId}`),
       actionLink(`screen:${userId}`, `#/layar/${user}`, 'btn btn-quiet', icon('screen', 18), t('admin.home.screen')),
@@ -420,7 +414,8 @@ function childCard(child) {
 }
 
 function sessionRow(session) {
-  const { sessionId, username } = session;
+  const { username } = session;
+  const sessionId = sessionIdOf(session);
   const detail = session.isLocked ? t('admin.home.locked')
     : session.isAppLive && session.currentApp ? session.currentApp
       : t('admin.home.online');

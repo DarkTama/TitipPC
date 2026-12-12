@@ -6,6 +6,7 @@ import { el } from '/assets/js/components/dom.js';
 import { api } from '/assets/js/admin/api.js';
 import { store } from '/assets/js/admin/store.js';
 import { formatDuration, skeleton, noChildren, applyOnline } from '/assets/js/admin/ui.js';
+import { formatTime } from '/assets/js/components/datetime.js';
 import { dateLabel } from '/assets/js/components/date-label.js';
 import { EVENT_KEYS } from '/assets/js/admin/tabs/home.js';
 
@@ -145,7 +146,7 @@ function eventRow(event) {
   const user = event.username ?? (event.isSystem ? t('admin.event.system_user') : t('admin.act.other_account'));
   const key = EVENT_KEYS[event.kind];
   return el('li', { class: 'act-event' },
-    el('span', { class: 'act-event-time' }, event.time),
+    el('span', { class: 'act-event-time' }, formatTime(event.time)),
     el('div', { class: 'act-event-main' },
       el('span', { class: 'act-event-text' }, key ? t(key, { user }) : event.kind),
       event.details ? el('span', { class: 'act-event-detail' }, event.details) : null));

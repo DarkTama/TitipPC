@@ -5,6 +5,7 @@
 import { initTheme, setTheme, getTheme } from '/assets/js/theme.js';
 import { initI18n, t, setLang, getLang, setAdminName } from '/assets/js/i18n.js';
 import { el, icon } from '/assets/js/components/dom.js';
+import { formatDate, formatTime } from '/assets/js/components/datetime.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { store } from '/assets/js/admin/store.js';
 import { applyOnline, onChangeLanguage, skeleton } from '/assets/js/admin/ui.js';
@@ -121,14 +122,11 @@ async function switchLanguage(lang) {
 
 // ═══ SHELL ═══
 
-function hhmm(date) {
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-}
+const hhmm = formatTime;
 
 function renderClock() {
   const now = new Date();
-  const date = now.toLocaleDateString(getLang() === 'en' ? 'en-US' : 'id-ID', { weekday: 'short', day: 'numeric', month: 'short' });
-  $('clock').textContent = `${date} · ${hhmm(now)}`;
+  $('clock').textContent = `${formatDate(now)} · ${formatTime(now)}`;
 }
 
 function renderOffline() {
@@ -180,7 +178,9 @@ function buildNav() {
     onClick: item.hash === '#/obrolan' ? openChatOrExplain : null
   },
     icon(item.icon, 22),
-    el('span', { 'data-i18n': item.key }))));
+    el('span', { 'data-i18n': item.key }),
+    // Obrolan leaves the dashboard for the chat app; the arrow says so.
+    item.hash === '#/obrolan' ? el('span', { class: 'nav-ext', 'aria-hidden': 'true' }, '↗') : null)));
 }
 
 function wireHeader() {
