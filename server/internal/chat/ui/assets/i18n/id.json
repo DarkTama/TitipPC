@@ -129,5 +129,6 @@
   "chat.unavailable": "Pesan tidak tersedia",
   "chat.unread": "{n} belum dibaca",
   "chat.yesterday": "Kemarin",
-  "chat.you": "Kamu"
+  "chat.you": "Kamu",
+  "chat.done": "Selesai"
 }

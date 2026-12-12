@@ -4,7 +4,7 @@ package web
 
 import "embed"
 
-// LinkPages is link.html, unlinked.html, their scripts, style and strings.
+// LinkPages is link.html, unlinked.html, their scripts (style and strings are under assets/).
 //
-//go:embed link.html unlinked.html link.js unlinked.js link.css
+//go:embed link.html unlinked.html link.js unlinked.js
 var LinkPages embed.FS

@@ -129,5 +129,6 @@
   "chat.unavailable": "Message not available",
   "chat.unread": "{n} unread",
   "chat.yesterday": "Yesterday",
-  "chat.you": "You"
+  "chat.you": "You",
+  "chat.done": "Done"
 }

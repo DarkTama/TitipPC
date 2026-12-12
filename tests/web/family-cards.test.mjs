@@ -109,7 +109,7 @@ test('a link card shows when the phone was scanned', async () => {
   assert.equal(detail({ payload: {} }).linkedAt, null);
   assert.equal(detail({ payload: { linkedAt: 'x' } }).linkedAt, null);
   assert.equal(fmt(null, 'en'), '');
-  assert.match(fmt(1797069600, 'en'), /2026/);
+  assert.match(fmt(1797069600, 'en'), /12 Dec/);
   // two scans a minute apart read differently
   assert.notEqual(fmt(1797069600, 'en'), fmt(1797069600 + 3600, 'en'));
 });

@@ -188,7 +188,7 @@ test('formatScanTime gives a local date and time, or nothing', () => {
   assert.equal(formatScanTime(0, 'id'), '');
   assert.equal(formatScanTime('x', 'id'), '');
   const s = formatScanTime(1797069600, 'en');
-  assert.match(s, /2026/);
+  assert.match(s, /12 Dec/);
   assert.match(s, /\d{1,2}:\d{2}/);
 });
 

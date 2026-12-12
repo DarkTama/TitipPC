@@ -73,11 +73,13 @@ const PendingDeviceTTL = 7 * 24 * time.Hour
 
 // RPC error codes (the text of the error the PC receives).
 const (
-	CodeDeviceCap  = "device_cap"
-	CodeLinkRate   = "link_rate"
-	CodeBadArgs    = "bad_args"
-	CodeNotFound   = "not_found"
-	CodeLinkFailed = "link_invalid" // the single generic redeem failure
+	CodeDeviceCap   = "device_cap"
+	CodeLinkRate    = "link_rate"
+	CodeBadArgs     = "bad_args"
+	CodeNotFound    = "not_found"
+	CodeLinkFailed  = "link_invalid" // the single generic redeem failure
+	CodeLinkExpired = "link_expired" // peek only: this code or QR existed, but its time ran out
+	CodeCodeFormat  = "code_format"  // peek only: a typed code that is not 6 digits
 )
 
 // Error carries a code the PC or the page maps to a message.
@@ -856,13 +858,14 @@ func (s *Service) Compose(r *http.Request) app.Identity {
 func (s *Service) Mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /link", s.servePage("link.html"))
 	mux.HandleFunc("GET /v/unlinked.html", s.serveUnlinked)
-	for _, f := range []string{"link.js", "unlinked.js", "link.css"} {
+	for _, f := range []string{"link.js", "unlinked.js"} {
 		mux.HandleFunc("GET /v/"+f, s.servePage(f))
 	}
 	mux.HandleFunc("POST /api/vps/link/peek", s.handlePeek)
 	mux.HandleFunc("POST /api/vps/link/redeem", s.handleRedeem)
 	mux.HandleFunc("GET /api/vps/link/status", s.handleLinkStatus)
 	mux.HandleFunc("POST /api/vps/link/reset", s.handleLinkReset)
+	mux.HandleFunc("POST /api/vps/link/cancel", s.handleLinkCancel)
 	mux.Handle("GET /api/vps/devices", RequireAdmin(http.HandlerFunc(s.handleList)))
 	mux.Handle("POST /api/vps/devices/revoke", RequireAdmin(http.HandlerFunc(s.handleRevoke)))
 }
@@ -1030,6 +1033,10 @@ func (s *Service) handlePeek(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		if isCode {
 			s.noteCodeFail(ip)
+			// A typed code that is not 6 digits: say so, so the child fixes the typing
+			// instead of being told the code ran out. Nothing about any real code leaks.
+			writeJSON(w, http.StatusBadRequest, map[string]string{"code": CodeCodeFormat})
+			return
 		}
 		writeJSON(w, http.StatusNotFound, map[string]string{"code": CodeLinkFailed})
 		return
@@ -1042,7 +1049,14 @@ func (s *Service) handlePeek(w http.ResponseWriter, r *http.Request) {
 		if isCode {
 			s.noteCodeFail(ip)
 		}
-		writeJSON(w, http.StatusNotFound, map[string]string{"code": CodeLinkFailed})
+		// "Expired" only for a link that really was valid once and nobody used: its time ran out.
+		var gone int
+		code := CodeLinkFailed
+		if s.d.DB.QueryRowContext(r.Context(), `SELECT 1 FROM link_tokens WHERE `+col+`=? AND used_at IS NULL AND expires_at<=?`,
+			hash, s.now().Unix()).Scan(&gone) == nil {
+			code = CodeLinkExpired
+		}
+		writeJSON(w, http.StatusNotFound, map[string]string{"code": code})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"childName": name, "deviceName": suggestDeviceName(r.UserAgent())})
@@ -1271,6 +1285,29 @@ func (s *Service) handleLinkReset(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "cleared": cleared})
+}
+
+// handleLinkCancel is the phone's "Batalkan permintaan": a phone whose request still waits for the
+// admin withdraws it. The device ends the way a replaced request does (superseded), so the
+// admin's card closes and the PC is told, and the cookie goes. Any other state is left alone.
+func (s *Service) handleLinkCancel(w http.ResponseWriter, r *http.Request) {
+	if !s.sameOrigin(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"code": "forbidden"})
+		return
+	}
+	cancelled := false
+	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
+		var id, sid string
+		err := s.d.DB.QueryRowContext(r.Context(), `UPDATE devices SET status='superseded', revoked_at=?
+			WHERE key_hash=? AND kind='phone' AND status='pending' RETURNING device_id, child_sid`,
+			s.now().Unix(), store.Hash(c.Value)).Scan(&id, &sid)
+		if err == nil {
+			cancelled = true
+			s.afterSuperseded(r.Context(), sid, []string{id})
+			s.clearCookie(w)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "cancelled": cancelled})
 }
 
 func (s *Service) handleList(w http.ResponseWriter, r *http.Request) {

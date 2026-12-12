@@ -73,7 +73,7 @@
   "link.status.superseded": "Permintaan ini digantikan oleh scan yang lebih baru",
   "link.status.retry": "Coba lagi",
   "link.open": "Buka halaman permintaan",
-  "link.invalid": "Kode kedaluwarsa, buat lagi di PC.",
+  "link.invalid": "Kode ini tidak dikenali. Periksa angkanya, atau buat kode baru di PC.",
   "link.deviceCap": "Akun ini sudah punya 5 HP. Minta admin mencabut salah satu.",
   "link.tooMany": "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.",
   "link.failed": "Gagal menghubungkan. Coba lagi.",
@@ -103,5 +103,12 @@
   "pc.opening": "Membuka obrolan...",
   "pc.invalid": "Tautan ini sudah kedaluwarsa. Buka lagi dari PC.",
   "pc.tooMany": "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.",
-  "pc.failed": "Gagal membuka obrolan. Coba lagi dari PC."
+  "pc.failed": "Gagal membuka obrolan. Coba lagi dari PC.",
+  "link.expired": "Kode sudah kedaluwarsa. Buat kode baru di PC.",
+  "link.codeFormat": "Kode harus 6 angka.",
+  "link.gone": "Kode ini sudah tidak berlaku. Buat kode baru di PC.",
+  "link.status.hint": "Halaman ini memeriksa sendiri tiap 5 detik. Tidak perlu ditutup.",
+  "link.status.cancel": "Batalkan permintaan",
+  "enroll.name_placeholder": "mis. Ponsel Bunda",
+  "enroll.next_step": "Buka lagi tautan tambah passkey dari dasbor di PC."
 }

@@ -1,3 +1,5 @@
+import { formatDateTime } from './datefmt.js';
+
 // What a phone shows while its link request is not decided, and how it keeps asking.
 // Pure: no DOM, no fetch, no timers of its own, so tests/web drives it with plain
 // functions. The server (/api/vps/link/status) is the only source of truth; nothing
@@ -102,13 +104,9 @@ export function createStatusPoller({
   };
 }
 
-// formatScanTime shows the scan time (unix seconds) as a local date and time. '' when unknown.
+// formatScanTime shows the scan time (unix seconds) as "Sen, 14 Des 15.00". '' when unknown.
 export function formatScanTime(seconds, locale) {
   const n = Number(seconds);
   if (!Number.isFinite(n) || n <= 0) return '';
-  try {
-    return new Date(n * 1000).toLocaleString(locale || undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  } catch (e) {
-    return new Date(n * 1000).toISOString().slice(0, 16).replace('T', ' ');
-  }
+  return formatDateTime(n, locale);
 }

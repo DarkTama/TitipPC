@@ -33,8 +33,6 @@ export function createList(ctx) {
         /* one broken action must not hide the rest */
       }
     }
-    const install = ctx.installNode ? ctx.installNode() : null;
-    if (install) actions.append(install);
     actions.append(iconButton('gear', t('chat.settings'), () => ctx.navigate('#/settings')));
   }
 

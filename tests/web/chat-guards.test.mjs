@@ -47,27 +47,39 @@ test('every literal t() key in the chat UI exists, and no word the owner banned 
   }
 });
 
-test('css: tokens only, no gradients, controls at least 40 px, primary 44 px', () => {
+test('css: tokens only, no gradients, every control at least 44 px, type and spacing on the scale', () => {
   const raw = read(path.join(ASSETS, 'css/chat.css'));
   const css = raw.replace(/\/\*[\s\S]*?\*\//g, '');
+  const tokens = read(path.join(ASSETS, 'css/tokens.css'));
   assert.ok(!/gradient/i.test(css), 'gradient');
-  assert.ok(!/#[0-9a-f]{3,8}/i.test(css), 'hard-coded colour');
+  assert.ok(!/#[0-9a-f]{3,8}/i.test(css), 'hard-coded colour');
   assert.ok(!/\brgba?\(|\bhsla?\(/i.test(css), 'colour function');
   const rule = (sel) => {
     const m = css.match(new RegExp('(^|\\n)' + sel.replace(/[.]/g, '\\.') + '\\s*\\{([^}]*)\\}'));
     assert.ok(m, `no rule for ${sel}`);
     return m[2];
   };
-  const px = (body, prop) => Number((body.match(new RegExp(prop + ':\\s*(\\d+)px')) || [])[1]);
-  assert.ok(px(rule('.btn'), 'min-height') >= 44, '.btn');
-  assert.ok(px(rule('.btn-small'), 'min-height') >= 40, '.btn-small');
-  assert.ok(px(rule('.icon-btn'), 'min-height') >= 40 && px(rule('.icon-btn'), 'min-width') >= 40, '.icon-btn');
-  assert.ok(px(rule('.field'), 'min-height') >= 44, '.field');
-  assert.ok(px(rule('.check'), 'min-height') >= 44, '.check');
-  assert.ok(px(rule('.menu-item'), 'min-height') >= 40, '.menu-item');
-  assert.ok(px(rule('.seg-btn'), 'min-height') >= 40, '.seg-btn');
-  assert.ok(px(rule('.conv'), 'min-height') >= 40, '.conv');
-  assert.ok(px(rule('.toast-action'), 'min-height') >= 40, '.toast-action');
+  const tap = Number((tokens.match(/--tap:\s*(\d+)px/) || [])[1]);
+  assert.equal(tap, 44, '--tap');
+  const px = (body, prop) => {
+    const m = body.match(new RegExp(prop + ':\\s*(?:(\\d+)px|var\\(--tap\\))'));
+    return m ? (m[1] ? Number(m[1]) : tap) : NaN;
+  };
+  for (const [sel, props] of [['.btn', ['min-height']], ['.icon-btn', ['min-height', 'min-width']], ['.field', ['min-height']], ['.check', ['min-height']],
+    ['.seg-btn', ['min-height']], ['.toast-action', ['min-height']], ['.level-btn', ['min-height']], ['.alert-answer-link', ['min-height']]]) {
+    for (const p of props) assert.ok(px(rule(sel), p) >= 44, `${sel} ${p}`);
+  }
+  assert.ok(!/min-height:\s*(?:[0-3]\d|4[0-3])px/.test(rule('.btn-small')), '.btn-small must not shrink the control');
+  assert.ok(px(rule('.conv'), 'min-height') >= 44, '.conv');
+  // nothing below 12 px, and only scale sizes
+  for (const m of css.matchAll(/font-size:\s*([^;}]+)/g)) {
+    const v = m[1].trim();
+    assert.ok(/^var\(--fs-(xs|sm|md|lg|xl|2xl)\)$/.test(v) || v === 'inherit', `font-size ${v}`);
+  }
+  // spacing: no off-scale pixel values in padding, margin or gap
+  for (const m of css.matchAll(/(?:padding|margin|gap)[a-z-]*:\s*([^;}]+)/g)) {
+    for (const n of m[1].matchAll(/(?<![\d.])(\d+)px/g)) assert.ok([0, 1, 4, 8, 12, 16, 24, 32, 48].includes(Number(n[1])), `off-scale spacing ${m[0]}`);
+  }
 });
 
 test('no hard-coded app name: names and icons come from brand.js', () => {

@@ -73,7 +73,7 @@
   "link.status.superseded": "This request was replaced by a newer scan",
   "link.status.retry": "Try again",
   "link.open": "Open the request page",
-  "link.invalid": "The code expired. Create a new one on the PC.",
+  "link.invalid": "This code is not recognised. Check the digits, or create a new code on the PC.",
   "link.deviceCap": "This account already has 5 phones. Ask the admin to remove one.",
   "link.tooMany": "Too many attempts. Try again in a few minutes.",
   "link.failed": "Linking failed. Try again.",
@@ -103,5 +103,12 @@
   "pc.opening": "Opening chat...",
   "pc.invalid": "This link has expired. Open it again from the PC.",
   "pc.tooMany": "Too many tries. Try again in a few minutes.",
-  "pc.failed": "Could not open the chat. Try again from the PC."
+  "pc.failed": "Could not open the chat. Try again from the PC.",
+  "link.expired": "This code has expired. Create a new code on the PC.",
+  "link.codeFormat": "The code must be 6 digits.",
+  "link.gone": "This code is no longer valid. Create a new code on the PC.",
+  "link.status.hint": "This page checks by itself every 5 seconds. You do not need to close it.",
+  "link.status.cancel": "Cancel request",
+  "enroll.name_placeholder": "e.g. Mum's phone",
+  "enroll.next_step": "Open the add-passkey link again from the dashboard on the PC."
 }

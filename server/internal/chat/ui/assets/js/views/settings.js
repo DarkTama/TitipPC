@@ -136,7 +136,7 @@ export function openSettings(ctx) {
     body.append(el('p', { class: 'muted set-about', text: BRAND.appName }));
   }
 
-  sheet = openSheet({ title: t('chat.settings'), body, wide: true, onClose: () => ctx.navigate(ctx.homeHash ? ctx.homeHash() : '#/') });
+  sheet = openSheet({ title: t('chat.settings'), body, wide: true, actions: [{ label: t('chat.done') }], onClose: () => ctx.navigate(ctx.homeHash ? ctx.homeHash() : '#/') });
   build();
   return sheet;
 }

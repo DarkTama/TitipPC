@@ -2,20 +2,23 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="/v/assets/css/tokens.css">
+<link rel="stylesheet" href="/v/assets/css/base.css">
+<link rel="stylesheet" href="/v/assets/css/vps.css">
 <title>Hubungkan HP</title>
-<link rel="stylesheet" href="/v/link.css">
 </head>
 <body>
-<main>
-  <div class="card">
+<main class="page">
+  <section class="panel">
     <h1 id="title" data-i18n="unlinked.title">HP belum terhubung</h1>
     <p id="status" class="muted" role="status" aria-live="polite"></p>
 
-    <section id="iosSteps" hidden>
+    <section id="iosSteps" class="stack" hidden>
       <p data-i18n="unlinked.iosLead">Di iPhone, pasang dulu aplikasinya ke layar utama:</p>
-      <ol>
+      <ol class="code-steps">
         <li data-i18n="unlinked.iosStep1">Ketuk tombol Bagikan di Safari.</li>
         <li data-i18n="unlinked.iosStep2">Pilih Tambah ke Layar Utama.</li>
         <li data-i18n="unlinked.iosStep3">Buka aplikasi dari layar utama.</li>
@@ -23,48 +26,57 @@
       <p class="muted" data-i18n="unlinked.iosNote">Menghubungkan HP dilanjutkan di dalam aplikasi yang sudah dipasang, bukan di tab Safari ini.</p>
     </section>
 
-    <section id="choose">
+    <section id="choose" class="stack">
       <p data-i18n="unlinked.body">Buka Hubungkan HP di PC, lalu pindai kodenya dari halaman ini.</p>
-      <button id="scanBtn" type="button" class="big" data-i18n="unlinked.scan">Pindai QR dari PC</button>
-      <button id="codeBtn" type="button" class="secondary" data-i18n="unlinked.enterCode">Masukkan kode</button>
+      <button id="scanBtn" type="button" class="btn btn-primary btn-block" data-i18n="unlinked.scan">Pindai QR dari PC</button>
+      <button id="codeBtn" type="button" class="btn btn-block" data-i18n="unlinked.enterCode">Masukkan kode</button>
     </section>
 
-    <section id="scanner" hidden>
+    <section id="scanner" class="stack" hidden>
       <p data-i18n="unlinked.scanning">Arahkan kamera ke kode QR di layar PC.</p>
       <video id="video" class="viewfinder" playsinline muted></video>
-      <button id="cancelScan" type="button" class="secondary" data-i18n="unlinked.cancel">Batal</button>
+      <button id="cancelScan" type="button" class="btn btn-block" data-i18n="unlinked.cancel">Batal</button>
     </section>
 
-    <form id="codeForm" hidden>
-      <label for="code" data-i18n="unlinked.codeLabel">Kode 6 angka dari PC</label>
-      <input id="code" name="code" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123 456">
-      <button id="codeGo" type="submit" data-i18n="unlinked.codeGo">Lanjut</button>
+    <form id="codeForm" class="stack" hidden novalidate>
+      <div>
+        <label class="field-label" for="code" data-i18n="unlinked.codeLabel">Kode 6 angka dari PC</label>
+        <input id="code" name="code" class="field field-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123 456" aria-describedby="codeError">
+        <p id="codeError" class="field-error" role="alert" aria-live="polite"></p>
+      </div>
+      <button id="codeGo" type="submit" class="btn btn-primary btn-block" data-i18n="unlinked.codeGo">Lanjut</button>
+      <button id="codeBack" type="button" class="btn btn-text btn-block" data-i18n="unlinked.cancel">Batal</button>
     </form>
 
-    <form id="form" hidden>
+    <form id="form" class="stack" hidden>
       <p id="ask"></p>
-      <label for="deviceName" data-i18n="link.deviceName">Nama HP</label>
-      <input id="deviceName" name="deviceName" maxlength="40" autocomplete="off">
-      <button id="go" type="submit" data-i18n="link.button">Hubungkan</button>
+      <div>
+        <label class="field-label" for="deviceName" data-i18n="link.deviceName">Nama HP</label>
+        <input id="deviceName" name="deviceName" class="field" maxlength="40" autocomplete="off">
+      </div>
+      <button id="go" type="submit" class="btn btn-primary btn-block" data-i18n="link.button">Hubungkan</button>
     </form>
 
-    <section id="statusScreen" hidden>
+    <section id="statusScreen" class="stack" hidden>
       <h2 id="stTitle"></h2>
+      <p id="stPending" class="pending-line" hidden><span class="pending-dot" aria-hidden="true"></span><span id="stPendingText"></span></p>
       <p id="stChild" class="muted" hidden></p>
       <p id="stTime" class="muted" hidden></p>
-      <p id="stReason" hidden></p>
-      <button id="retryBtn" type="button" hidden data-i18n="link.status.retry">Coba lagi</button>
+      <p id="stReason" class="reason-box" hidden></p>
+      <p id="stHint" class="muted" hidden data-i18n="link.status.hint">Halaman ini memeriksa sendiri tiap 5 detik. Tidak perlu ditutup.</p>
+      <button id="retryBtn" type="button" class="btn btn-primary btn-block" hidden data-i18n="link.status.retry">Coba lagi</button>
+      <button id="cancelReq" type="button" class="btn btn-block" hidden data-i18n="link.status.cancel">Batalkan permintaan</button>
     </section>
 
-    <section id="done" hidden>
-      <p><a id="nextLink" href="/" data-i18n="link.open">Buka halaman permintaan</a></p>
-      <button id="installBtn" type="button" class="secondary" hidden data-i18n="link.install">Pasang aplikasi</button>
+    <section id="done" class="stack" hidden>
+      <a id="nextLink" class="btn btn-primary btn-block" href="/" data-i18n="link.open">Buka halaman permintaan</a>
+      <button id="installBtn" type="button" class="btn btn-block" hidden data-i18n="link.install">Pasang aplikasi</button>
       <p class="muted" data-i18n="link.saveHint">Simpan halaman ini: menu browser → Tambahkan ke layar utama.</p>
     </section>
 
-    <p id="note" class="muted small" data-i18n="unlinked.note">Kalau HP ini tadi sudah ditautkan lewat aplikasi kamera, tautannya tersimpan di browser lain. Pindai lagi dari halaman ini.</p>
-    <p class="small"><a href="/v/login.html" data-i18n="unlinked.parent">Saya admin, masuk</a></p>
-  </div>
+    <p id="note" class="muted" data-i18n="unlinked.note">Kalau HP ini tadi sudah ditautkan lewat aplikasi kamera, tautannya tersimpan di browser lain. Pindai lagi dari halaman ini.</p>
+    <a id="parentLink" class="btn btn-text btn-block" href="/v/login.html" data-i18n="unlinked.parent">Saya admin, masuk</a>
+  </section>
 </main>
 <script type="module" src="/v/unlinked.js"></script>
 </body>
