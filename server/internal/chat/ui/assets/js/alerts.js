@@ -14,12 +14,15 @@ export function alertOf(msg) {
   return { level: p.level, options: Array.isArray(p.options) ? p.options : [], status: a.status || 'sent', answerId: a.answerId || 0 };
 }
 
-// The level named in a route such as '#/to/S-1-5?level=important'; '' when none or unknown.
-export function levelFromHash(hash) {
-  const i = String(hash || '').indexOf('?');
-  if (i < 0) return '';
-  const v = new URLSearchParams(String(hash).slice(i + 1)).get('level');
-  return v === 'important' || v === 'urgent' ? v : '';
+// The dashboard's Pesan button opens '/chat#/to/<sid>?level=important'; to-route.js hands the wish over as
+// window.pcChatOpen = { conv, level } (and the 'pc:chat-open' event) before it opens the conversation.
+// Returns the level meant for conversation convId, once: the wish is cleared when it was for this conversation.
+// A wish for another conversation stays for that one. '' when there is none.
+export function takeChatOpen(win, convId) {
+  const o = win && win.pcChatOpen;
+  if (!o || !convId || o.conv !== convId) return '';
+  win.pcChatOpen = null;
+  return o.level === 'important' || o.level === 'urgent' ? o.level : '';
 }
 
 // What the admin sees under a Penting or Mendesak bubble: {key, read, answered}.

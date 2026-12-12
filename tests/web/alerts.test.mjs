@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { alertOf, statusOf, levelFromHash, optionProblem, createAlertState } from '../../server/internal/chat/ui/assets/js/alerts.js';
+import { alertOf, statusOf, takeChatOpen, optionProblem, createAlertState } from '../../server/internal/chat/ui/assets/js/alerts.js';
 
 test('the composer starts on Biasa and goes back to Biasa after a send', () => {
   const st = createAlertState(() => ['Oke', 'Nanti']);
@@ -43,12 +43,26 @@ test('option rules: 60 characters, no pipe, at most 6, not empty', () => {
   assert.equal(optionProblem(['1', '2', '3', '4', '5', '6'], 'z'), 'max');
 });
 
-test('the level comes from the route query', () => {
-  assert.equal(levelFromHash('#/to/S-1-5-21?level=important'), 'important');
-  assert.equal(levelFromHash('#/to/S-1-5-21?x=1&level=urgent'), 'urgent');
-  assert.equal(levelFromHash('#/to/S-1-5-21?level=loud'), '');
-  assert.equal(levelFromHash('#/to/S-1-5-21'), '');
-  assert.equal(levelFromHash(undefined), '');
+test('the level comes from the route handover (window.pcChatOpen), once, for its own conversation', () => {
+  const win = { pcChatOpen: { conv: 5, level: 'important' } };
+  assert.equal(takeChatOpen(win, 9), '', 'another conversation does not take it');
+  assert.deepEqual(win.pcChatOpen, { conv: 5, level: 'important' }, '...and does not clear it');
+  assert.equal(takeChatOpen(win, 5), 'important');
+  assert.equal(win.pcChatOpen, null, 'applies once');
+  assert.equal(takeChatOpen(win, 5), '');
+  assert.equal(takeChatOpen({ pcChatOpen: { conv: 5, level: '' } }, 5), '', 'the plain Chat button asks for no level');
+  assert.equal(takeChatOpen({ pcChatOpen: { conv: 5, level: 'loud' } }, 5), '');
+  assert.equal(takeChatOpen(undefined, 5), '');
+  assert.equal(takeChatOpen({}, 0), '');
+});
+
+test('a level taken from the route picks the composer level, which then resets after a send', () => {
+  const st = createAlertState(() => []);
+  const lv = takeChatOpen({ pcChatOpen: { conv: 3, level: 'important' } }, 3);
+  st.setLevel(lv);
+  assert.deepEqual(st.payload(), { level: 'important' });
+  st.reset();
+  assert.equal(st.level, 'normal');
 });
 
 test('a message carries an alert only when the server says so; a deleted one does not', () => {

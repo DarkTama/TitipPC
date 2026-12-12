@@ -3,7 +3,7 @@ import { t, errorText } from '../i18n.js';
 import { CHAT } from '../config.js';
 import { pack } from '../imagepack.js';
 import { toast } from './sheet.js';
-import { createAlertState, levelFromHash, LEVELS, MAX_OPTION_CHARS } from '../alerts.js';
+import { createAlertState, takeChatOpen, LEVELS, MAX_OPTION_CHARS } from '../alerts.js';
 
 // A client id for a message sent straight over REST (a Penting or Mendesak is never queued offline:
 // a popup that arrives hours late is worse than an error the admin sees now).
@@ -164,12 +164,13 @@ export function createComposer(ctx) {
   });
   fileInput.addEventListener('change', () => sendImage(fileInput.files && fileInput.files[0]));
 
-  // '#/to/<sid>?level=important' opens the chat with that level already chosen.
+  // The dashboard's Pesan button ('#/to/<sid>?level=important', see to-route.js) opens the chat with that level
+  // already chosen: read it when this conversation opens, or at once when it is the one that is open.
   function applyRouteLevel() {
-    const lv = levelFromHash(typeof location !== 'undefined' ? location.hash : '');
+    const lv = takeChatOpen(typeof window !== 'undefined' ? window : null, convId);
     if (lv && canAlert) alertState.setLevel(lv);
   }
-  if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { applyRouteLevel(); renderAlert(); });
+  if (typeof window !== 'undefined') window.addEventListener('pc:chat-open', () => { if (convId) { applyRouteLevel(); renderAlert(); } });
 
   const composer = {
     root,
