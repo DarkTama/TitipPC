@@ -78,7 +78,8 @@ const onlineNow = () => fetch(O + '/api/vps/online').then((r) => r.json()).then(
 const wasOnline = await onlineNow();
 let fake = null;
 try {
-  fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: [{ sid: 'S-KAKAK', name: 'Kakak' }, { sid: 'S-ADIK', name: 'Adik' }] });
+  fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: [{ sid: 'S-KAKAK', name: 'Kakak' }, { sid: 'S-ADIK', name: 'Adik' }],
+    handlers: { 'chat.alert': async () => ({}) } }); // the real PC turns chat.alert into a popup; the fake only records it
 } catch (e) { console.error('FAIL: fake PC did not connect: ' + e.message); server.kill(); process.exit(1); }
 
 let failed = 0;
@@ -192,6 +193,48 @@ try {
   const linked = await fake.waitFor('device.linked', (a) => a?.childSid === 'S-ADIK', 6000).catch((e) => e);
   check('fake PC: linking the S-ADIK phone produced a device.linked call', !(linked instanceof Error), linked.message);
   check('fake PC: the admin reads the PC as online in the app', (await admin.evalJs(`fetch('/api/vps/online').then(r => r.json()).then(j => j.online)`)) === true);
+
+  // ---- Penting and Mendesak: the level picker, chat.alert to the PC, the answer back as the child's reply ----
+  await fake.rpc('chat.alert.presets', { presets: ['Oke, segera logout', 'Nanti ya'] });
+  await admin.goto(O + '/chat#/c/' + direct, 3500);
+  await kid.goto(O + '/chat#/c/' + direct, 3000);
+  const lvl = (b) => b.evalJs(`(document.querySelector('.level-btn.on') || {}).dataset?.level || ''`);
+  check('alert: the admin sees the level picker on Biasa; the child has none', (await lvl(admin)) === 'normal' && (await kid.evalJs(`document.querySelector('.level-bar')?.hidden !== false`)) === true);
+  check('alert: the options row is hidden on Biasa', await admin.evalJs(`document.querySelector('.alert-options').hidden`));
+  await admin.evalJs(`document.querySelector('.level-btn[data-level=urgent]').click()`);
+  check('alert: Mendesak shows the PC presets as options', (await admin.evalJs(`[...document.querySelectorAll('.alert-chip span')].map(s => s.textContent).join('|')`)) === 'Oke, segera logout|Nanti ya');
+  await admin.evalJs(`document.querySelector('.alert-chip:nth-child(2) .alert-chip-x').click()`);
+  await admin.evalJs(`(() => { const i = document.getElementById('alert-option-input'); i.value = 'Siap'; document.querySelector('.alert-option-add').click(); return 1; })()`);
+  check('alert: an option can be removed and one added', (await admin.evalJs(`[...document.querySelectorAll('.alert-chip span')].map(s => s.textContent).join('|')`)) === 'Oke, segera logout|Siap');
+  const urgentText = 'Matikan PC sekarang ' + randomBytes(2).toString('hex');
+  await say(admin, urgentText);
+  const alertCall = await fake.waitFor('chat.alert', (a) => a?.text === urgentText, 6000).catch((e) => e);
+  check('alert: the fake PC received chat.alert with the level, text and options', !(alertCall instanceof Error)
+    && alertCall.args.level === 'urgent' && alertCall.args.childSid === 'S-KAKAK' && alertCall.args.adminName === 'Bunda Rina'
+    && JSON.stringify(alertCall.args.options) === JSON.stringify(['Oke, segera logout', 'Siap']), JSON.stringify(alertCall.args || alertCall.message));
+  check('alert: the level goes back to Biasa after sending', Boolean(await admin.until(`document.querySelector('.level-btn.on')?.dataset.level === 'normal'`, 5000)), await lvl(admin));
+  const bubbleWith = (b, text) => b.until(`[...document.querySelectorAll('.msg')].some(m => m.innerText.includes(${JSON.stringify(text)}) && m.querySelector('.level-tag.level-urgent'))`, 6000);
+  check('alert: the admin and the child both see the red Mendesak tag', Boolean(await bubbleWith(admin, urgentText)) && Boolean(await bubbleWith(kid, urgentText)));
+  check('alert: the admin sees the status line, the child does not', Boolean(await admin.until(`document.querySelector('.alert-status')`, 4000)) && (await kid.evalJs(`document.querySelectorAll('.alert-status').length`)) === 0);
+  const msgId = alertCall.args.msgId;
+  await fake.rpc('chat.alert.update', { msgId, status: 'shown' });
+  check('alert: "Muncul di PC" appears live', Boolean(await admin.until(`/muncul di pc/i.test(document.querySelector('.alert-status')?.innerText || '')`, 5000)));
+  await fake.rpc('chat.alert.update', { msgId, status: 'answered', text: 'Oke, segera logout' });
+  const replyShown = (b) => b.until(`[...document.querySelectorAll('.msg.theirs, .msg.mine')].some(m => m.querySelector('.quote') && m.querySelector('.bubble-body')?.innerText.trim() === 'Oke, segera logout')`, 6000);
+  check('alert: the answer appears live in the admin chat as a reply', Boolean(await replyShown(admin)));
+  check('alert: the answer appears live in the child chat as a reply of the child', Boolean(await replyShown(kid)) && Boolean(await kid.evalJs(`[...document.querySelectorAll('.msg.mine')].some(m => m.innerText.includes('Oke, segera logout'))`)));
+  check('alert: the admin sees "Dijawab" with a link to the reply', Boolean(await admin.until(`/dijawab/i.test(document.querySelector('.alert-status')?.innerText || '') && document.querySelector('.alert-answer-link')`, 5000)));
+  const answerRow = db.prepare(`SELECT reply_to, sender_id FROM chat_msg WHERE body='Oke, segera logout'`).get();
+  check('alert: the reply is stored with reply_to = the Mendesak', answerRow?.reply_to === msgId, JSON.stringify(answerRow));
+  const childTry = await kid.evalJs(`fetch('/api/chat/msgs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: ${direct}, clientId: 'kid-try-0001', kind: 'text', body: 'x', payload: { level: 'urgent' } }) }).then(r => r.status)`);
+  check('alert: the server refuses a level from a child (403)', childTry === 403, String(childTry));
+  await admin.evalJs(`document.querySelector('.level-btn[data-level=important]').click()`);
+  check('alert: Penting has no options row', await admin.evalJs(`document.querySelector('.alert-options').hidden`));
+  const pentingText = 'Makan dulu ' + randomBytes(2).toString('hex');
+  await say(admin, pentingText);
+  const pentingCall = await fake.waitFor('chat.alert', (a) => a?.text === pentingText, 6000).catch((e) => e);
+  check('alert: Penting reaches the fake PC as level important without options', !(pentingCall instanceof Error) && pentingCall.args.level === 'important' && !(pentingCall.args.options || []).length);
+  check('alert: the child sees the yellow Penting tag', Boolean(await kid.until(`[...document.querySelectorAll('.msg')].some(m => m.innerText.includes(${JSON.stringify(pentingText)}) && m.querySelector('.level-tag.level-important'))`, 6000)));
 
   await phoneB.goto('about:blank', 300); // its open app would see its socket refused below, which is expected
 
