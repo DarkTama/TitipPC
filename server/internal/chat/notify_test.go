@@ -376,7 +376,8 @@ func TestKeyRouteAndRotation(t *testing.T) {
 	if out["key"] != e.svc.Keys().Public || out["needsResubscribe"] != false {
 		t.Fatalf("%v", out)
 	}
-	push.RotateKeys(e.core.env.DB, e.now.Add(time.Hour))
+	// The subscription row is stamped with the wall clock, so rotate after both clocks.
+	push.RotateKeys(e.core.env.DB, time.Now().Add(time.Hour))
 	e.svc.ReloadKeys()
 	w = call(e, "GET", "/api/chat/push/key?endpoint="+url.QueryEscape(e.fake.URL+"/Budi"), "")
 	json.Unmarshal(w.Body.Bytes(), &out)
