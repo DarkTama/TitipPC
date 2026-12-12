@@ -2,12 +2,13 @@
 // module dynamically and calls init(ctx) with its kindCtx before any view draws.
 // Here the family screens from screens.js are plugged into the shell's registry:
 // card and system renderers, the PC online state from socket frames,
-// the bottom tab "Waktu" (child) or "Anak-anak" (admin), and the admin settings.
+// the bottom tab "Waktu" (child only) and, for an admin, the "Dasbor" link to the PC dashboard.
+// The admin's family settings live in the dashboard (Pengaturan), not in the chat settings sheet.
 
 import { loadI18n, setVars, t } from './i18n.js';
 import { makeApi } from './api.js';
 import { makeAskSender, directConvId } from './asks.js';
-import { renderCard, renderSystem, mountChildTime, mountAdminChildren, mountAdminSettings, h } from './screens.js';
+import { renderCard, renderSystem, mountChildTime } from './screens.js';
 import { pollDue } from './requests.js';
 
 const STYLE = '/v/assets/fam/css/family.css';
@@ -71,8 +72,9 @@ export async function init(ctx) {
   reg.registerSender('ask', makeAskSender(api));
   const askConv = () => (ctx.store && ctx.store.convList ? directConvId(ctx.store.convList()) : 0);
 
-  // The family tab: "Waktu" for a child (time left, schedule, asks, request history), the admin's
-  // children and waiting requests for the admin. "#/fam" and "#/ask" select it.
+  // The family tab: "Waktu" for a child (time left, schedule, asks, request history). An admin has
+  // no tab: the PC dashboard is the admin's home, so the chat app shows only the chat for them.
+  // "#/fam" and "#/ask" select it.
   const ROLE_KEY = 'pc.role';
   const knownRole = () => {
     const r = role();
@@ -119,17 +121,15 @@ export async function init(ctx) {
     id: 'fam',
     default: true,
     routes: ['ask'],
-    visible: () => knownRole() !== '',
-    label: () => t(knownRole() === 'admin' ? 'fam.kids.title' : 'fam.tab.time'),
-    icon: () => (knownRole() === 'admin' ? 'home' : 'clock'),
+    visible: () => knownRole() === 'child',
+    label: () => t('fam.tab.time'),
+    icon: () => 'clock',
     mount(root, k) {
       host = root;
-      const box = h('div', { className: 'fam-panel' });
+      const box = document.createElement('div');
+      box.className = 'fam-panel';
       root.append(box);
-      const opening = knownRole() === 'admin'
-        ? mountAdminChildren(box, { api })
-        : mountChildTime(box, { api, send: k.send, convId: askConv });
-      opening.then((hd) => {
+      mountChildTime(box, { api, send: k.send, convId: askConv }).then((hd) => {
         handle = hd;
         lastAt = Date.now();
       });
@@ -138,10 +138,18 @@ export async function init(ctx) {
       if (handle && Date.now() - lastAt > 5000) refreshTab(true);
     },
   });
-  reg.registerSettingsSection(() => {
-    if (role() !== 'admin') return null;
-    const root = h('section', { className: 'fam-settings' });
-    mountAdminSettings(root, { api });
-    return root;
+
+  // "Dasbor": the way from the chat to the PC dashboard (/admin). Only an admin sees it. The chat app
+  // is served by the VPS only, so being here already means "through the VPS".
+  reg.registerHeaderAction((k) => {
+    if (role() !== 'admin' || !k || typeof k.icon !== 'function') return null;
+    const a = document.createElement('a');
+    a.className = 'dash-link';
+    a.href = '/admin';
+    a.append(k.icon('home', 20));
+    const label = document.createElement('span');
+    label.textContent = t('fam.dash.link');
+    a.append(label);
+    return a;
   });
 }

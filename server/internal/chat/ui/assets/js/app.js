@@ -148,6 +148,7 @@ ctx.kindCtx = {
   api,
   t,
   el,
+  icon,
   tz: CHAT.tz,
   imageUrl,
   toast,
@@ -191,6 +192,7 @@ new MutationObserver(() => { appRoot.dataset.view = shell.dataset.view; }).obser
 // ---- tabs: the family layer contributes them through registry.registerTab ----
 
 let activeTab = CHAT_TAB;
+let actionsRole = '';
 const tabHosts = new Map();
 
 function currentTabs() {
@@ -515,6 +517,12 @@ store.subscribe(() => {
   }
   document.title = n > 0 ? `(${n}) ${BRAND.appName}` : BRAND.appName;
   renderTabBar();
+  // The header actions depend on who is signed in ("Dasbor" is for the admin): draw them again when the role arrives.
+  const role = (store.me() || {}).role || '';
+  if (role !== actionsRole) {
+    actionsRole = role;
+    list.renderActions();
+  }
 });
 
 document.addEventListener('visibilitychange', () => {

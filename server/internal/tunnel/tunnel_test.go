@@ -655,7 +655,7 @@ func TestRootDecidesByVisitor(t *testing.T) {
 		to   string
 	}{
 		{"anon", app.Identity{Role: RoleAnon}, "/v/unlinked.html"},
-		{"admin", app.Identity{Role: RoleAdmin}, "/chat"},
+		{"admin (PC online)", app.Identity{Role: RoleAdmin}, "/admin"},
 		{"linked child", app.Identity{Role: RoleChild, ChildSid: "S-1", DeviceID: "d1"}, "/chat"},
 		{"child without sid", app.Identity{Role: RoleChild}, "/v/unlinked.html"},
 	}

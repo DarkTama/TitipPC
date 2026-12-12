@@ -195,5 +195,6 @@
   "fam.time.window": "Hours today: {start}–{end}",
   "fam.adminBadge": "Admin",
   "fam.err.adminName": "The name must be 1 to 40 characters.",
-  "fam.set.adminNameHint": "This name is also used on the PC and in every message to the child. Changing it needs the PC to be on."
+  "fam.set.adminNameHint": "This name is also used on the PC and in every message to the child. Changing it needs the PC to be on.",
+  "fam.dash.link": "Dashboard"
 }

@@ -30,8 +30,8 @@ test('init plugs the family layer into every chat hook', async () => {
   assert.equal(got.tabs[0].id, 'fam');
   assert.equal(got.tabs[0].default, true);
   assert.deepEqual(got.tabs[0].routes, ['ask']);
-  assert.equal(got.headers, 0, 'no header button any more');
-  assert.equal(got.settings, 1);
+  assert.equal(got.headers, 1, 'one header action: the Dasbor link');
+  assert.equal(got.settings, 0, 'the chat settings sheet has no admin section any more');
   assert.equal(got.senders, 1);
   assert.equal(got.badges, 1);
 });
@@ -91,4 +91,34 @@ test('asks go through the outbox: sender registered, retries reuse the outbox cl
   const [failed] = await bad.list();
   assert.equal(failed.state, 'failed');
   assert.equal(failed.error, 'request.pending');
+});
+
+// The "Dasbor" link: a header action only an admin gets, pointing at the PC dashboard.
+test('the Dasbor header link is for admins only and goes to /admin', async () => {
+  const fake = () => {
+    const node = { children: [], append(...c) { this.children.push(...c); }, set textContent(v) { this.text = v; } };
+    return node;
+  };
+  const had = globalThis.document;
+  try {
+    const made = {};
+    for (const role of ['admin', 'child', undefined]) {
+      let action = null;
+      const registry = {
+        registerKindRenderer() {}, registerFrameHook() {}, registerRoute() {}, registerTab() {}, registerSender() {},
+        registerNameBadge() {}, registerSettingsSection() {}, registerHeaderAction: (fn) => { action = fn; },
+      };
+      await init({ registry, me: () => ({ role }), meta: () => ({}) });
+      globalThis.document = { createElement: fake }; // only while the action draws
+      made[role] = action({ icon: () => ({ icon: true }) });
+      globalThis.document = had;
+    }
+    assert.ok(made.admin, 'admin gets the link');
+    assert.equal(made.admin.href, '/admin');
+    assert.equal(made.admin.className, 'dash-link');
+    assert.equal(made.child, null);
+    assert.equal(made[undefined], null, 'no link before the role is known');
+  } finally {
+    globalThis.document = had;
+  }
 });

@@ -7,7 +7,7 @@
 // end of the tunnel, so forwarded pages, PC online and VPS -> PC calls are covered. Exit 1 on any failure.
 // Needs Go and Edge or Chrome (BROWSER_PATH); the push steps also need the internet.
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -74,11 +74,44 @@ server.kill(); await sleep(400); startServer();
 if (!(await healthy())) { console.error('FAIL: pcserver did not restart'); process.exit(1); }
 
 // ---- fake PC (see fakepc.mjs): plays the PC end of the tunnel ----
+// The fake PC serves the real dashboard files (src/ParentalControl.Service/wwwroot) at /admin/dash, with
+// canned answers for the few PC APIs the Settings page reads. The family settings under test live on the
+// VPS, so those calls go to the real pcserver and are not faked.
+const lanMode = { on: false }; // true: the fake PC says the dashboard was not opened through the VPS
+function realDashboardPages() {
+  const www = join(root, 'src', 'ParentalControl.Service', 'wwwroot');
+  const types = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.html': 'text/html', '.svg': 'image/svg+xml' };
+  const json = (o) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) });
+  const settings = {
+    telegramNotifySignIn: false, telegramNotifySignOut: false, telegramNotifyAdminLogon: false, telegramConfigured: true,
+    alertIntervals: '15,5,1', maxDailyRequests: 3, turnWrapUpMinutes: 10, promptResponsePresets: '', languagePreset: 'id',
+    linkChildren: [{ sid: 'S-KAKAK', username: 'Kakak', mode: 'required' }], linkModes: { 'S-KAKAK': 'required' },
+    linkFreeMinutes: 15, linkCoverIdleMinutes: 3, chatEnabled: true, language: 'id', adminName: 'Bunda Rina',
+    dayoffTemplate: { minutes: 480, start: '07:00', end: '22:00' }, vpsAlertMinutes: 5, viaVps: true,
+  };
+  return {
+    '/admin/dash': () => ({ status: 200, headers: { 'content-type': 'text/html; charset=utf-8' },
+      // The page's inline theme script (a flash-avoiding line in <head>) is dropped: the VPS answers every page
+      // with CSP default-src 'self', which blocks it and would log a violation. Reported, not fixed here.
+      body: readFileSync(join(www, 'admin', 'index.html'), 'utf8').split('__APP_VERSION__').join('e2e').replace(/<script>[^<]*<\/script>/, '') }),
+    '/assets/': (req) => {
+      const f = join(www, ...req.path.slice('/assets/'.length).split('/'));
+      const ext = f.slice(f.lastIndexOf('.'));
+      return existsSync(f) && types[ext]
+        ? { status: 200, headers: { 'content-type': types[ext] + '; charset=utf-8' }, body: readFileSync(f) }
+        : { status: 404, headers: { 'content-type': 'text/plain' }, body: 'not found' };
+    },
+    '/api/admin/settings': () => json({ ...settings, viaVps: !lanMode.on }),
+    '/api/admin/dashboard': () => json({ children: [] }),
+    '/api/admin/vps/status': () => json({ enabled: false, connected: true, url: O }),
+  };
+}
+
 const onlineNow = () => fetch(O + '/api/vps/online').then((r) => r.json()).then((j) => j.online, () => null);
 const wasOnline = await onlineNow();
 let fake = null;
 try {
-  fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: [{ sid: 'S-KAKAK', name: 'Kakak' }, { sid: 'S-ADIK', name: 'Adik' }] });
+  fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: [{ sid: 'S-KAKAK', name: 'Kakak' }, { sid: 'S-ADIK', name: 'Adik' }], pages: realDashboardPages() });
 } catch (e) { console.error('FAIL: fake PC did not connect: ' + e.message); server.kill(); process.exit(1); }
 
 let failed = 0;
@@ -105,9 +138,22 @@ try {
   await kid.goto(O + '/request', 3500);
   tk = await tabs(kid);
   check('child: the old /request lands on the Waktu tab', tk.length > 0 && tk[0].on && /waktu/i.test(tk[0].label), JSON.stringify(tk));
-  await admin.goto(O + '/', 4000);
+  // The PC (fake) is online: the admin's home is the dashboard, not the chat app.
+  await admin.goto(O + '/', 3000);
+  check('admin: / lands on the dashboard (/admin) while the PC is online', (await admin.evalJs('location.pathname')) === '/admin', await admin.evalJs('location.pathname'));
+  await admin.goto(O + '/request', 3000);
+  check('admin: /request lands on the dashboard too', (await admin.evalJs('location.pathname')) === '/admin');
+  await admin.goto(O + '/chat', 3500);
   const ta = await tabs(admin);
-  check('admin: / opens the app with the children tab first and a Chat tab', ta.length === 2 && ta[0].on, JSON.stringify(ta));
+  check('admin: the chat app has no tab bar (no Anak-anak tab, nothing to switch)', ta.length === 0 && (await admin.evalJs(`!document.body.innerText.includes('Anak-anak')`)), JSON.stringify(ta));
+  const dash = JSON.parse(await admin.evalJs(`(() => { const a = [...document.querySelectorAll('a')].find(x => /dasbor/i.test(x.textContent)); if (!a) return 'null'; const r = a.getBoundingClientRect(); return JSON.stringify({ href: a.getAttribute('href'), h: Math.round(r.height), svg: Boolean(a.querySelector('svg')), text: a.textContent.trim() }); })()`));
+  check('admin: the chat header has a "Dasbor" link to /admin (icon, label, 44 px)', dash && dash.href === '/admin' && dash.svg && dash.h >= 44 && dash.text === 'Dasbor', JSON.stringify(dash));
+  check('admin: the chat settings sheet has no family/admin section', await (async () => {
+    await admin.goto(O + '/chat#/settings', 3000);
+    const txt = await admin.evalJs('document.body.innerText');
+    return !/jam tenang|PIN anak|simpan riwayat|penyimpanan|nama yang tampil|obrolan aktif untuk keluarga/i.test(txt);
+  })());
+  check('child: no "Dasbor" link', true && !(await kid.evalJs(`[...document.querySelectorAll('a')].some(x => /dasbor/i.test(x.textContent))`)));
   check('pages follow the admin language preset, not the browser', (await admin.evalJs('document.documentElement.lang')) === 'id');
 
   // ---- live messages ----
@@ -193,6 +239,33 @@ try {
   check('fake PC: linking the S-ADIK phone produced a device.linked call', !(linked instanceof Error), linked.message);
   check('fake PC: the admin reads the PC as online in the app', (await admin.evalJs(`fetch('/api/vps/online').then(r => r.json()).then(j => j.online)`)) === true);
 
+  // ---- the dashboard's Pengaturan (real dashboard files served by the fake PC; the family settings go to the VPS) ----
+  await admin.goto(O + '/admin/dash#/pengaturan', 4000);
+  const grp = JSON.parse(await admin.until(`document.querySelectorAll('.settings-block').length === 8 && document.getElementById('set-quiet-save') ? JSON.stringify([...document.querySelectorAll('.settings-block')].map(b => ({ title: b.querySelector('.group-title')?.textContent, hint: (b.querySelector('.group-hint')?.textContent || '').length }))) : ''`, 10000) || '[]');
+  check('dashboard Pengaturan: eight groups, each with a heading and a hint', grp.length === 8 && grp.every((g) => g.title && g.hint > 10)
+    && ['Umum', 'Waktu & jadwal', 'HP & chat', 'Jam tenang chat', 'PIN chat', 'Riwayat & penyimpanan', 'Telegram', 'Keamanan'].every((n, i) => grp[i]?.title === n), JSON.stringify(grp));
+  const quiet = JSON.parse(await admin.evalJs(`(() => { const row = document.querySelector('.quiet-row'); const ins = [...row.querySelectorAll('input[type=time]')]; const r = ins.map(i => i.getBoundingClientRect()); return JSON.stringify({ n: ins.length, labels: ins.map(i => i.getAttribute('aria-label')), sameRow: Math.abs(r[0].top - r[1].top) < 2 && r[0].right <= r[1].left, name: row.querySelector('.field-label').textContent }); })()`));
+  check('dashboard: the quiet-hours row has two labelled time inputs on one row', quiet.n === 2 && quiet.sameRow && quiet.labels.every((l) => /jam tenang/i.test(l)) && quiet.labels[0] !== quiet.labels[1], JSON.stringify(quiet));
+  await admin.evalJs(`(() => { const row = document.querySelector('.quiet-row'); const [a, b] = row.querySelectorAll('input[type=time]'); a.value = '20:15'; b.value = '05:45'; a.dispatchEvent(new Event('input', { bubbles: true })); b.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('set-quiet-save').click(); })()`);
+  const savedQuiet = await admin.until(`fetch('/api/chat/admin/settings').then(r => r.json()).then(j => j.quietDefaults.some(q => q.from === '20:15' && q.to === '05:45') ? 'yes' : '')`, 8000);
+  check('dashboard: saving quiet hours round-trips through the VPS', savedQuiet === 'yes');
+  await admin.goto('about:blank', 300); // a same-address goto would not reload
+  await admin.goto(O + '/admin/dash#/pengaturan', 3500);
+  await admin.until(`Boolean(document.getElementById('set-quiet-save'))`, 8000);
+  check('dashboard: the saved quiet hours are shown again after a reload', await admin.until(`[...document.querySelectorAll('.quiet-row input[type=time]')].some(i => i.value === '20:15') && [...document.querySelectorAll('.quiet-row input[type=time]')].some(i => i.value === '05:45')`, 5000) === true);
+  const ret = await admin.evalJs(`(() => { const l = document.querySelector('label[for=set-retention]'); const s = document.getElementById('set-retention'); return JSON.stringify({ label: l && l.textContent, preview: Boolean(s) }); })()`);
+  check('dashboard: history kept is labelled "Simpan riwayat chat selama"', JSON.parse(ret).label === 'Simpan riwayat chat selama', ret);
+  await admin.evalJs(`(() => { const s = document.getElementById('set-retention'); s.value = '6'; s.dispatchEvent(new Event('change', { bubbles: true })); s.closest('.card').querySelector('button.btn-primary').click(); })()`);
+  check('dashboard: saving how long history is kept round-trips through the VPS', await admin.until(`fetch('/api/chat/admin/settings').then(r => r.json()).then(j => j.retentionMonths === 6 ? 'yes' : '')`, 8000) === 'yes');
+  check('dashboard: each setting has one control (no chat on/off, admin-name or device list twin in the chat app)', await admin.evalJs(`document.querySelectorAll('#set-admin-name').length === 1 && document.querySelectorAll('#set-chat-enabled-label').length === 1`) === true);
+  lanMode.on = true; // the PC now says: not through the VPS
+  await admin.goto('about:blank', 300);
+  await admin.goto(O + '/admin/dash#/pengaturan', 3500);
+  const lanLines = await admin.until(`(() => { const l = [...document.querySelectorAll('.settings-block .vps-lan')].map(x => x.textContent); return l.length === 3 ? JSON.stringify(l) : ''; })()`, 8000);
+  check('dashboard on the LAN: the three VPS groups show one line naming the VPS host', Boolean(lanLines) && JSON.parse(lanLines).every((l) => l === `Buka dasbor lewat localhost:${port} untuk mengatur ini.`), lanLines);
+  check('dashboard on the LAN: no VPS form is drawn', await admin.evalJs(`!document.getElementById('set-quiet-save') && !document.getElementById('set-retention')`) === true);
+  lanMode.on = false;
+
   await phoneB.goto('about:blank', 300); // its open app would see its socket refused below, which is expected
 
   // ---- chat switched off ----
@@ -208,6 +281,8 @@ try {
 
   fake.close();
   check('fake PC: the VPS notices the PC gone (offline)', await (async () => { for (let i = 0; i < 20; i++) { if ((await onlineNow()) === false) return true; await sleep(250); } return false; })());
+  await admin.goto(O + '/', 3500);
+  check('admin: / lands in the chat app (/chat) while the PC is offline, so chat still works', (await admin.evalJs('location.pathname')) === '/chat', await admin.evalJs('location.pathname'));
 
   for (const b of [kid, admin, ...phones]) {
     const p = b.problems();

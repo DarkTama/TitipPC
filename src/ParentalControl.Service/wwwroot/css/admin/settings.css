@@ -51,3 +51,24 @@
   .vps-actions { justify-content: stretch; }
   .vps-actions .btn { flex: 1 1 auto; }
 }
+
+/* Groups: each has a heading and a one-sentence hint, then its cards. */
+.settings-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.settings-block + .settings-block { margin-top: 12px; }
+.group-title { margin: 0; color: var(--fg-strong); font-size: 17px; overflow-wrap: anywhere; }
+.group-hint { margin: 0 0 4px; }
+.vps-lan { padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; }
+
+/* Quiet hours: "dari – sampai" stays on one row, whatever the screen. */
+.quiet-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line); }
+.quiet-row:first-child { padding-top: 0; border-top: 0; }
+.quiet-row .field-label { margin: 0; overflow-wrap: anywhere; }
+.quiet-times { display: flex; align-items: center; gap: 8px; }
+.quiet-times .field { flex: 1 1 0; width: auto; min-width: 0; }
+.quiet-dash { flex: none; color: var(--fg-muted); font-size: 16px; }
+
+/* Storage meter (the width is set from script through the CSSOM). */
+.storage-bar { height: 10px; border-radius: 5px; background-color: var(--raised); overflow: hidden; }
+.storage-bar > span { display: block; height: 100%; border-radius: 5px; background-color: var(--success); }
+.storage-amber > span { background-color: var(--warning); }
+.storage-red > span { background-color: var(--danger); }
