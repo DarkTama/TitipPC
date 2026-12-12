@@ -11,26 +11,23 @@ internal static class DialogCases
 
     public static IEnumerable<(string Name, Func<FrameworkElement> Build)> All()
     {
-        yield return ("prompt", () => new PromptDialogWindow(1, "Apakah sudah selesai belajarnya?", "NORMAL", -1, 120,
-            ["Belum selesai", "Sebentar lagi"], (_, _, _) => { }));
+        // Penting: Oke and Buka chat, closes by itself after 60 s.
+        yield return ("prompt", () => new PromptDialogWindow(1, "Apakah sudah selesai belajarnya?", "important", 60, null, true, (_, _, _) => { }, () => { }));
 
-        yield return ("prompt-urgent", () => new PromptDialogWindow(2, LongMessage.Substring(0, 400), "URGENT", -1, 15,
+        // Penting when the chat is off: one button.
+        yield return ("prompt-no-chat", () => new PromptDialogWindow(4, "Apakah sudah selesai belajarnya?", "important", 60, null, false, (_, _, _) => { }));
+
+        // Mendesak, worst case: a long message and twelve long options.
+        yield return ("prompt-urgent", () => new PromptDialogWindow(2, LongMessage.Substring(0, 400), "urgent", 0,
             [
                 "Belum selesai", "Sebentar lagi", "Tugas sekolah belum",
                 "Sedang mengerjakan PR", "Belum makan malam", "Sudah main tadi",
                 "Lampu belum dimatikan", "Tunggu sampai selesai", "Nanti saja dulu",
                 "Sedang ada tamu", "Sudah lewat jam", "Alasan lain di sini"
-            ], (_, _, _) => { }));
+            ], true, (_, _, _) => { }));
 
-        yield return ("prompt-reason", () =>
-        {
-            var prompt = new PromptDialogWindow(3, "Apakah sudah selesai belajarnya?", "NORMAL", -1, 120,
-                ["Belum selesai", "Sebentar lagi"], (_, _, _) => { });
-            // Same as pressing "No": Yes/No give way to the reason panel.
-            ((UIElement)prompt.FindName("InitialActionGrid")).Visibility = Visibility.Collapsed;
-            ((UIElement)prompt.FindName("ReasonPanel")).Visibility = Visibility.Visible;
-            return prompt;
-        });
+        // Mendesak without answer options: only the free text.
+        yield return ("prompt-urgent-free", () => new PromptDialogWindow(3, "Apakah sudah selesai belajarnya?", "urgent", 0, null, true, (_, _, _) => { }));
 
         // Worst case: a 30 character requester name with no place to break.
         const string requester = "NamaAnakYangSangatPanjangSekal";

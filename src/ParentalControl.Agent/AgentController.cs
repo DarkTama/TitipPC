@@ -9,13 +9,15 @@ using ParentalControl.Shared;
 
 namespace ParentalControl.Agent;
 
+/// <summary>The popup to show. level is "important" (Penting) or "urgent" (Mendesak); a Mendesak has no timeout.</summary>
 public sealed record ActivePromptDto(
     int id,
     string message,
     string urgency,
-    int targetDisplay,
     int timeoutSeconds,
-    List<string>? options);
+    List<string>? options,
+    string? level = null,
+    bool chatAvailable = false);
 
 /// <summary>The holder's open turn request: ASKING, or COUNTDOWN to the lock.</summary>
 public sealed record TurnDto(
@@ -486,21 +488,24 @@ public sealed class AgentController : IDisposable
                 ApplyUnread(0);
 
             // Check for interactive prompt from parent/admin (all accounts)
-            if (status.activePrompt != null && status.activePrompt.id != _lastHandledPromptId)
+            // A Mendesak that is up is never replaced: whatever comes next waits (pending on the PC) until it was answered.
+            if (status.activePrompt != null && status.activePrompt.id != _lastHandledPromptId
+                && _activePromptDialog is not { IsOpenMendesak: true })
             {
                 _lastHandledPromptId = status.activePrompt.id;
                 var prompt = status.activePrompt;
+                var level = prompt.level ?? (string.Equals(prompt.urgency, "URGENT", StringComparison.OrdinalIgnoreCase) ? "urgent" : "important");
 
                 _app.Dispatcher.Invoke(() =>
                 {
-                    _activePromptDialog?.Close();
+                    _activePromptDialog?.ForceClose();
                     _activePromptDialog = new PromptDialogWindow(
                         prompt.id,
                         prompt.message,
-                        prompt.urgency,
-                        prompt.targetDisplay,
+                        level,
                         prompt.timeoutSeconds,
                         prompt.options,
+                        prompt.chatAvailable && _vpsConnected,
                         async (resp, reason, elapsed) =>
                         {
                             try
@@ -515,7 +520,8 @@ public sealed class AgentController : IDisposable
                                 await _httpClient.PostAsJsonAsync(ServiceUrl.Api("prompt/respond"), payload);
                             }
                             catch { }
-                        });
+                        },
+                        () => _ = OpenChatAsync("chat"));
                     _activePromptDialog.Show();
                 });
             }

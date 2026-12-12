@@ -297,6 +297,27 @@ public static class DatabaseManager
             }
         }
 
+        // Migration: prompts that came from the family chat (a Penting or Mendesak message) remember which chat message
+        // they answer, when they stop being worth showing, and whether the VPS was told that the popup is up.
+        var promptColumns = new[]
+        {
+            ("chat_msg_id", "ALTER TABLE session_prompts ADD COLUMN chat_msg_id INTEGER;"),
+            ("expires_at", "ALTER TABLE session_prompts ADD COLUMN expires_at TEXT;"),
+            ("shown_reported", "ALTER TABLE session_prompts ADD COLUMN shown_reported INTEGER NOT NULL DEFAULT 0;"),
+            ("answer_reported", "ALTER TABLE session_prompts ADD COLUMN answer_reported INTEGER NOT NULL DEFAULT 0;")
+        };
+        foreach (var (colName, alterSql) in promptColumns)
+        {
+            using var checkCol = connection.CreateCommand();
+            checkCol.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('session_prompts') WHERE name = '{colName}';";
+            if (Convert.ToInt32(checkCol.ExecuteScalar()) == 0)
+            {
+                using var alter = connection.CreateCommand();
+                alter.CommandText = alterSql;
+                alter.ExecuteNonQuery();
+            }
+        }
+
         // Migration: repair legacy inflated app_activity_hourly and app_usage data (> 60m in 1 hour)
         using var repairCheckCmd = connection.CreateCommand();
         repairCheckCmd.CommandText = "SELECT COUNT(*) FROM app_activity_hourly WHERE minutes > 60;";

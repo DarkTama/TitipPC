@@ -121,7 +121,8 @@ public sealed class WebServerHost : BackgroundService
             return Task.FromResult(sb.ToString());
         };
 
-        TelegramBotService.OnPromptDispatchRequested = (targetUsername, message, urgency, targetDisplay, customOptions) =>
+        ChatAlerts.WakeAgent = sessionId => _sessionTracker.EnsureAgentRunning(sessionId);
+        TelegramBotService.OnPromptDispatchRequested = (targetUsername, message, urgency, customOptions) =>
         {
             var user = UserRepository.GetByUsername(targetUsername)
                 ?? UserRepository.GetAll().FirstOrDefault(u => u.Username.Equals(targetUsername, StringComparison.OrdinalIgnoreCase));
@@ -130,7 +131,7 @@ public sealed class WebServerHost : BackgroundService
                 return Task.FromResult((false, $"Pengguna '{targetUsername}' tidak ditemukan."));
             }
 
-            var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, targetDisplay, customOptions);
+            var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, customOptions);
             EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Pesan interaktif dikirim ke {user.Username}: \"{message}\" (Prioritas: {urgency})");
 
             var activeSession = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
@@ -138,6 +139,8 @@ public sealed class WebServerHost : BackgroundService
             {
                 _sessionTracker.EnsureAgentRunning(activeSession.SessionId);
             }
+            // With the chat on, the message also shows up there as an admin message at level Penting.
+            _ = ChatAlerts.MirrorAsync(user.Sid, message, activeSession.Sid != null, _logger);
 
             return Task.FromResult((true, string.Empty));
         };
@@ -239,8 +242,13 @@ public sealed class WebServerHost : BackgroundService
             var activePrompt = SessionPromptRepository.GetActivePrompt(username);
             if (activePrompt != null)
             {
+                var mendesak = activePrompt.IsMendesak;
                 List<string> optionsList;
-                if (!string.IsNullOrWhiteSpace(activePrompt.CustomOptions))
+                if (!mendesak)
+                {
+                    optionsList = new List<string>(); // a Penting has two buttons, no answer options
+                }
+                else if (!string.IsNullOrWhiteSpace(activePrompt.CustomOptions))
                 {
                     optionsList = activePrompt.CustomOptions.Split('|', StringSplitOptions.RemoveEmptyEntries)
                         .Select(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToList();
@@ -255,10 +263,15 @@ public sealed class WebServerHost : BackgroundService
                     id = activePrompt.Id,
                     message = activePrompt.Message,
                     urgency = activePrompt.Urgency,
-                    targetDisplay = activePrompt.TargetDisplay,
-                    timeoutSeconds = 120,
-                    options = optionsList
+                    level = mendesak ? "urgent" : "important",
+                    timeoutSeconds = mendesak ? 0 : 60, // a Mendesak has no timeout
+                    options = optionsList,
+                    adminName = SettingsRepository.GetAdminName(),
+                    fromChat = activePrompt.ChatMsgId != null,
+                    chatAvailable = ChatAlerts.ChatAvailable()
                 };
+                // A Mendesak that waited for the child to sign in is now on its way to the screen.
+                if (activePrompt.ChatMsgId != null && !activePrompt.ShownReported) _ = ChatAlerts.OnServedAsync(activePrompt, _logger);
             }
 
             if (user == null || !user.IsRestricted)
@@ -389,6 +402,13 @@ public sealed class WebServerHost : BackgroundService
                 {
                     return Results.NotFound(new { error = "Pesan prompt tidak ditemukan." });
                 }
+                var isAnswer = response.Equals("ANSWER", StringComparison.OrdinalIgnoreCase);
+                if (isAnswer)
+                {
+                    reason = reason?.Trim();
+                    if (string.IsNullOrEmpty(reason)) return Results.BadRequest(new { error = "Jawaban tidak boleh kosong." });
+                    if (reason.Length > 500) reason = reason[..500];
+                }
 
                 var resolved = SessionPromptRepository.ResolvePrompt(promptId, response, reason, turnaroundSeconds);
                 if (!resolved)
@@ -399,6 +419,10 @@ public sealed class WebServerHost : BackgroundService
                 if (response.Equals("YES", StringComparison.OrdinalIgnoreCase))
                 {
                     EventRepository.LogEvent(prompt.UserSid, EventType.PROMPT_ANSWERED, $"Prompt #{promptId} dijawab (YA) dalam {turnaroundSeconds}s");
+                }
+                else if (isAnswer)
+                {
+                    EventRepository.LogEvent(prompt.UserSid, EventType.PROMPT_ANSWERED, $"Prompt #{promptId} dijawab: \"{reason}\" dalam {turnaroundSeconds}s");
                 }
                 else if (response.Equals("TIMEOUT", StringComparison.OrdinalIgnoreCase))
                 {
@@ -417,6 +441,9 @@ public sealed class WebServerHost : BackgroundService
 
                 var session = _sessionTracker.ActiveSessions.Values.FirstOrDefault(s => s.UserSid == prompt.UserSid);
                 var sessionId = session?.SessionId;
+
+                // The child's answer to a Mendesak from the chat goes back into the chat as their reply.
+                if (isAnswer && prompt.ChatMsgId != null) _ = ChatAlerts.ReportAnswerAsync(prompt, reason!, _logger);
 
                 _ = Task.Run(async () =>
                 {
@@ -943,8 +970,17 @@ public sealed class WebServerHost : BackgroundService
                 var username = doc.RootElement.GetProperty("username").GetString() ?? "";
                 var message = doc.RootElement.GetProperty("message").GetString() ?? "";
                 var urgency = doc.RootElement.TryGetProperty("urgency", out var uProp) ? uProp.GetString() ?? "NORMAL" : "NORMAL";
-                var targetDisplay = doc.RootElement.TryGetProperty("targetDisplay", out var dProp) ? dProp.GetInt32() : -1;
+                // "level" (important | urgent) is the new word for the old NORMAL | URGENT.
+                if (doc.RootElement.TryGetProperty("level", out var lProp) && lProp.GetString() is { } levelWord)
+                    urgency = levelWord == "urgent" ? "URGENT" : "NORMAL";
                 var customOptions = doc.RootElement.TryGetProperty("customOptions", out var cProp) ? cProp.GetString() : null;
+                if (urgency != "URGENT") customOptions = null; // only a Mendesak has answer options
+                if (!string.IsNullOrWhiteSpace(customOptions))
+                {
+                    var parts = customOptions.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+                    if (parts.Count > 6 || parts.Any(s => s.Length > 60)) return Results.BadRequest(new { error = "Pilihan jawaban paling banyak 6, masing-masing 60 huruf." });
+                    customOptions = string.Join('|', parts);
+                }
 
                 if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(message))
                 {
@@ -958,7 +994,7 @@ public sealed class WebServerHost : BackgroundService
                     return Results.NotFound(new { error = $"Pengguna '{username}' tidak ditemukan." });
                 }
 
-                var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, targetDisplay, customOptions);
+                var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, customOptions);
                 EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Pesan interaktif dikirim ke {user.Username}: \"{message}\" (Prioritas: {urgency})");
 
                 var activeSession = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
@@ -1540,6 +1576,10 @@ public sealed class WebServerHost : BackgroundService
                 {
                     _ = ForwardChatSettingsAsync(rpc);
                 }
+                else if (doc.RootElement.TryGetProperty("promptResponsePresets", out _) && TunnelWorker.Current is { Connected: true } presetRpc)
+                {
+                    _ = ChatAlerts.OnConnectedAsync(presetRpc, _logger);
+                }
 
                 return Results.Ok(new { success = true });
             }
@@ -1581,6 +1621,8 @@ public sealed class WebServerHost : BackgroundService
         {
             // Best-effort RPC forward; local settings are already persisted.
         }
+        // The answer options a Mendesak starts from, and answers the VPS missed while it was away.
+        await ChatAlerts.OnConnectedAsync(rpc, Serilog.Log.Logger);
     }
 
     private static Dictionary<string, string> ChildMessageDefaults()
