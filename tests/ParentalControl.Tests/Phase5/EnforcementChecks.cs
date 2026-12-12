@@ -54,6 +54,9 @@ internal static class EnforcementChecks
             RemindSnoozeUntilNextDay();
             StatusPayloadMatchesAgentDto();
             ReconcileReadsDeviceList();
+            RevokeNotice_Reconciles_ChildBecomesUnlinked_FreeMinutesCountAgain();
+            ReconcileFailure_IsRetriedOnNextTick();
+            SessionStart_Reconcile_IsThrottled();
         }
         finally
         {
@@ -198,7 +201,7 @@ internal static class EnforcementChecks
         var before = Count(EventType.LINK_SKIPPED_VPS_DOWN);
         LinkEnforcement.Tick([Session()]);
         LinkEnforcement.Tick([Session()]);
-        _skew = TimeSpan.FromMinutes(30);
+        _skew = TimeSpan.FromSeconds(40); // same day: crossing midnight would log a second event
         LinkEnforcement.Tick([Session()]);
         Debug.Assert(Count(EventType.LINK_SKIPPED_VPS_DOWN) == before + 1, "Fail-open is visible, once a day");
     }
@@ -255,5 +258,91 @@ internal static class EnforcementChecks
         Debug.Assert(ChildLinkState.IsLinked(Sid), "devices.list with an active phone links the child");
         LinkEnforcement.Reconcile(JsonSerializer.SerializeToElement(new object[] { new { id = "d1", childSid = Sid, kind = "pc", status = "active" } }));
         Debug.Assert(!ChildLinkState.IsLinked(Sid), "Only a pc device: not linked");
+    }
+
+    private sealed class ScriptedRpc : ITunnelRpc
+    {
+        public bool Connected { get; set; } = true;
+        public int Calls;
+        public bool Fail;
+        public object[] Rows = [];
+        public Task<JsonElement?> CallAsync(string op, object? args, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Calls);
+            if (Fail) throw new InvalidOperationException("offline");
+            return Task.FromResult<JsonElement?>(JsonSerializer.SerializeToElement(Rows));
+        }
+    }
+
+    private static void WaitFor(Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++) Thread.Sleep(25);
+    }
+
+    private static void RevokeNotice_Reconciles_ChildBecomesUnlinked_FreeMinutesCountAgain()
+    {
+        Arrange(20, linked: true);
+        var rpc = new ScriptedRpc { Rows = [new { id = "d1", childSid = Sid, kind = "phone", status = "revoked" }] };
+        LinkEndpoints.Rpc = () => rpc;
+        Debug.Assert(LinkEnforcement.CheckLimit(_kid, _limit, Usage()) == LimitVerdict.Ok, "Linked with 20 used: fine");
+        var args = JsonSerializer.SerializeToElement(new { childSid = Sid, childName = "EnfKid", deviceName = "Pixel" });
+        VpsNotices.HandleAsync(VpsNotices.DeviceRevoked, args, null!, Phase4Host.Logger).GetAwaiter().GetResult();
+        WaitFor(() => !ChildLinkState.IsLinked(Sid));
+        Debug.Assert(rpc.Calls == 1, "device.revoked asks the VPS for devices.list once");
+        Debug.Assert(!ChildLinkState.IsLinked(Sid), "No active phone left: the child is unlinked");
+        Debug.Assert(!LinkEnforcement.NeedsCheckFor(Sid), "A good answer clears the check mark");
+        // Same treatment as a child who never linked: 20 used is past the 15 free minutes, so the cover comes at once.
+        Debug.Assert(LinkEnforcement.CheckLimit(_kid, _limit, Usage()) == LimitVerdict.Cover, "Used minutes already past the free minutes: cover at once");
+        Debug.Assert(LinkEnforcement.Status(_kid, _limit, Usage()).state == "cover", "Status says cover");
+
+        // Another active phone is still there: stays linked.
+        Arrange(20, linked: true);
+        rpc.Rows = [new { id = "d1", childSid = Sid, kind = "phone", status = "revoked" }, new { id = "d2", childSid = Sid, kind = "phone", status = "active" }];
+        LinkEnforcement.OnRevokedAsync(Sid).GetAwaiter().GetResult();
+        Debug.Assert(ChildLinkState.IsLinked(Sid), "A second active phone keeps the child linked");
+
+        // Mati: nothing happens at all.
+        Arrange(20, linked: false, mode: LinkMode.Off);
+        Debug.Assert(LinkEnforcement.CheckLimit(_kid, _limit, Usage()) == LimitVerdict.Ok, "Off: no cap after an unlink");
+        LinkEndpoints.Rpc = () => null;
+    }
+
+    private static void ReconcileFailure_IsRetriedOnNextTick()
+    {
+        Arrange(20, linked: true);
+        var rpc = new ScriptedRpc { Fail = true, Rows = [] };
+        LinkEndpoints.Rpc = () => rpc;
+        var ok = LinkEnforcement.OnRevokedAsync(Sid).GetAwaiter().GetResult();
+        Debug.Assert(!ok && ChildLinkState.IsLinked(Sid), "A failed call changes nothing");
+        Debug.Assert(LinkEnforcement.NeedsCheckFor(Sid), "The child is marked as needing a check");
+        // A tick without edge still retries because of the mark.
+        LinkEnforcement.ReconcileOnConnectAsync().GetAwaiter().GetResult(); // first call sees the connect edge: fails again
+        Debug.Assert(LinkEnforcement.NeedsCheckFor(Sid) && ChildLinkState.IsLinked(Sid), "Still marked after a second failure");
+        rpc.Fail = false;
+        var before = rpc.Calls;
+        LinkEnforcement.ReconcileOnConnectAsync().GetAwaiter().GetResult();
+        Debug.Assert(rpc.Calls == before + 1, "The next tick retries");
+        Debug.Assert(!ChildLinkState.IsLinked(Sid) && !LinkEnforcement.NeedsCheckFor(Sid), "Retry unlinks the child and clears the mark");
+        LinkEnforcement.ReconcileOnConnectAsync().GetAwaiter().GetResult();
+        Debug.Assert(rpc.Calls == before + 1, "Nothing marked, no edge: no more calls");
+        LinkEndpoints.Rpc = () => null;
+    }
+
+    private static void SessionStart_Reconcile_IsThrottled()
+    {
+        Arrange(0, linked: true);
+        var rpc = new ScriptedRpc { Rows = [] };
+        LinkEndpoints.Rpc = () => rpc;
+        var first = LinkEnforcement.OnSessionStarted(Sid);
+        Debug.Assert(first != null && first.GetAwaiter().GetResult(), "Logon reconciles");
+        Debug.Assert(!ChildLinkState.IsLinked(Sid), "Logon with no phone on the VPS unlinks");
+        _skew = TimeSpan.FromSeconds(30);
+        Debug.Assert(LinkEnforcement.OnSessionStarted(Sid) == null && rpc.Calls == 1, "Unlock 30 s later is throttled");
+        _skew = TimeSpan.FromSeconds(61);
+        Debug.Assert(LinkEnforcement.OnSessionStarted(Sid) is { } again && again.GetAwaiter().GetResult() && rpc.Calls == 2, "After 60 s it checks again");
+        _skew = TimeSpan.FromSeconds(200);
+        LinkRuntime.TunnelConnected = false;
+        Debug.Assert(LinkEnforcement.OnSessionStarted(Sid) == null && rpc.Calls == 2, "Tunnel not connected: no call");
+        LinkEndpoints.Rpc = () => null;
     }
 }

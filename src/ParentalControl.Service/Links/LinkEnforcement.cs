@@ -44,13 +44,23 @@ public static class LinkEnforcement
     private static readonly ConcurrentDictionary<string, DateTime> AgentSeen = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, DateTime> CoverSince = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, DateTime> LastInput = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Children whose link state may be out of date (a revoke whose check failed); the next tick asks the VPS again.</summary>
+    private static readonly ConcurrentDictionary<string, DateTime> NeedsCheck = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, DateTime> LastSessionCheck = new(StringComparer.OrdinalIgnoreCase);
+    private static int _refreshing;
     private static bool _wasConnected;
+
+    /// <summary>A logon or unlock asks the VPS at most this often per child.</summary>
+    public static readonly TimeSpan SessionCheckEvery = TimeSpan.FromSeconds(60);
 
     public static void Reset()
     {
         LinkScreen.Clear(); AgentSeen.Clear(); CoverSince.Clear(); LastInput.Clear();
+        NeedsCheck.Clear(); LastSessionCheck.Clear();
         _wasConnected = false;
     }
+
+    public static bool NeedsCheckFor(string sid) => NeedsCheck.ContainsKey(sid);
 
     // ---- what the Agent tells us --------------------------------------------------------------------------------
 
@@ -146,10 +156,10 @@ public static class LinkEnforcement
         LastInput.TryRemove(sid, out _);
     }
 
-    /// <summary>Reads a <c>devices.list</c> answer into the stored link state.</summary>
-    public static void Reconcile(System.Text.Json.JsonElement? data)
+    /// <summary>Reads a <c>devices.list</c> answer into the stored link state. False when the answer is not a list.</summary>
+    public static bool Reconcile(System.Text.Json.JsonElement? data)
     {
-        if (data is not { ValueKind: System.Text.Json.JsonValueKind.Array } arr) return;
+        if (data is not { ValueKind: System.Text.Json.JsonValueKind.Array } arr) return false;
         var rows = new List<DeviceRow>();
         foreach (var e in arr.EnumerateArray())
         {
@@ -162,6 +172,53 @@ public static class LinkEnforcement
             rows.Add(new DeviceRow(S("id"), S("childSid"), kind, status));
         }
         ChildLinkState.Reconcile(rows, Now());
+        return true;
+    }
+
+    /// <summary>
+    /// Asks the VPS for <c>devices.list</c> and applies it. True when the state is now up to date. Failures are
+    /// swallowed (the caller decides about a retry): an unreachable VPS never changes the stored state.
+    /// </summary>
+    public static async Task<bool> RefreshFromVpsAsync(CancellationToken ct = default)
+    {
+        var rpc = LinkEndpoints.Rpc();
+        if (rpc is not { Connected: true }) return false;
+        try
+        {
+            if (!Reconcile(await rpc.CallAsync("devices.list", null, ct))) return false;
+            NeedsCheck.Clear();
+            return true;
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// <c>device.revoked</c>: the phone is gone, so ask the VPS who is still linked. A failed call leaves the child marked
+    /// as needing a check and the next tick tries again. Returns when the attempt is over; callers need not await it.
+    /// </summary>
+    public static async Task<bool> OnRevokedAsync(string? sid, CancellationToken ct = default)
+    {
+        NeedsCheck[string.IsNullOrEmpty(sid) ? "*" : sid] = Now();
+        return await RefreshFromVpsAsync(ct);
+    }
+
+    /// <summary>
+    /// A restricted child's session started or was unlocked: re-check the phone list, at most once per
+    /// <see cref="SessionCheckEvery"/> per child and only while the tunnel is connected. True when a check was started.
+    /// </summary>
+    public static Task<bool>? OnSessionStarted(string sid, CancellationToken ct = default)
+    {
+        if (string.IsNullOrEmpty(sid) || !LinkRuntime.Paired() || !LinkRuntime.TunnelConnected) return null;
+        var now = Now();
+        lock (LastSessionCheck)
+        {
+            if (LastSessionCheck.TryGetValue(sid, out var last) && now - last < SessionCheckEvery) return null;
+            LastSessionCheck[sid] = now;
+        }
+        return RefreshFromVpsAsync(ct);
     }
 
     // ---- the periodic check ---------------------------------------------------------------------------------------
@@ -236,15 +293,15 @@ public static class LinkEnforcement
         var connected = rpc is { Connected: true };
         var edge = connected && !_wasConnected;
         _wasConnected = connected;
-        if (!edge || rpc == null) return;
+        if (rpc == null || !connected) return;
+        // A revoke whose check failed is retried on every tick until it works.
+        if (!edge && NeedsCheck.IsEmpty) return;
+        if (Interlocked.Exchange(ref _refreshing, 1) == 1) return;
         try
         {
-            Reconcile(await rpc.CallAsync("devices.list", null, ct));
+            if (!await RefreshFromVpsAsync(ct) && edge) _wasConnected = false; // try again on the next tick
         }
-        catch (Exception)
-        {
-            _wasConnected = false; // try again on the next tick
-        }
+        finally { Volatile.Write(ref _refreshing, 0); }
     }
 
     private static void LogOncePerDay(string sid, EventType type, string details, DateTime now)

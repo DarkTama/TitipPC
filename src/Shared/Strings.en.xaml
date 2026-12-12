@@ -156,6 +156,8 @@
     <s:String x:Key="agent.turn.ok">Got it</s:String>
     <s:String x:Key="agent.turn.board">Now: {0} · Next: {1}</s:String>
     <s:String x:Key="agent.turn.board_none">Now: {0}</s:String>
+    <s:String x:Key="agent.widget.link">Link phone</s:String>
+    <s:String x:Key="agent.widget.link_left">{0} min left before this PC needs a phone</s:String>
     <s:String x:Key="agent.tray.link">Link a phone…</s:String>
     <s:String x:Key="agent.chat.menu">Chat</s:String>
     <s:String x:Key="agent.chat.menu_unread">Chat ({0})</s:String>

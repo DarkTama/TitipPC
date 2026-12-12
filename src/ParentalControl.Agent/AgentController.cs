@@ -136,7 +136,8 @@ public sealed class AgentController : IDisposable
         _widgetWindow = new WidgetWindow
         {
             OnOpenRequest = OpenRequest,
-            OnOpenChat = () => _ = OpenChatAsync("chat")
+            OnOpenChat = () => _ = OpenChatAsync("chat"),
+            OnOpenLink = () => OpenLinkWindow()
         };
 
         _notifyIcon = new System.Windows.Forms.NotifyIcon
@@ -544,6 +545,7 @@ public sealed class AgentController : IDisposable
                 status.username ?? Environment.UserName,
                 status.isCurfewClamped);
             _widgetWindow.UpdateBoard(status.turnBoard);
+            _widgetWindow.UpdateLink(status.isRestricted && status.vpsConnected ? status.link : null);
 
             if (status.lastDeclinedId != null && status.lastDeclinedId != _lastShownDeclinedId)
             {

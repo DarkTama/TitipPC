@@ -206,6 +206,7 @@ public sealed class SessionTracker
         }
         EventRepository.LogEvent(sid, EventType.LOGIN, loginDetail);
         _logger.Information("User logged in (restricted): {Username}", username);
+        _ = LinkEnforcement.OnSessionStarted(sid); // a phone may have been revoked while this child was away
         EnsureAgentRunning(sessionId);
 
         if (SettingsRepository.IsTelegramNotifySignInEnabled() && _telegramBotService != null)
@@ -317,6 +318,7 @@ public sealed class SessionTracker
         var user = UserRepository.GetBySid(session.UserSid);
         if (user is not null && user.IsRestricted)
         {
+            _ = LinkEnforcement.OnSessionStarted(user.Sid);
             var today = DateOnly.FromDateTime(DateTime.Now);
             var nowTime = TimeOnly.FromDateTime(DateTime.Now);
             var dayOfWeek = DateTime.Now.DayOfWeek;
