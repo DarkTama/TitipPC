@@ -93,8 +93,8 @@ func TestAnswerCreatesTheReplyAndStatusMoves(t *testing.T) {
 	if _, ok, err := r.core.UpdateAlert(ctx, m.ID, AlertShown, "", 0); err != nil || !ok {
 		t.Fatalf("shown: %v %v", ok, err)
 	}
-	if _, ok, _ := r.core.UpdateAlert(ctx, m.ID, AlertNotOnPC, "", 0); ok {
-		t.Fatal("shown must not go back to not_on_pc")
+	if _, ok, _ := r.core.UpdateAlert(ctx, m.ID, AlertAway, "", 0); ok {
+		t.Fatal("shown must not go back to away")
 	}
 	got, ok, err := r.core.UpdateAlert(ctx, m.ID, AlertAnswered, "Oke, segera logout", r.a.ID)
 	if err != nil || !ok {
@@ -143,7 +143,7 @@ func TestMendesakExpiresAfterAnHourAndOnlyWhenWaiting(t *testing.T) {
 	if _, ok, _ := r.core.UpdateAlert(ctx, shown.ID, AlertShown, "", 0); !ok {
 		t.Fatal("shown")
 	}
-	r.core.UpdateAlert(ctx, waiting.ID, AlertNotOnPC, "", 0)
+	r.core.UpdateAlert(ctx, waiting.ID, AlertAway, "", 0)
 	r.now.Add(AlertHoldFor - 60)
 	if n := r.core.ExpireAlerts(ctx); n != 0 {
 		t.Fatalf("expired early: %d", n)

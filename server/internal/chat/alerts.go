@@ -25,13 +25,13 @@ const (
 )
 
 // Alert statuses. sent: handed to the tunnel, the PC has not answered yet;
-// shown: a popup is up (or about to be) on the child's PC; not_on_pc: the child
+// shown: a popup is up (or about to be) on the child's PC; away: the child
 // is not at the PC (Mendesak keeps waiting); answered: the child answered a
 // Mendesak; expired: a Mendesak never reached the PC inside AlertHoldFor.
 const (
 	AlertSent     = "sent"
 	AlertShown    = "shown"
-	AlertNotOnPC  = "not_on_pc"
+	AlertAway     = "away"
 	AlertAnswered = "answered"
 	AlertExpired  = "expired"
 )
@@ -223,13 +223,13 @@ func (c *Core) UpdateAlert(ctx context.Context, msgID int64, status, answer stri
 // allowedMove says whether an alert may go from its state to status.
 func allowedMove(a Alert, status string) bool {
 	switch status {
-	case AlertShown, AlertNotOnPC:
+	case AlertShown, AlertAway:
 		if a.Status == AlertShown && status == AlertShown {
 			return false
 		}
-		return a.Status == AlertSent || a.Status == AlertNotOnPC && status == AlertShown
+		return a.Status == AlertSent || a.Status == AlertAway && status == AlertShown
 	case AlertExpired:
-		return a.Level == LevelUrgent && (a.Status == AlertSent || a.Status == AlertNotOnPC)
+		return a.Level == LevelUrgent && (a.Status == AlertSent || a.Status == AlertAway)
 	case AlertAnswered:
 		return a.Level == LevelUrgent && a.Status != AlertAnswered
 	}
@@ -239,14 +239,14 @@ func allowedMove(a Alert, status string) bool {
 // PendingAlerts lists the Mendesak messages the PC has not shown yet and that
 // are still inside the hold time, oldest first.
 func (c *Core) PendingAlerts(ctx context.Context) ([]Message, error) {
-	return c.alertRows(ctx, `json_extract(payload,'$.level')='urgent' AND json_extract(payload,'$.alert.status') IN ('sent','not_on_pc') AND created_at>?`,
+	return c.alertRows(ctx, `json_extract(payload,'$.level')='urgent' AND json_extract(payload,'$.alert.status') IN ('sent','away') AND created_at>?`,
 		c.env.Now().Unix()-AlertHoldFor)
 }
 
 // ExpireAlerts marks every Mendesak that waited longer than AlertHoldFor as
 // expired and returns how many it moved.
 func (c *Core) ExpireAlerts(ctx context.Context) int {
-	list, err := c.alertRows(ctx, `json_extract(payload,'$.level')='urgent' AND json_extract(payload,'$.alert.status') IN ('sent','not_on_pc') AND created_at<=?`,
+	list, err := c.alertRows(ctx, `json_extract(payload,'$.level')='urgent' AND json_extract(payload,'$.alert.status') IN ('sent','away') AND created_at<=?`,
 		c.env.Now().Unix()-AlertHoldFor)
 	if err != nil {
 		return 0

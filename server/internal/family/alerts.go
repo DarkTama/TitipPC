@@ -102,7 +102,7 @@ func (f *familyService) dispatchAlert(m chat.Message, a chat.Alert) {
 	}
 	if !delivered {
 		// The PC is off: Penting is not held, Mendesak is sent again when the PC is back (within the hour).
-		f.core.UpdateAlert(ctx, m.ID, chat.AlertNotOnPC, "", 0)
+		f.core.UpdateAlert(ctx, m.ID, chat.AlertAway, "", 0)
 	}
 }
 
@@ -141,8 +141,11 @@ func (f *familyService) handleAlertUpdateOp(ctx context.Context, _ string, raw j
 	if json.Unmarshal(raw, &a) != nil || a.MsgID <= 0 {
 		return nil, errors.New("bad_args")
 	}
+	if a.Status == "not_on_pc" {
+		a.Status = chat.AlertAway // the wire word; the chat core keeps its own
+	}
 	switch a.Status {
-	case chat.AlertShown, chat.AlertNotOnPC, chat.AlertExpired:
+	case chat.AlertShown, chat.AlertAway, chat.AlertExpired:
 	case chat.AlertAnswered:
 		if strings.TrimSpace(a.Text) == "" {
 			return nil, errors.New("bad_args")
@@ -182,8 +185,12 @@ func (f *familyService) alertChild(m chat.Message) int64 {
 // Telegram: an admin message at level Penting, already shown or skipped.
 func (f *familyService) handleAlertPostOp(ctx context.Context, _ string, raw json.RawMessage) (any, error) {
 	var a AlertPostArgs
-	if json.Unmarshal(raw, &a) != nil || a.ChildSid == "" || strings.TrimSpace(a.Text) == "" || a.Level != chat.LevelImportant ||
-		(a.Status != chat.AlertShown && a.Status != chat.AlertNotOnPC) {
+	bad := json.Unmarshal(raw, &a) != nil
+	if a.Status == "not_on_pc" {
+		a.Status = chat.AlertAway // the wire word; the chat core keeps its own
+	}
+	if bad || a.ChildSid == "" || strings.TrimSpace(a.Text) == "" || a.Level != chat.LevelImportant ||
+		(a.Status != chat.AlertShown && a.Status != chat.AlertAway) {
 		return nil, errors.New("bad_args")
 	}
 	if !ChatEnabled(f.d.DB) {

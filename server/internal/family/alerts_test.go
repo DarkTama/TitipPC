@@ -104,10 +104,10 @@ func TestPentingIsSentButNotHeldWhenThePCIsOff(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("send %d", code)
 	}
-	for i := 0; i < 200 && fr.alertOf(id).Status != chat.AlertNotOnPC; i++ {
+	for i := 0; i < 200 && fr.alertOf(id).Status != chat.AlertAway; i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if s := fr.alertOf(id).Status; s != chat.AlertNotOnPC {
+	if s := fr.alertOf(id).Status; s != chat.AlertAway {
 		t.Fatalf("status %s", s)
 	}
 	fr.tun.online.Store(true)
@@ -122,7 +122,7 @@ func TestMendesakIsSentAgainWhenThePCReconnectsWithinTheHour(t *testing.T) {
 	conv := fr.directOf(sidA)
 	fr.tun.online.Store(false)
 	_, id := fr.sendAs(adm, conv, "adm-alert-0003", `{"level":"urgent","options":["Oke"]}`)
-	for i := 0; i < 200 && fr.alertOf(id).Status != chat.AlertNotOnPC; i++ {
+	for i := 0; i < 200 && fr.alertOf(id).Status != chat.AlertAway; i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
 	// An older one, past the hour, must not come back; it is marked expired instead.
@@ -137,7 +137,7 @@ func TestMendesakIsSentAgainWhenThePCReconnectsWithinTheHour(t *testing.T) {
 	if s := fr.alertOf(old).Status; s != chat.AlertExpired {
 		t.Fatalf("old alert status %s", s)
 	}
-	if s := fr.alertOf(id).Status; s != chat.AlertNotOnPC {
+	if s := fr.alertOf(id).Status; s != chat.AlertAway {
 		t.Fatalf("status %s", s)
 	}
 }
@@ -165,6 +165,15 @@ func TestTelegramMirrorPostsAnAdminPentingWithoutCallingThePC(t *testing.T) {
 		t.Fatalf("child list %d", w.Code)
 	}
 	_ = adm
+	away, _ := json.Marshal(AlertPostArgs{ChildSid: sidA, Text: "Anak di luar", Level: "important", Status: "not_on_pc"})
+	if _, err := fr.svc.handleAlertPostOp(context.Background(), "pc1", away); err != nil {
+		t.Fatal(err)
+	}
+	var id2 int64
+	fr.db.QueryRow(`SELECT id FROM chat_msg WHERE body='Anak di luar'`).Scan(&id2)
+	if s := fr.alertOf(id2).Status; s != chat.AlertAway {
+		t.Fatalf("wire not_on_pc became %q", s)
+	}
 	bad, _ := json.Marshal(AlertPostArgs{ChildSid: sidA, Text: "x", Level: "urgent", Status: "shown"})
 	if _, err := fr.svc.handleAlertPostOp(context.Background(), "pc1", bad); err == nil {
 		t.Fatal("only Penting is mirrored")
