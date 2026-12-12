@@ -145,8 +145,8 @@ try {
   await admin.goto(O + '/chat', 3500);
   const ta = await tabs(admin);
   check('admin: the chat app has no tab bar (no Anak-anak tab, nothing to switch)', ta.length === 0 && (await admin.evalJs(`!document.body.innerText.includes('Anak-anak')`)), JSON.stringify(ta));
-  const dash = JSON.parse(await admin.evalJs(`(() => { const a = [...document.querySelectorAll('a')].find(x => /dasbor/i.test(x.textContent)); if (!a) return 'null'; const r = a.getBoundingClientRect(); return JSON.stringify({ href: a.getAttribute('href'), h: Math.round(r.height), svg: Boolean(a.querySelector('svg')), text: a.textContent.trim() }); })()`));
-  check('admin: the chat header has a "Dasbor" link to /admin (icon, label, 44 px)', dash && dash.href === '/admin' && dash.svg && dash.h >= 44 && dash.text === 'Dasbor', JSON.stringify(dash));
+  const dashLink = JSON.parse(await admin.evalJs(`(() => { const a = [...document.querySelectorAll('a')].find(x => /dasbor/i.test(x.textContent)); if (!a) return 'null'; const r = a.getBoundingClientRect(); return JSON.stringify({ href: a.getAttribute('href'), h: Math.round(r.height), svg: Boolean(a.querySelector('svg')), text: a.textContent.trim() }); })()`));
+  check('admin: the chat header has a "Dasbor" link to /admin (icon, label, 44 px)', dashLink && dashLink.href === "/admin" && dashLink.svg && dashLink.h >= 44 && dashLink.text === "Dasbor", JSON.stringify(dashLink));
   check('admin: the chat settings sheet has no family/admin section', await (async () => {
     await admin.goto(O + '/chat#/settings', 3000);
     const txt = await admin.evalJs('document.body.innerText');
@@ -279,6 +279,12 @@ try {
   const pentingCall = await fake.waitFor('chat.alert', (a) => a?.text === pentingText, 6000).catch((e) => e);
   check('alert: Penting reaches the fake PC as level important without options', !(pentingCall instanceof Error) && pentingCall.args.level === 'important' && !(pentingCall.args.options || []).length);
   check('alert: the child sees the yellow Penting tag', Boolean(await kid.until(`[...document.querySelectorAll('.msg')].some(m => m.innerText.includes(${JSON.stringify(pentingText)}) && m.querySelector('.level-tag.level-important'))`, 6000)));
+  await admin.goto('about:blank', 300);
+  await admin.goto(O + '/chat#/to/S-KAKAK?level=important', 4000);
+  check('alert: the dashboard link /chat#/to/<sid>?level=important opens the chat with Penting chosen', (await admin.evalJs('location.hash')) === '#/c/' + direct && (await lvl(admin)) === 'important', (await admin.evalJs('location.hash')) + ' ' + (await lvl(admin)));
+  await admin.goto('about:blank', 300);
+  await admin.goto(O + '/chat#/to/S-KAKAK', 3500);
+  check('alert: the plain Chat link opens the chat on Biasa', (await lvl(admin)) === 'normal');
 
   // ---- the dashboard's Pengaturan (real dashboard files served by the fake PC; the family settings go to the VPS) ----
   await admin.goto(O + '/admin/dash#/pengaturan', 4000);
