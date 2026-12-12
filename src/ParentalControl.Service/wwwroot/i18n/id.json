@@ -638,11 +638,7 @@
   "admin.lock.logoff_note": "Game yang belum disimpan akan hilang. Anda akan diminta memastikan.",
   "component.message.send_hint": "Tombol Kirim aktif setelah pesan ditulis.",
   "admin.settings.jump": "Lompat ke grup",
-  "admin.settings.group_toggle": "{title}: {state}",
-  "admin.settings.group_open": "terbuka",
-  "admin.settings.group_closed": "tertutup",
   "admin.settings.sum.lang": "Dasbor {dash} · PC anak {child}",
-  "admin.settings.sum.admin": "Nama admin: {name}",
   "admin.settings.sum.theme": "Tema {theme}",
   "admin.settings.sum.intervals": "Ingatkan di {list} mnt",
   "admin.settings.sum.intervals_off": "Peringatan mati",
@@ -662,7 +658,6 @@
   "admin.settings.sum.lan": "Diatur lewat VPS",
   "admin.settings.sum.loading": "Memuat…",
   "admin.lock.logoff_confirm_btn": "Ya, logout paksa",
-  "admin.save.unsaved": "Belum disimpan",
   "admin.home.lock_unavailable": "Kunci belum bisa dipakai: sesi anak belum terbaca. Tunggu beberapa detik.",
   "admin.editor.summary": "Sampai {to}, {minutes} menit (mulai {from})"
 }

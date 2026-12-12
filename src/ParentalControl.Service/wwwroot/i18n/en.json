@@ -638,11 +638,7 @@
   "admin.lock.logoff_note": "Unsaved games are lost. You will be asked to confirm.",
   "component.message.send_hint": "Send turns on once the message is written.",
   "admin.settings.jump": "Jump to a group",
-  "admin.settings.group_toggle": "{title}: {state}",
-  "admin.settings.group_open": "open",
-  "admin.settings.group_closed": "closed",
   "admin.settings.sum.lang": "Dashboard {dash} · child's PC {child}",
-  "admin.settings.sum.admin": "Admin name: {name}",
   "admin.settings.sum.theme": "Theme {theme}",
   "admin.settings.sum.intervals": "Warn at {list} min",
   "admin.settings.sum.intervals_off": "Warnings off",
@@ -662,7 +658,6 @@
   "admin.settings.sum.lan": "Set through the VPS",
   "admin.settings.sum.loading": "Loading…",
   "admin.lock.logoff_confirm_btn": "Yes, force sign-out",
-  "admin.save.unsaved": "Not saved yet",
   "admin.home.lock_unavailable": "Lock is not available yet: the child's session has not been read. Wait a few seconds.",
   "admin.editor.summary": "Until {to}, {minutes} minutes (from {from})"
 }
