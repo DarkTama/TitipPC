@@ -1,0 +1,31 @@
+{
+  "brand": "TitipPC",
+  "tagline": "Titipkan PC keluarga, waktunya tetap teratur",
+  "brief": "Aplikasi kontrol waktu PC anak dengan giliran antar saudara dan chat keluarga. Admin menitipkan kendali PC ke aplikasi. Kata kunci: adil, teratur, kontrol, ramah keluarga. Palet aplikasi Ink & Gold.",
+  "adjectives": ["adil", "teratur", "kontrol", "ramah keluarga"],
+  "criteria": "Tidak memakai gembok, perisai atau mata; terbaca di 16 px; bekerja satu warna; cocok jadi ikon Windows dan PWA.",
+  "industry": "consumer-app",
+  "nav": ["Fitur", "Unduh", "Bantuan"],
+  "brand_color": "#D8B46A",
+  "tile_color": "#12141F",
+  "greyscale": false,
+  "designer": "TitipPC",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "Tiket Titip",
+      "symbol": "symbol-ink.svg",
+      "lockup": "lockup-h-light.svg",
+      "symbol_on_tile": "symbol-gold.svg",
+      "lockup_on_dark": "lockup-h-dark.svg",
+      "idea": "Monitor yang badannya berbentuk label titipan: PC dititipkan dengan tanda yang jelas.",
+      "rationale": [
+        "Satu bentuk membawa dua arti: titip dan PC",
+        "Siluet khas, tetap terbaca di 16 px",
+        "Lubang tali jadi detail yang mudah diingat"
+      ]
+    }
+  ],
+  "recommendation": "Tiket Titip, emas di atas ink untuk ikon dan versi gelap, ink untuk latar terang.",
+  "next_steps": ["Pasang di aplikasi (paket rebranding)", "Cek merek PDKI, domain, Play Store"]
+}
