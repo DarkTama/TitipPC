@@ -10,14 +10,14 @@
         Background="{DynamicResource --bg}"
         Foreground="{DynamicResource --fg}">
 
-    <Grid x:Name="ThemeRoot" Margin="18">
+    <Grid x:Name="ThemeRoot" Margin="16">
         <StackPanel>
             <TextBlock Style="{DynamicResource Text.Label}" FontSize="16" Margin="0,0,0,16"
                        Foreground="{DynamicResource --fg-strong}" Text="{DynamicResource agent.settings.heading}" />
 
             <!-- Corner -->
-            <TextBlock Style="{DynamicResource Text.Label}" Margin="0,0,0,6" Text="{DynamicResource agent.settings.corner}" />
-            <ComboBox x:Name="CornerCombo" Margin="0,0,0,14">
+            <TextBlock Style="{DynamicResource Text.Label}" Margin="0,0,0,8" Text="{DynamicResource agent.settings.corner}" />
+            <ComboBox x:Name="CornerCombo" Margin="0,0,0,16">
                 <ComboBoxItem Content="{DynamicResource agent.settings.top_right}" Tag="TopRight" />
                 <ComboBoxItem Content="{DynamicResource agent.settings.top_left}" Tag="TopLeft" />
                 <ComboBoxItem Content="{DynamicResource agent.settings.bottom_right}" Tag="BottomRight" />
@@ -25,28 +25,28 @@
             </ComboBox>
 
             <!-- Target monitor (items are added in code, with the screen sizes) -->
-            <TextBlock Style="{DynamicResource Text.Label}" Margin="0,0,0,6" Text="{DynamicResource agent.settings.monitor}" />
-            <ComboBox x:Name="MonitorCombo" Margin="0,0,0,14" />
+            <TextBlock Style="{DynamicResource Text.Label}" Margin="0,0,0,8" Text="{DynamicResource agent.settings.monitor}" />
+            <ComboBox x:Name="MonitorCombo" Margin="0,0,0,16" />
 
             <!-- Opacity during games -->
-            <DockPanel Margin="0,0,0,6">
+            <DockPanel Margin="0,0,0,8">
                 <TextBlock Style="{DynamicResource Text.Label}" Text="{DynamicResource agent.settings.opacity}" />
                 <TextBlock x:Name="OpacityLabel" HorizontalAlignment="Right" Style="{DynamicResource Text.Hint}" />
             </DockPanel>
-            <Slider x:Name="OpacitySlider" Minimum="20" Maximum="100" Value="60" Margin="0,0,0,14"
+            <Slider x:Name="OpacitySlider" Minimum="20" Maximum="100" Value="60" Margin="0,0,0,16"
                     AutomationProperties.Name="{DynamicResource agent.settings.opacity}"
                     ValueChanged="OpacitySlider_ValueChanged" />
 
-            <CheckBox x:Name="AutoCollapseCheck" IsChecked="True" Margin="0,0,0,14"
+            <CheckBox x:Name="AutoCollapseCheck" IsChecked="True" Margin="0,0,0,16"
                       Content="{DynamicResource agent.settings.collapse}" />
 
             <!-- Preview the position for 8 seconds -->
-            <Button x:Name="PreviewBtn" Style="{StaticResource Btn.Secondary}" Margin="0,0,0,18"
+            <Button x:Name="PreviewBtn" Style="{StaticResource Btn.Secondary}" Margin="0,0,0,16"
                     Content="{DynamicResource agent.settings.preview}" Click="PreviewBtn_Click" />
 
             <!-- Theme: applied on Save only -->
-            <TextBlock Style="{DynamicResource Text.Label}" Margin="0,0,0,6" Text="{DynamicResource agent.settings.theme}" />
-            <ComboBox x:Name="ThemeCombo" Margin="0,0,0,20">
+            <TextBlock Style="{DynamicResource Text.Label}" Margin="0,0,0,8" Text="{DynamicResource agent.settings.theme}" />
+            <ComboBox x:Name="ThemeCombo" Margin="0,0,0,24">
                 <ComboBoxItem Content="{DynamicResource agent.settings.theme_system}" Tag="system" />
                 <ComboBoxItem Content="{DynamicResource agent.settings.theme_light}" Tag="light" />
                 <ComboBoxItem Content="{DynamicResource agent.settings.theme_dark}" Tag="dark" />

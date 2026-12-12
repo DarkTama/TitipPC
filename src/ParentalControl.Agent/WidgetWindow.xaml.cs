@@ -190,11 +190,37 @@ public partial class WidgetWindow : Window
                 DeclineReasonText.SetResourceReference(TextBlock.TextProperty, "agent.widget.declined_default");
             else
                 DeclineReasonText.Text = reason;
-            DeclineTimeText.Text = $"{time:HH:mm:ss}";
+            DeclineTimeText.Text = L.Time(time);
+            LimitDeclineReason();
             SetToastVisible(true);
             _toastTimer.Stop();
             _toastTimer.Start();
         });
+    }
+
+    private const double ReasonLines = 4, ReasonLineHeight = 16;
+
+    /// <summary>
+    /// The reason shows four lines and then an ellipsis. When it does not fit, "Baca selengkapnya" appears; it opens the whole
+    /// text and keeps the toast up (the child is reading it).
+    /// </summary>
+    private void LimitDeclineReason()
+    {
+        DeclineReasonText.MaxHeight = double.PositiveInfinity;
+        DeclineReasonText.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        DeclineReasonText.LineHeight = ReasonLineHeight;
+        // The toast is 240 wide: 1.5 px border and 12 + 4 px padding on both sides, 8 px right margin of the text.
+        DeclineReasonText.Measure(new System.Windows.Size(240 - 3 - 16 - 8, double.PositiveInfinity));
+        var cut = DeclineReasonText.DesiredSize.Height > ReasonLines * ReasonLineHeight + 0.5;
+        DeclineReasonText.MaxHeight = cut ? ReasonLines * ReasonLineHeight : double.PositiveInfinity;
+        DeclineMoreBtn.Visibility = cut ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void DeclineMore_Click(object sender, RoutedEventArgs e)
+    {
+        _toastTimer.Stop();
+        DeclineReasonText.MaxHeight = double.PositiveInfinity;
+        DeclineMoreBtn.Visibility = Visibility.Collapsed;
     }
 
     private void CloseToast_Click(object sender, RoutedEventArgs e)
@@ -264,7 +290,7 @@ public partial class WidgetWindow : Window
         var line = almostOut ? "--warning" : "--line";
         var time = almostOut || _isLocked ? "--warning" : "--info";
 
-        foreach (var panel in new[] { ExpandedPanel, CollapsedPanel })
+        foreach (var panel in new[] { ExpandedPanel, PillBorder })
         {
             panel.SetResourceReference(Border.BackgroundProperty, fill);
             panel.SetResourceReference(Border.BorderBrushProperty, line);
@@ -357,7 +383,7 @@ public partial class WidgetWindow : Window
         ClearToastShift();
         var w = _isCollapsed ? PillWidth : FullWidth;
         UpdateLayout(); // the expanded height follows its content
-        var h = _isCollapsed ? 36 : ExpandedPanel.ActualHeight;
+        var h = _isCollapsed ? CollapsedPanel.Height : ExpandedPanel.ActualHeight;
 
         switch (corner)
         {

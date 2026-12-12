@@ -7,11 +7,11 @@
             <TextBlock Style="{StaticResource Text.Title}" FontSize="16" Text="{DynamicResource admin.vps.title}" />
             <TextBlock Style="{StaticResource Text.Hint}" Text="{DynamicResource admin.vps.guide}" Margin="0,8,0,0" />
 
-            <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.vps.address}" Margin="0,12,0,6" />
+            <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.vps.address}" Margin="0,16,0,8" />
             <TextBox Text="{Binding Address, UpdateSourceTrigger=PropertyChanged}"
                      AutomationProperties.Name="{DynamicResource admin.vps.address}" />
 
-            <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.vps.code}" Margin="0,12,0,6" />
+            <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.vps.code}" Margin="0,16,0,8" />
             <TextBox Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
                      AutomationProperties.Name="{DynamicResource admin.vps.code}" />
 
@@ -31,7 +31,7 @@
                 </Button>
             </WrapPanel>
 
-            <TextBlock Margin="0,12,0,0" Text="{Binding State}">
+            <TextBlock Margin="0,16,0,0" Text="{Binding State}">
                 <TextBlock.Style>
                     <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
                         <Style.Triggers>
@@ -71,7 +71,7 @@
                 <Button Style="{StaticResource Btn.Secondary}" HorizontalAlignment="Left" Margin="0,8,0,0"
                         Content="{DynamicResource admin.vps.passkey_link}" Command="{Binding CreatePasskeyLinkCommand}" />
 
-                <Grid Margin="0,12,0,0">
+                <Grid Margin="0,16,0,0">
                     <Grid.Style>
                         <Style TargetType="Grid">
                             <Style.Triggers>

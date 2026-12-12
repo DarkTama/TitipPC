@@ -28,7 +28,7 @@
     </UserControl.Resources>
 
     <DockPanel>
-        <Border DockPanel.Dock="Bottom" Margin="32,0,32,20" Padding="0,16,0,0"
+        <Border DockPanel.Dock="Bottom" Margin="32,0,32,24" Padding="0,16,0,0"
                 BorderBrush="{DynamicResource --line}" BorderThickness="0,1,0,0">
             <DockPanel LastChildFill="False">
                 <Button DockPanel.Dock="Left" Style="{StaticResource Btn.Secondary}" MinHeight="44"
@@ -52,12 +52,12 @@
         </Border>
 
         <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
-            <StackPanel x:Name="Page" Margin="32,28,32,20" MaxWidth="720">
+            <StackPanel x:Name="Page" Margin="32,24,32,24" MaxWidth="720">
                 <TextBlock Style="{StaticResource Text.Hint}" Text="{Binding Progress, Mode=OneWay}" />
 
                 <!-- Step 1: children -->
                 <StackPanel Visibility="{Binding IsChildrenStep, Converter={StaticResource Visible}}">
-                    <TextBlock Style="{StaticResource Text.Title}" FontSize="24" Margin="0,2,0,0"
+                    <TextBlock Style="{StaticResource Text.Title}" FontSize="22" Margin="0,4,0,0"
                                Text="{DynamicResource admin.children.title}" />
                     <TextBlock Style="{StaticResource Text.Hint}" FontSize="14" Margin="0,4,0,16"
                                Text="{DynamicResource admin.children.hint}" />
@@ -108,14 +108,14 @@
 
                     <Button Style="{StaticResource Btn.Secondary}" HorizontalAlignment="Left" Margin="0,8,0,0"
                             Content="{DynamicResource admin.children.reload}" Command="{Binding ReloadCommand}" />
-                    <TextBlock Style="{StaticResource Text.Body}" Foreground="{DynamicResource --warning}" Margin="0,12,0,0"
+                    <TextBlock Style="{StaticResource Text.Body}" Foreground="{DynamicResource --warning}" Margin="0,16,0,0"
                                Text="{DynamicResource admin.children.pick_one}"
                                Visibility="{Binding NeedsChild, Converter={StaticResource Visible}}" />
                 </StackPanel>
 
                 <!-- Step 2: base schedule, one child at a time -->
                 <StackPanel Visibility="{Binding IsScheduleStep, Converter={StaticResource Visible}}">
-                    <TextBlock Style="{StaticResource Text.Title}" FontSize="24" Margin="0,2,0,0"
+                    <TextBlock Style="{StaticResource Text.Title}" FontSize="22" Margin="0,4,0,0"
                                Text="{Binding ScheduleTitle, Mode=OneWay}" />
                     <TextBlock Style="{StaticResource Text.Hint}" FontSize="14" Margin="0,4,0,16"
                                Text="{DynamicResource admin.schedule.hint}" />
@@ -139,11 +139,11 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,6" VerticalAlignment="Bottom"
+                                <TextBlock Style="{StaticResource Text.Label}" Margin="0,0,0,8" VerticalAlignment="Bottom"
                                            Text="{DynamicResource admin.schedule.minutes}" />
-                                <TextBlock Grid.Column="2" Style="{StaticResource Text.Label}" Margin="0,0,0,6" VerticalAlignment="Bottom"
+                                <TextBlock Grid.Column="2" Style="{StaticResource Text.Label}" Margin="0,0,0,8" VerticalAlignment="Bottom"
                                            Text="{DynamicResource admin.schedule.start}" />
-                                <TextBlock Grid.Column="4" Style="{StaticResource Text.Label}" Margin="0,0,0,6" VerticalAlignment="Bottom"
+                                <TextBlock Grid.Column="4" Style="{StaticResource Text.Label}" Margin="0,0,0,8" VerticalAlignment="Bottom"
                                            Text="{DynamicResource admin.schedule.end}" />
                                 <TextBox Grid.Row="1" MinHeight="44" MaxLength="4"
                                          Text="{Binding Minutes, UpdateSourceTrigger=PropertyChanged}"
@@ -173,7 +173,7 @@
 
                 <!-- Step 3: the sign-in code (required, so it comes first) and Telegram (optional) -->
                 <StackPanel Visibility="{Binding IsConnectStep, Converter={StaticResource Visible}}">
-                    <TextBlock Style="{StaticResource Text.Title}" FontSize="24" Margin="0,2,0,16"
+                    <TextBlock Style="{StaticResource Text.Title}" FontSize="22" Margin="0,4,0,16"
                                Text="{DynamicResource admin.step.connect}" />
                     <views:TotpSection DataContext="{Binding Totp}" />
                     <views:TelegramSection DataContext="{Binding Telegram}" Margin="0,16,0,0" />
@@ -181,7 +181,7 @@
 
                 <!-- Step 4: done -->
                 <StackPanel Visibility="{Binding IsDoneStep, Converter={StaticResource Visible}}">
-                    <TextBlock Style="{StaticResource Text.Title}" FontSize="24" Margin="0,2,0,0"
+                    <TextBlock Style="{StaticResource Text.Title}" FontSize="22" Margin="0,4,0,0"
                                Text="{DynamicResource admin.done.title}" />
                     <TextBlock Style="{StaticResource Text.Body}" Margin="0,4,0,16" Text="{DynamicResource admin.done.body}" />
                     <views:WebAccessSection DataContext="{Binding Web}" />

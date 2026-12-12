@@ -116,7 +116,9 @@ public partial class LinkWindow : Window
         _waiting = false;
         RegenerateButton.Visibility = Visibility.Collapsed;
         CodePanel.Visibility = Visibility.Collapsed;
+        ShowProblem(null);
         QrImage.Source = null;
+        QrPlaceholder.Text = L.T("agent.link.loading");
         QrPlaceholder.Visibility = Visibility.Visible;
         StatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "--fg-strong");
         StatusText.Text = L.T("agent.link.loading");
@@ -125,6 +127,14 @@ public partial class LinkWindow : Window
         var start = await _api.StartAsync();
         if (start.Url == null) { ShowError(start.ErrorKey ?? "agent.link.err_generic"); return; }
         ShowCode(start.Url, start.ExpiresAt, start.Code, start.Address);
+    }
+
+    /// <summary>A problem takes the place of the QR box (icon, title, message); null brings the box back.</summary>
+    private void ShowProblem(string? message)
+    {
+        ErrorPanel.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
+        QrFrame.Visibility = message == null ? Visibility.Visible : Visibility.Collapsed;
+        if (message != null) ErrorText.Text = message;
     }
 
     /// <summary>"123456" as "123 456"; anything that is not six digits is shown as it is.</summary>
@@ -148,6 +158,7 @@ public partial class LinkWindow : Window
         CodePanel.Visibility = string.IsNullOrEmpty(code) ? Visibility.Collapsed : Visibility.Visible;
         CodeText.Text = string.IsNullOrEmpty(code) ? "" : GroupCode(code);
         HintText.Visibility = Visibility.Visible;
+        ShowProblem(null);
         QrImage.Source = LinkQr.Render(url, 280);
         QrPlaceholder.Visibility = Visibility.Collapsed;
         RegenerateButton.Visibility = Visibility.Collapsed;
@@ -166,6 +177,7 @@ public partial class LinkWindow : Window
         CodePanel.Visibility = Visibility.Collapsed;
         _waiting = false;
         _timer.Stop();
+        ShowProblem(null);
         QrImage.Source = null;
         QrPlaceholder.Visibility = Visibility.Visible;
         QrPlaceholder.Text = L.T("agent.link.linked_done");
@@ -181,6 +193,7 @@ public partial class LinkWindow : Window
         CodePanel.Visibility = Visibility.Collapsed;
         _waiting = false;
         _timer.Stop();
+        ShowProblem(null);
         QrImage.Source = null;
         QrPlaceholder.Visibility = Visibility.Collapsed;
         StatusText.Text = L.T("agent.link.expired");
@@ -194,8 +207,8 @@ public partial class LinkWindow : Window
         _waiting = false;
         _timer.Stop();
         QrImage.Source = null;
-        QrPlaceholder.Text = L.T(key);
-        QrPlaceholder.Visibility = Visibility.Visible;
+        QrPlaceholder.Visibility = Visibility.Collapsed;
+        ShowProblem(L.T(key));
         StatusText.Text = "";
         DetailText.Text = "";
         // Only a retry makes sense for errors that can pass; a pairing problem is for the parent.

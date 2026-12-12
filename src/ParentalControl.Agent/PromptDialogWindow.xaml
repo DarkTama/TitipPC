@@ -16,7 +16,7 @@
         <!-- Answer options: the shared secondary button, 44 px tall like every touch target. -->
         <Style x:Key="AnswerChip" TargetType="Button" BasedOn="{StaticResource Btn.Secondary}">
             <Setter Property="MinHeight" Value="44" />
-            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="Padding" Value="16,8" />
             <Setter Property="FontSize" Value="14" />
             <Setter Property="FontWeight" Value="Normal" />
             <Setter Property="Margin" Value="0,0,8,8" />
@@ -26,22 +26,28 @@
     <Grid x:Name="ThemeRoot" Margin="10">
         <Border x:Name="OuterBorder" Style="{StaticResource Card}" Effect="{DynamicResource --shadow-elevated}">
             <StackPanel>
-                <!-- Header: who it is from, and the countdown of a Penting -->
-                <DockPanel Margin="0,0,0,14">
-                    <Border x:Name="CountdownPill" DockPanel.Dock="Right" Background="{DynamicResource --raised}" CornerRadius="10"
-                            Padding="10,4" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
-                        <TextBlock x:Name="CountdownText" FontSize="13" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource --info}" />
-                    </Border>
-                    <TextBlock x:Name="TitleText" Style="{DynamicResource Text.Label}" FontSize="15" TextWrapping="Wrap"
-                               Foreground="{DynamicResource --fg-strong}" VerticalAlignment="Center" />
-                </DockPanel>
+                <!-- Header: who it is from -->
+                <TextBlock x:Name="TitleText" Style="{DynamicResource Text.Label}" FontSize="16" TextWrapping="Wrap"
+                           Foreground="{DynamicResource --fg-strong}" Margin="0,0,0,12" />
 
-                <!-- The message -->
-                <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" Margin="0,0,0,18">
+                <!-- The message: at most about five lines, then it scrolls inside, so the answers stay in reach. -->
+                <ScrollViewer x:Name="MessageScroll" MaxHeight="104" VerticalScrollBarVisibility="Auto" Margin="0,0,0,16">
                     <TextBlock x:Name="MessageText" FontSize="18" LineHeight="26" TextWrapping="Wrap"
                                Foreground="{DynamicResource --fg-strong}" />
                 </ScrollViewer>
+
+                <!-- Penting: it closes by itself; the line and the thin bar say when (updated once a second, nothing moves). -->
+                <StackPanel x:Name="AutoClosePanel" Margin="0,0,0,16">
+                    <TextBlock x:Name="AutoCloseText" Style="{DynamicResource Text.Hint}" />
+                    <Grid Height="4" Margin="0,8,0,0">
+                        <Border Background="{DynamicResource --line}" CornerRadius="2" />
+                        <Border x:Name="AutoCloseBar" Background="{DynamicResource --info}" CornerRadius="2" RenderTransformOrigin="0,0.5">
+                            <Border.RenderTransform>
+                                <ScaleTransform x:Name="AutoCloseScale" ScaleX="1" />
+                            </Border.RenderTransform>
+                        </Border>
+                    </Grid>
+                </StackPanel>
 
                 <!-- Penting: Oke and Buka chat -->
                 <Grid x:Name="ImportantPanel">
@@ -52,7 +58,7 @@
                     </Grid.ColumnDefinitions>
                     <Button x:Name="OkButton" Grid.Column="0" Style="{StaticResource Btn.Primary}"
                             Content="{DynamicResource agent.prompt.ok}" Click="OkButton_Click" />
-                    <Button x:Name="OpenChatButton" Grid.Column="2" Style="{StaticResource Btn.Secondary}" MinHeight="44"
+                    <Button x:Name="OpenChatButton" Grid.Column="2" Style="{StaticResource Btn.Secondary}"
                             Content="{DynamicResource agent.prompt.open_chat}" Click="OpenChatButton_Click" />
                 </Grid>
 
@@ -61,14 +67,14 @@
                     <StackPanel x:Name="OptionsBlock">
                         <TextBlock Style="{DynamicResource Text.Label}" Margin="0,0,0,8"
                                    Text="{DynamicResource agent.prompt.options_label}" />
-                        <WrapPanel x:Name="OptionsPanel" Margin="0,0,0,6" />
+                        <WrapPanel x:Name="OptionsPanel" Margin="0,0,0,8" />
                     </StackPanel>
                     <TextBlock x:Name="FreeLabel" Style="{DynamicResource Text.Label}" Margin="0,0,0,8"
                                Text="{DynamicResource agent.prompt.free_label}" />
                     <DockPanel LastChildFill="True">
-                        <Button x:Name="SendAnswerButton" DockPanel.Dock="Right" Style="{StaticResource Btn.Primary}" Margin="10,0,0,0"
+                        <Button x:Name="SendAnswerButton" DockPanel.Dock="Right" Style="{StaticResource Btn.Primary}" Margin="8,0,0,0"
                                 Content="{DynamicResource agent.prompt.send_answer}" Click="SendAnswerButton_Click" IsEnabled="False" />
-                        <TextBox x:Name="AnswerBox" MinHeight="44" MaxLength="500" TextChanged="AnswerBox_TextChanged" KeyDown="AnswerBox_KeyDown"
+                        <TextBox x:Name="AnswerBox" MaxLength="500" TextChanged="AnswerBox_TextChanged" KeyDown="AnswerBox_KeyDown"
                                  AutomationProperties.LabeledBy="{Binding ElementName=FreeLabel}" />
                     </DockPanel>
                 </StackPanel>

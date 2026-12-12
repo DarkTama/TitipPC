@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace ParentalControl.Shared;
 
 /// <summary>User-visible text from Strings.id.xaml / Strings.en.xaml. XAML uses {DynamicResource key}.</summary>
@@ -19,6 +21,24 @@ public static class L
             AdminName = clean.Length == 0 ? "admin" : clean;
         }
         SharedDictionaries.Put(app, "Strings.", $"Strings.{Lang}", AdminName);
+    }
+
+    /// <summary>The culture of the active language, for dates and times.</summary>
+    public static CultureInfo Culture => CultureInfo.GetCultureInfo(Lang == "en" ? "en-US" : "id-ID");
+
+    /// <summary>24-hour time in the language's own style: "15.00" in Indonesian, "15:00" in English.</summary>
+    public static string Time(DateTime time)
+    {
+        var culture = Culture;
+        return time.ToString($"HH'{culture.DateTimeFormat.TimeSeparator}'mm", culture);
+    }
+
+    /// <summary>Weekday, day and month ("Sen, 14 Des"); the year only when it is not <paramref name="today"/>'s year.</summary>
+    public static string Date(DateTime date, DateTime? today = null)
+    {
+        var culture = Culture;
+        var sameYear = date.Year == (today ?? DateTime.Now).Year;
+        return date.ToString(sameYear ? "ddd, d MMM" : "ddd, d MMM yyyy", culture);
     }
 
     /// <summary>The text for a key, with string.Format slots filled. A missing key returns the key.</summary>

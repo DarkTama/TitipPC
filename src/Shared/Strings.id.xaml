@@ -139,7 +139,6 @@
     <s:String x:Key="agent.tray.left_m">Parental Control: sisa {0}m</s:String>
     <s:String x:Key="agent.prompt.title">Pesan penting dari {admin}</s:String>
     <s:String x:Key="agent.prompt.urgent">Pesan mendesak dari {admin}</s:String>
-    <s:String x:Key="agent.prompt.countdown">{0} dtk</s:String>
     <s:String x:Key="agent.prompt.send_answer">Kirim jawaban</s:String>
     <s:String x:Key="agent.prompt.free_label">Atau tulis jawabanmu sendiri</s:String>
     <s:String x:Key="agent.prompt.options_label">Jawab dengan</s:String>
@@ -208,4 +207,12 @@
     <s:String x:Key="agent.settings.theme_dark">Gelap</s:String>
     <s:String x:Key="agent.settings.cancel">Batal</s:String>
     <s:String x:Key="agent.settings.save">Simpan</s:String>
+    <s:String x:Key="agent.widget.read_more">Baca selengkapnya</s:String>
+    <s:String x:Key="agent.prompt.more_options">Lainnya ({0})</s:String>
+    <s:String x:Key="agent.prompt.auto_close">Pesan ini menutup sendiri dalam {0} detik</s:String>
+    <s:String x:Key="agent.link.err_title">HP belum bisa dihubungkan</s:String>
+    <s:String x:Key="admin.tab.web">Dashboard web</s:String>
+    <s:String x:Key="admin.tab.security">Kode masuk</s:String>
+    <s:String x:Key="admin.tab.telegram">Telegram</s:String>
+    <s:String x:Key="admin.tab.vps">VPS</s:String>
 </ResourceDictionary>

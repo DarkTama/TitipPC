@@ -55,7 +55,7 @@ public partial class PromptDialogWindow : Window
             // Colours come from the theme tokens, so they follow the theme switch.
             OuterBorder.SetResourceReference(Border.BorderBrushProperty, "--danger");
             TitleText.SetResourceReference(TextBlock.ForegroundProperty, "--danger");
-            CountdownPill.Visibility = Visibility.Collapsed;
+            AutoClosePanel.Visibility = Visibility.Collapsed;
             ImportantPanel.Visibility = Visibility.Collapsed;
             UrgentPanel.Visibility = Visibility.Visible;
             OptionsBlock.Visibility = _options.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -71,7 +71,7 @@ public partial class PromptDialogWindow : Window
                 ChatColumn.Width = new GridLength(0);
             }
             _remainingSeconds = _timeoutSeconds;
-            CountdownText.Text = L.T("agent.prompt.countdown", _remainingSeconds);
+            ShowRemaining();
             _countdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             _countdownTimer.Tick += CountdownTimer_Tick;
             _countdownTimer.Start();
@@ -98,10 +98,32 @@ public partial class PromptDialogWindow : Window
         base.OnClosing(e);
     }
 
+    /// <summary>The first few answers are shown; "Lainnya (n)" adds the rest, so a long list does not push the free answer out of reach.</summary>
+    private const int FirstOptions = 4;
+
     private void PopulateOptions()
     {
         OptionsPanel.Children.Clear();
-        foreach (var opt in _options)
+        AddOptions(_options.Take(FirstOptions));
+        var rest = _options.Skip(FirstOptions).ToList();
+        if (rest.Count == 0) return;
+        var more = new WpfButton
+        {
+            Content = L.T("agent.prompt.more_options", rest.Count),
+            Style = (Style)FindResource("Btn.Ghost"),
+            Margin = new Thickness(0, 0, 8, 8)
+        };
+        more.Click += (_, _) =>
+        {
+            OptionsPanel.Children.Remove(more);
+            AddOptions(rest);
+        };
+        OptionsPanel.Children.Add(more);
+    }
+
+    private void AddOptions(IEnumerable<string> options)
+    {
+        foreach (var opt in options)
         {
             var btn = new WpfButton { Content = opt, Style = (Style)FindResource("AnswerChip") };
             btn.Click += (_, _) => SubmitResponse("ANSWER", opt);
@@ -171,7 +193,13 @@ public partial class PromptDialogWindow : Window
             return;
         }
 
-        CountdownText.Text = L.T("agent.prompt.countdown", _remainingSeconds);
+        ShowRemaining();
+    }
+
+    private void ShowRemaining()
+    {
+        AutoCloseText.Text = L.T("agent.prompt.auto_close", _remainingSeconds);
+        AutoCloseScale.ScaleX = Math.Clamp(_remainingSeconds / (double)_timeoutSeconds, 0, 1);
     }
 
     private void OkButton_Click(object sender, RoutedEventArgs e) => SubmitResponse("YES", null);

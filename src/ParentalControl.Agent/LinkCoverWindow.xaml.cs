@@ -59,6 +59,7 @@ public partial class LinkCoverWindow : Window
             _timer.Stop();
             _waiting = false;
             CodePanel.Visibility = Visibility.Collapsed;
+            ShowProblem(null);
             QrImage.Source = null;
             QrPlaceholder.Text = L.T("agent.link.loading");
             QrPlaceholder.Visibility = Visibility.Visible;
@@ -87,6 +88,7 @@ public partial class LinkCoverWindow : Window
         ShowHint(address);
         CodePanel.Visibility = string.IsNullOrEmpty(code) ? Visibility.Collapsed : Visibility.Visible;
         CodeText.Text = string.IsNullOrEmpty(code) ? "" : LinkWindow.GroupCode(code);
+        ShowProblem(null);
         QrImage.Source = LinkQr.Render(url, 330);
         QrPlaceholder.Visibility = Visibility.Collapsed;
         StatusText.Text = L.T("agent.link.waiting");
@@ -97,13 +99,21 @@ public partial class LinkCoverWindow : Window
         _timer.Start();
     }
 
+    /// <summary>A problem takes the place of the QR box (icon, title, message); null brings the box back.</summary>
+    private void ShowProblem(string? message)
+    {
+        ErrorPanel.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
+        QrFrame.Visibility = message == null ? Visibility.Visible : Visibility.Collapsed;
+        if (message != null) ErrorText.Text = message;
+    }
+
     public void ShowError(string key)
     {
         _waiting = false;
         CodePanel.Visibility = Visibility.Collapsed;
         QrImage.Source = null;
-        QrPlaceholder.Text = L.T(key);
-        QrPlaceholder.Visibility = Visibility.Visible;
+        QrPlaceholder.Visibility = Visibility.Collapsed;
+        ShowProblem(L.T(key));
         StatusText.Text = "";
         DetailText.Text = "";
         // A new code is tried again in a few seconds; the cover must keep trying while the VPS is not reachable.
