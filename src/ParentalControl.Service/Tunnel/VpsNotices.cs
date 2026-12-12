@@ -34,6 +34,17 @@ public static class VpsNotices
             }
             case DeviceRevoked:
                 EventRepository.LogEvent(Text(a, "childSid"), EventType.DEVICE_REVOKED, Clean(Text(a, "deviceName")));
+                // Ask the VPS who is still linked, without holding up the notice. A failure is retried by the next tick.
+                var revokedSid = Text(a, "childSid"); // read now: the notice's JSON is gone once this returns
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        if (!await LinkEnforcement.OnRevokedAsync(revokedSid))
+                            logger.Warning("Phone list check after a revoke failed; the next tick tries again");
+                    }
+                    catch (Exception e) { logger.Warning(e, "Phone list check after a revoke failed"); }
+                });
                 return true;
             case AdminSessionStarted:
                 EventRepository.LogEvent("", EventType.ADMIN_VPS_SESSION,

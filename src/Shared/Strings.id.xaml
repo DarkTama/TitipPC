@@ -156,6 +156,8 @@
     <s:String x:Key="agent.turn.ok">Mengerti</s:String>
     <s:String x:Key="agent.turn.board">Sekarang: {0} · Berikutnya: {1}</s:String>
     <s:String x:Key="agent.turn.board_none">Sekarang: {0}</s:String>
+    <s:String x:Key="agent.widget.link">Hubungkan HP</s:String>
+    <s:String x:Key="agent.widget.link_left">Sisa {0} menit sebelum PC perlu HP</s:String>
     <s:String x:Key="agent.tray.link">Hubungkan HP…</s:String>
     <s:String x:Key="agent.chat.menu">Obrolan</s:String>
     <s:String x:Key="agent.chat.menu_unread">Obrolan ({0})</s:String>

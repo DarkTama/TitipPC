@@ -38,6 +38,7 @@ public partial class WidgetWindow : Window
 
     public Action? OnOpenRequest { get; set; }
     public Action? OnOpenChat { get; set; }
+    public Action? OnOpenLink { get; set; }
 
     public WidgetWindow()
     {
@@ -149,6 +150,31 @@ public partial class WidgetWindow : Window
                     : L.T("agent.turn.board", board.now, board.next);
 
             // Docked at a bottom corner in full screen, the widget grows upwards.
+            var bottom = _settings.CornerDock is CornerPreset.BottomLeft or CornerPreset.BottomRight;
+            if (!_isFullscreenActive || _isCollapsed || !bottom) return;
+            UpdateLayout();
+            Top -= ExpandedPanel.ActualHeight - before;
+        });
+    }
+
+    /// <summary>
+    /// The "Hubungkan HP" button while the child is not linked and the mode is Required or Ingatkan, plus in Required mode the
+    /// free minutes left. At 0 the cover is already showing, so the line goes.
+    /// </summary>
+    public void UpdateLink(LinkDto? link)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            var show = link is { linked: false, connected: true, mode: "required" or "remind" };
+            var left = link is { mode: "required" } ? Math.Max(0, link.freeMinutes - link.usedMinutes) : 0;
+            var showLeft = show && left > 0;
+            var before = ExpandedPanel.ActualHeight;
+            LinkPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            LinkLeftText.Visibility = showLeft ? Visibility.Visible : Visibility.Collapsed;
+            if (showLeft) LinkLeftText.Text = L.T("agent.widget.link_left", left);
+            // One primary action per view: while the link button is shown, "request time" steps back.
+            RequestBtn.SetResourceReference(StyleProperty, show ? "Btn.Secondary" : "Btn.Primary");
+
             var bottom = _settings.CornerDock is CornerPreset.BottomLeft or CornerPreset.BottomRight;
             if (!_isFullscreenActive || _isCollapsed || !bottom) return;
             UpdateLayout();
@@ -457,6 +483,11 @@ public partial class WidgetWindow : Window
     {
         if (OnOpenRequest != null) OnOpenRequest();
         else ServiceUrl.OpenRequestPage();
+    }
+
+    private void LinkBtn_Click(object sender, RoutedEventArgs e)
+    {
+        OnOpenLink?.Invoke();
     }
 
     private void ChatBtn_Click(object sender, RoutedEventArgs e)
