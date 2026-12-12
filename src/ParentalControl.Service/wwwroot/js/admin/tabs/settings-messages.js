@@ -112,7 +112,7 @@ export function messagesSection() {
   });
 
   const root = el('section', { class: 'card stack', 'aria-labelledby': 'set-messages-title' },
-    el('h3', { class: 'section-title', id: 'set-messages-title' }, t('admin.msg.title')),
+    el('h4', { class: 'section-title', id: 'set-messages-title' }, t('admin.msg.title')),
     el('p', { class: 'hint' }, t('admin.msg.hint')),
     el('ul', { class: 'msg-list' }, rows.map(r => r.row)));
 

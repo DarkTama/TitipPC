@@ -29,14 +29,23 @@ test('registerTab needs an id and mount(), and replaces a tab with the same id',
   assert.equal(typeof registry.tabList, 'function');
 });
 
-test('the default tab is the family tab for a child and for an admin; Chat is second', async () => {
-  for (const role of ['child', 'admin']) {
-    const spec = await familyTabFor(role);
-    const tabs = visibleTabs([spec], true);
-    assert.deepEqual(tabs.map((x) => x.id), ['fam', CHAT_TAB]);
-    assert.equal(defaultTab(tabs), 'fam');
-    assert.equal(tabs[0].icon, role === 'admin' ? 'home' : 'clock');
-  }
+test('a child gets two tabs: Waktu first, Chat second', async () => {
+  const spec = await familyTabFor('child');
+  const tabs = visibleTabs([spec], true);
+  assert.deepEqual(tabs.map((x) => x.id), ['fam', CHAT_TAB]);
+  assert.equal(defaultTab(tabs), 'fam');
+  assert.equal(tabs[0].icon, 'clock');
+});
+
+test('an admin has no family tab: the tab list is empty (no tab bar) and the chat is the home', async () => {
+  const spec = await familyTabFor('admin');
+  assert.equal(spec.visible(), false);
+  const tabs = visibleTabs([spec], true);
+  assert.deepEqual(tabs, []);
+  assert.equal(tabs.some((x) => x.id === 'fam'), false);
+  assert.equal(defaultTab(tabs), CHAT_TAB);
+  assert.equal(tabForHash('#/', tabs, CHAT_TAB), CHAT_TAB);
+  assert.equal(tabForHash('#/c/12', tabs, CHAT_TAB), CHAT_TAB);
 });
 
 test('no extension tab: no tab bar at all and the chat is the home', () => {

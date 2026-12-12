@@ -123,4 +123,11 @@ textarea { min-height: 80px; }
   border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--accent-text);
   font-weight: 600; text-decoration: none;
 }
+.dash-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  min-height: 44px; padding: 0 12px; box-sizing: border-box; border-radius: 10px;
+  color: var(--accent-text); font-weight: 600; font-size: 14px; text-decoration: none; touch-action: manipulation;
+}
+.dash-link:hover { background-color: var(--surface); }
+.dash-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .fam-dash-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }

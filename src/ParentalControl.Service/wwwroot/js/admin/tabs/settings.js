@@ -1,5 +1,8 @@
-// Settings tab: this device's language and theme, the child's language, Telegram notifications,
-// warnings and requests, updates and sign out.
+// Settings tab. The settings sit in groups (settings-model.js has the list: one setting, one group, one
+// control), each with a heading and a one-sentence hint:
+//   Umum, Waktu & jadwal, HP & chat, Jam tenang chat, PIN chat, Riwayat & penyimpanan, Telegram, Keamanan.
+// The three chat groups after "HP & chat" are stored on the VPS (settings-chat.js); on the LAN they show
+// one line that points to the VPS address.
 //
 // Device options work offline. Server options render only after the first successful GET, so a
 // save can never write blank values over stored ones. Polls update switches and chips in place and
@@ -13,6 +16,8 @@ import { runAction, isBusy, toast, confirmSheet, changeLanguage, skeleton } from
 import { getTheme, setTheme } from '/assets/js/theme.js';
 import { messagesSection } from '/assets/js/admin/tabs/settings-messages.js';
 import { vpsSection } from '/assets/js/admin/tabs/settings-vps.js';
+import { GROUPS, vpsGroupMode } from '/assets/js/admin/tabs/settings-model.js';
+import { quietCard, pinCard, retentionCard, storageCard, lanNotice, lanText } from '/assets/js/admin/tabs/settings-chat.js';
 
 const LANG_OPTIONS = [
   { value: 'id', key: 'common.lang.id' },
@@ -108,12 +113,15 @@ function deviceSection() {
   });
   theme.set(getTheme());
 
-  return el('section', { class: 'card stack', 'aria-labelledby': 'set-device-title' },
-    el('h3', { class: 'section-title', id: 'set-device-title' }, t('admin.set.language')),
-    el('p', { class: 'hint' }, t('admin.set.language_hint')),
-    language.group,
-    el('h3', { class: 'section-title' }, t('admin.set.theme')),
-    theme.group);
+  return {
+    language: el('section', { class: 'card stack', 'aria-labelledby': 'set-language-title' },
+      el('h4', { class: 'section-title', id: 'set-language-title' }, t('admin.set.language')),
+      el('p', { class: 'hint' }, t('admin.set.language_hint')),
+      language.group),
+    theme: el('section', { class: 'card stack', 'aria-labelledby': 'set-theme-title' },
+      el('h4', { class: 'section-title', id: 'set-theme-title' }, t('admin.set.theme')),
+      theme.group)
+  };
 }
 
 // Builds the server-side controls from store.settings. Called once; sync() follows the store.
@@ -454,26 +462,26 @@ function serverSection() {
   // ─ Sign out
   const signOut = el('a', { class: 'btn btn-danger settings-signout', href: '/api/admin/logout', 'data-needs-pc': true }, t('admin.set.sign_out'));
 
-  const root = el('div', { class: 'stack' },
-    el('section', { class: 'card stack', 'aria-labelledby': 'set-admin-name-title' },
-      el('h3', { class: 'section-title', id: 'set-admin-name-title' }, t('admin.set.admin_name')),
+  const parts = {
+    adminName: el('section', { class: 'card stack', 'aria-labelledby': 'set-admin-name-title' },
+      el('h4', { class: 'section-title', id: 'set-admin-name-title' }, t('admin.set.admin_name')),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-admin-name' }, t('admin.set.admin_name_label')),
         adminNameInput,
         el('p', { class: 'hint' }, t('admin.set.admin_name_hint')),
         adminNameError),
       adminNameSave),
-    el('section', { class: 'card stack', 'aria-labelledby': 'set-child-title' },
-      el('h3', { class: 'section-title', id: 'set-child-title' }, t('admin.set.child_language')),
+    childLanguage: el('section', { class: 'card stack', 'aria-labelledby': 'set-child-title' },
+      el('h4', { class: 'section-title', id: 'set-child-title' }, t('admin.set.child_language')),
       el('p', { class: 'hint' }, t('admin.set.child_language_hint')),
       childLanguage.group),
-    messages.root,
-    el('section', { class: 'card stack', 'aria-labelledby': 'set-notify-title' },
-      el('h3', { class: 'section-title', id: 'set-notify-title' }, t('admin.set.notifications')),
+    messages: messages.root,
+    telegram: el('section', { class: 'card stack', 'aria-labelledby': 'set-notify-title' },
+      el('h4', { class: 'section-title', id: 'set-notify-title' }, t('admin.set.notifications')),
       telegramWarning,
       toggleRows.map(r => r.row)),
-    el('section', { class: 'card stack', 'aria-labelledby': 'set-limits-title' },
-      el('h3', { class: 'section-title', id: 'set-limits-title' }, t('admin.set.limits')),
+    limits: el('section', { class: 'card stack', 'aria-labelledby': 'set-limits-title' },
+      el('h4', { class: 'section-title', id: 'set-limits-title' }, t('admin.set.limits')),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-intervals' }, t('admin.set.intervals')),
         intervals,
@@ -493,14 +501,14 @@ function serverSection() {
         el('label', { class: 'field-label', for: 'set-presets' }, t('admin.set.presets')),
         presets),
       limitsSave),
-    el('section', { class: 'card stack', 'aria-labelledby': 'set-chat-title' },
-      el('h3', { class: 'section-title', id: 'set-chat-title' }, t('admin.settings.chat.title')),
+    chatEnabled: el('section', { class: 'card stack', 'aria-labelledby': 'set-chat-title' },
+      el('h4', { class: 'section-title', id: 'set-chat-title' }, t('admin.settings.chat.title')),
       el('div', { class: 'setting-row' },
         el('span', { class: 'setting-label', id: 'set-chat-enabled-label' }, t('admin.settings.chat.enabled')),
         chatSwitch),
       el('p', { class: 'hint' }, t('admin.settings.chat.hint'))),
-    el('section', { class: 'card stack', 'aria-labelledby': 'set-link-title' },
-      el('h3', { class: 'section-title', id: 'set-link-title' }, t('admin.settings.link.title')),
+    link: el('section', { class: 'card stack', 'aria-labelledby': 'set-link-title' },
+      el('h4', { class: 'section-title', id: 'set-link-title' }, t('admin.settings.link.title')),
       linkRows.length ? linkRows.map(r => r.group) : el('p', { class: 'hint' }, t('admin.settings.link.no_children')),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-link-free' }, t('admin.settings.link.free_minutes')),
@@ -519,18 +527,19 @@ function serverSection() {
         dayoffEnd),
       linkError,
       linkSave),
-    el('section', { class: 'card stack', 'aria-labelledby': 'set-vps-alert-title' },
-      el('h3', { class: 'section-title', id: 'set-vps-alert-title' }, t('admin.settings.vps_alert.section')),
+    vpsAlert: el('section', { class: 'card stack', 'aria-labelledby': 'set-vps-alert-title' },
+      el('h4', { class: 'section-title', id: 'set-vps-alert-title' }, t('admin.settings.vps_alert.section')),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-vps-alert' }, t('admin.settings.vps_alert.label')),
         vpsAlert,
         el('p', { class: 'hint' }, t('admin.settings.vps_alert.hint')),
         vpsAlertError),
       vpsAlertSave),
-    el('section', { class: 'card stack', 'aria-labelledby': 'set-updates-title' },
-      el('h3', { class: 'section-title', id: 'set-updates-title' }, t('admin.set.updates')),
+    updates: el('section', { class: 'card stack', 'aria-labelledby': 'set-updates-title' },
+      el('h4', { class: 'section-title', id: 'set-updates-title' }, t('admin.set.updates')),
       el('div', { class: 'update-row' }, updateStatus, checkButton)),
-    signOut);
+    signOut
+  };
 
   function sync() {
     const s = store.settings;
@@ -547,7 +556,29 @@ function serverSection() {
     messages.sync();
   }
 
-  return { root, sync, limitsDirty };
+  return { parts, sync, limitsDirty };
+}
+
+// The cards that live on the VPS, by setting id. Built only when the page is opened through the VPS.
+function vpsCards() {
+  const quiet = quietCard();
+  const pin = pinCard();
+  const retention = retentionCard();
+  const storage = storageCard();
+  const all = [quiet, pin, retention, storage];
+  return {
+    nodes: { quietHours: quiet.root, pin: pin.root, retention: retention.root, storage: storage.root },
+    refresh: () => all.forEach(c => c.refresh())
+  };
+}
+
+// One group: heading, a one-sentence hint, then its cards (or, for a VPS group on the LAN, one line).
+function groupBlock(group, children) {
+  const titleId = `set-grp-${group.id}`;
+  return el('section', { class: 'settings-block', 'aria-labelledby': titleId, 'data-group': group.id },
+    el('h3', { class: 'group-title', id: titleId }, t(group.title)),
+    el('p', { class: 'hint group-hint' }, t(group.hint)),
+    el('div', { class: 'stack' }, children));
 }
 
 export function mount(root) {
@@ -555,13 +586,51 @@ export function mount(root) {
   const device = deviceSection();
   const serverSlot = el('div', { class: 'stack' }, skeleton(2));
   const vps = vpsSection();
-  root.replaceChildren(title, device, serverSlot, vps.root);
+  // The VPS component draws devices and passkeys together, after its status answer. Devices stay in
+  // "HP & chat"; the passkeys card moves on to "Keamanan".
+  const devicesSlot = el('div', { class: 'stack' }, vps.root);
+  const passkeysSlot = el('div', { class: 'stack' });
+  const movePasskeys = () => {
+    const card = vps.root.querySelector('section[aria-labelledby="set-passkeys-title"]');
+    if (card && card.parentElement !== passkeysSlot) passkeysSlot.append(card);
+  };
+  const watch = new MutationObserver(movePasskeys);
+  watch.observe(vps.root, { childList: true });
+  root.replaceChildren(title, serverSlot);
+  // Language and theme are this device's own and must work before (or without) the PC answering.
+  serverSlot.replaceChildren(groupBlock(GROUPS[0], [device.language, device.theme]), skeleton(2));
 
   let server = null;
+  let cards = null;
+  let vpsUrl = '';
+  const lanLines = [];
+  // The LAN line names the VPS host; the address comes from one status call and is filled in place.
+  api('/api/admin/vps/status').then(status => {
+    vpsUrl = status?.url ?? '';
+    for (const line of lanLines) line.textContent = lanText(vpsUrl);
+  }).catch(() => { /* the line keeps its general wording */ });
+
+  function build() {
+    if (!store.settings) return;
+    const mode = vpsGroupMode({ viaVps: Boolean(store.settings.viaVps) });
+    if (mode === 'live' && !cards) cards = vpsCards();
+    const lanFor = () => {
+      const line = lanNotice(vpsUrl);
+      lanLines.push(line);
+      return line;
+    };
+    const nodes = {
+      language: device.language, theme: device.theme, devices: devicesSlot, passkeys: passkeysSlot,
+      ...server.parts, ...(cards?.nodes ?? {})
+    };
+    serverSlot.replaceChildren(...GROUPS.map(g => groupBlock(g, g.vps && mode === 'lan' ? lanFor() : g.items.map(id => nodes[id]))));
+    if (mode === 'live') cards.refresh();
+  }
+
   const update = () => {
     if (!server && store.settings) {
       server = serverSection();
-      serverSlot.replaceChildren(server.root);
+      build();
     }
     server?.sync();
   };
@@ -569,7 +638,7 @@ export function mount(root) {
   update();
 
   return {
-    unmount: () => { unsubscribe(); vps.unmount(); },
+    unmount: () => { unsubscribe(); watch.disconnect(); vps.unmount(); },
     // Unsaved warning and request edits are asked about before the view goes; a discard lets it go.
     canLeave: async () => {
       if (!server?.limitsDirty()) return true;

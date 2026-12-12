@@ -1,21 +1,19 @@
 // Family screens and the card/system renderers. DOM code only in this file; the rules
-// live in cards.js, timeleft.js, asks.js, storage.js and quiet.js, which the node tests cover.
+// live in cards.js, timeleft.js and asks.js, which the node tests cover.
 // Text is set with textContent only, never as markup; dialogs are inline sheets, not alert or confirm.
 //
 // Entry point: register(api) → api.registerKindRenderer('card' | 'system', fn). The chat
 // shell calls fn({ message, payload, role, pcOnline, api }) and appends the returned element.
-// mountChildTime / mountAdminChildren / mountAdminSettings take a root element and a family api.
+// mountChildTime / mountAdminChildren take a root element and a family api.
 
 import { t, loadI18n } from './i18n.js';
 import { makeApi } from './api.js';
 import {
   cardButtons, cardDetail, cardTitleKey, formatLinkedAt, decideBody, partialError, reasonError, stateChip, isTime,
 } from './cards.js';
-import { remainingView, countdownParts, weekRows, localDate, hhmm } from './timeleft.js';
+import { remainingView, countdownParts, weekRows, localDate } from './timeleft.js';
 import { qrSvg } from './qr.js';
-import { ASK_KINDS, buildAsk, famSettingsPayload, errorKey, newClientId, queuedAnswer } from './asks.js';
-import { storageLevel, usedBarPercent, formatBytes, retentionPreview, RETENTION_CHOICES } from './storage.js';
-import { quietPayload, inQuietHours } from './quiet.js';
+import { ASK_KINDS, buildAsk, errorKey, newClientId, queuedAnswer } from './asks.js';
 import { historyItems } from './requests.js';
 
 // h builds an element. props: className, attrs, on (listeners), value, checked, disabled, hidden.
@@ -553,208 +551,4 @@ export async function mountAdminChildren(root, { api = makeApi(), nowFn = () => 
 function formatCode(code) {
   const d = String(code || '');
   return d.length === 6 ? d.slice(0, 3) + ' ' + d.slice(3) : d;
-}
-
-// ---- admin: settings -----------------------------------------------------------------
-
-export async function mountAdminSettings(root, { api = makeApi() } = {}) {
-  await loadI18n();
-  const status = h('p', { className: 'notice', hidden: true });
-  const storageHost = h('div', { className: 'storage' });
-  const retentionPreviewLine = h('p', { className: 'muted' });
-  const retention = h('select', { attrs: { 'aria-label': t('fam.set.retention') } },
-    RETENTION_CHOICES.map((m) => h('option', { value: String(m), text: t('fam.retention.months', { n: m }) })));
-  const adminName = h('input', { attrs: { maxlength: '40', type: 'text' } });
-  const quietRows = h('div', { className: 'stack' });
-  const pinHost = h('div', { className: 'stack' });
-  const devicesHost = h('div', { className: 'stack' });
-  let quiet = [];
-  const chatOn = h('input', { attrs: { type: 'checkbox' } });
-  const dayoffMinutes = minutesInput('', t('fam.set.dayoffMinutes'));
-  const dayoffStart = timeInput('', t('fam.set.dayoffStart'));
-  const dayoffEnd = timeInput('', t('fam.set.dayoffEnd'));
-  const famStatus = h('p', { className: 'notice', hidden: true, attrs: { role: 'status' } });
-
-  root.replaceChildren(
-    h('h2', { text: t('fam.set.title') }),
-    status,
-    h('section', { className: 'panel' }, h('h3', { text: t('fam.set.famTitle') }),
-      h('p', { className: 'muted small', text: t('fam.set.famHint') }),
-      h('label', { className: 'field' }, t('fam.set.adminNameLabel'), adminName),
-      h('p', { className: 'muted small', text: t('fam.set.adminNameHint') }),
-      h('label', { className: 'field' }, chatOn, ' ', t('fam.set.chatEnabled')),
-      dayoffMinutes, dayoffStart, dayoffEnd,
-      h('button', { className: 'primary', text: t('fam.set.famSave'), on: { click: saveFam } }),
-      famStatus),
-    h('section', { className: 'panel' }, h('h3', { text: t('fam.set.storage') }), storageHost),
-    h('section', { className: 'panel' }, h('h3', { text: t('fam.set.retentionTitle') }), h('label', { className: 'field' }, t('fam.set.retention'), retention), retentionPreviewLine),
-    h('section', { className: 'panel' }, h('h3', { text: t('fam.set.quiet') }), h('p', { className: 'muted small', text: t('fam.set.quietHint') }), quietRows),
-    h('button', { className: 'primary', text: t('fam.set.save'), on: { click: save } }),
-    h('section', { className: 'panel' }, h('h3', { text: t('fam.set.pin') }), pinHost),
-    h('section', { className: 'panel' }, h('h3', { text: t('fam.set.devices') }), devicesHost),
-  );
-
-  function say(key, isError = false) {
-    status.textContent = t(key);
-    status.className = isError ? 'error' : 'notice';
-    status.hidden = false;
-  }
-
-  async function loadFam() {
-    const res = await api.famSettings();
-    if (!res.ok) return;
-    const s = res.body || {};
-    chatOn.checked = Boolean(s.chatEnabled);
-    adminName.value = s.adminName || '';
-    const d = s.dayoffTemplate || {};
-    dayoffMinutes.querySelector('input').value = d.minutes ?? '';
-    dayoffStart.querySelector('input').value = d.start ?? '';
-    dayoffEnd.querySelector('input').value = d.end ?? '';
-  }
-
-  // The PC owns both values: the VPS forwards, and says pc_offline when the PC is not there.
-  async function saveFam() {
-    const built = famSettingsPayload({
-      chatEnabled: chatOn.checked,
-      adminName: adminName.value,
-      minutes: dayoffMinutes.querySelector('input').value,
-      start: dayoffStart.querySelector('input').value,
-      end: dayoffEnd.querySelector('input').value,
-    });
-    const key = built.ok ? null : built.key;
-    const res = built.ok ? await api.saveFamSettings(built.body) : null;
-    const failed = !built.ok || !res.ok;
-    famStatus.textContent = t(failed ? (key || errorKey(res.body && res.body.code)) : 'fam.set.famSaved');
-    famStatus.className = failed ? 'error' : 'notice';
-    famStatus.hidden = false;
-    if (!failed) await loadFam();
-  }
-
-  async function loadStorage() {
-    const res = await api.storage();
-    if (!res.ok) return storageHost.replaceChildren(h('p', { className: 'error', text: t(errorKey(res.body && res.body.code)) }));
-    const s = res.body;
-    const level = storageLevel(s);
-    const used = usedBarPercent(s);
-    // Width through the CSSOM: a style attribute is inline style, which the page's CSP blocks.
-    const fill = h('span');
-    fill.style.width = `${used}%`;
-    storageHost.replaceChildren(
-      h('div', { className: 'bar ' + level, attrs: { role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(used) } }, fill),
-      h('p', { className: level === 'ok' ? 'muted small' : 'error small', text: t('fam.storage.level.' + level, { free: Math.round(s.freePercent ?? 0) }) }),
-      h('p', { className: 'muted small', text: t('fam.storage.detail', {
-        images: s.imageCount ?? 0, messages: s.messageCount ?? 0, size: formatBytes(s.chatImageBytes),
-      }) }),
-    );
-  }
-
-  async function loadPreview() {
-    const months = Number(retention.value);
-    const res = await api.retentionPreview(months);
-    if (!res.ok) return retentionPreviewLine.replaceChildren();
-    const p = retentionPreview(res.body);
-    retentionPreviewLine.textContent = t(p.key, p.vars);
-  }
-
-  async function loadSettings() {
-    const res = await api.chatSettings();
-    if (!res.ok) return say(errorKey(res.body && res.body.code), true);
-    const s = res.body;
-    retention.value = String(s.retentionMonths || 3);
-    quiet = Array.isArray(s.quietDefaults) ? s.quietDefaults : [];
-    quietRows.replaceChildren(...quiet.map((q, i) => {
-      const from = h('input', { attrs: { type: 'time', 'aria-label': t('fam.set.quietFrom', { name: q.name }) }, value: q.from || '' });
-      const to = h('input', { attrs: { type: 'time', 'aria-label': t('fam.set.quietTo', { name: q.name }) }, value: q.to || '' });
-      quiet[i].__from = from;
-      quiet[i].__to = to;
-      return h('div', { className: 'quiet-row' }, h('span', { text: q.name }), from, to,
-        h('span', { className: 'muted small', text: inQuietHours(hhmm(Date.now() / 1000), q.from, q.to) ? t('fam.set.quietNow') : '' }));
-    }));
-    await loadPreview();
-  }
-
-  async function save() {
-    const rows = quiet.map((q) => ({ personId: q.personId, from: q.__from.value, to: q.__to.value }));
-    const quietRes = quietPayload(rows);
-    if (!quietRes.ok) return say(quietRes.key, true);
-    const res = await api.saveChatSettings({
-      retentionMonths: Number(retention.value),
-      quietDefaults: quietRes.value,
-    });
-    if (!res.ok) return say(errorKey(res.body && res.body.code), true);
-    say('fam.set.saved');
-    await loadStorage();
-  }
-
-  async function loadPins() {
-    const res = await api.pinStatus();
-    if (!res.ok) return pinHost.replaceChildren(h('p', { className: 'error', text: t(errorKey(res.body && res.body.code)) }));
-    const kids = (res.body && res.body.children) || [];
-    if (kids.length === 0) return pinHost.replaceChildren(h('p', { className: 'muted', text: t('fam.pin.none') }));
-    pinHost.replaceChildren(...kids.map((k) => {
-      const locked = Number(k.lockedUntil) > 0;
-      const row = h('div', { className: 'pin-row' },
-        h('span', { text: k.name }),
-        h('span', { className: 'chip chip-' + (k.hasPin ? 'ok' : 'neutral'), text: t(k.hasPin ? 'fam.pin.set' : 'fam.pin.notSet') }),
-        locked ? h('span', { className: 'chip chip-bad', text: t('fam.pin.locked') }) : null,
-        h('button', { className: 'secondary', text: t('fam.pin.setButton'), on: { click: () => setPin(k) } }),
-        k.hasPin ? h('button', { className: 'secondary', text: t('fam.pin.clear'), on: { click: async () => {
-          const r = await api.pinClear(k.personId);
-          say(r.ok ? 'fam.pin.cleared' : errorKey(r.body && r.body.code), !r.ok);
-          await loadPins();
-        } } }) : null,
-        locked ? h('button', { className: 'secondary', text: t('fam.pin.reset'), on: { click: async () => {
-          const r = await api.pinResetLock(k.personId);
-          say(r.ok ? 'fam.pin.resetDone' : errorKey(r.body && r.body.code), !r.ok);
-          await loadPins();
-        } } }) : null);
-      return row;
-    }));
-  }
-
-  function setPin(k) {
-    const input = h('input', { attrs: { type: 'password', inputmode: 'numeric', maxlength: '6', autocomplete: 'off' } });
-    const sh = sheet(pinHost, t('fam.pin.setTitle', { name: k.name }),
-      h('label', { className: 'field' }, t('fam.pin.label'), input),
-      [
-        { label: t('fam.card.cancel'), onClick: () => sh.close() },
-        { label: t('fam.pin.save'), primary: true, onClick: async (showError) => {
-          if (!/^[0-9]{4,6}$/.test(input.value)) return showError('fam.err.pinFormat');
-          const r = await api.pinSet(k.personId, input.value);
-          if (!r.ok) return showError(errorKey(r.body && r.body.code));
-          sh.close();
-          say('fam.pin.saved');
-          await loadPins();
-        } },
-      ]);
-  }
-
-  async function loadDevices() {
-    const res = await api.devices();
-    if (!res.ok) return devicesHost.replaceChildren(h('p', { className: 'error', text: t(errorKey(res.body && res.body.code)) }));
-    const rows = (res.body || []).filter((d) => d.status === 'active' || d.status === 'pending');
-    if (rows.length === 0) return devicesHost.replaceChildren(h('p', { className: 'muted', text: t('fam.dev.none') }));
-    devicesHost.replaceChildren(...rows.map((d) => h('div', { className: 'device-row' },
-      h('span', { text: d.name || '' }),
-      h('span', { className: 'muted small', text: t(d.kind === 'pc' ? 'fam.dev.pc' : 'fam.dev.phone') + ' · ' + t('fam.dev.status.' + d.status) + ' · ' + (d.childName || '') }),
-      h('button', { className: 'secondary', text: t('fam.dev.revoke'), on: { click: () => revoke(d) } }))));
-  }
-
-  function revoke(d) {
-    const sh = sheet(devicesHost, t('fam.dev.revokeTitle', { name: d.name || '' }),
-      h('p', { text: t('fam.dev.revokeBody') }),
-      [
-        { label: t('fam.card.cancel'), onClick: () => sh.close() },
-        { label: t('fam.dev.revoke'), primary: true, onClick: async (showError) => {
-          const r = await api.revokeDevice(d.id);
-          if (!r.ok) return showError(errorKey(r.body && r.body.code));
-          sh.close();
-          await loadDevices();
-        } },
-      ]);
-  }
-
-  retention.addEventListener('change', loadPreview);
-  await Promise.all([loadFam(), loadStorage(), loadSettings(), loadPins(), loadDevices()]);
-  return { refresh: () => Promise.all([loadFam(), loadStorage(), loadSettings(), loadPins(), loadDevices()]) };
 }
