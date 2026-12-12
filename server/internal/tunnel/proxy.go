@@ -109,10 +109,14 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
-		// The app (/chat) is the home of an admin and of a linked child, whatever the chat switch says:
-		// with chat off the app just hides its Chat tab.
+		// The admin's home is the PC dashboard (/admin) while the PC is online. With the PC off the
+		// dashboard cannot answer, so the admin lands in the chat app and can still talk. A linked
+		// child's home is always the app, whatever the chat switch says: with chat off the app just
+		// hides its Chat tab.
 		to := "/v/unlinked.html"
 		switch id := identify(r); {
+		case id.Role == RoleAdmin && s.Online() && !wantsChat(r):
+			to = "/admin"
 		case id.Role == RoleAdmin, id.Role == RoleChild && id.ChildSid != "":
 			to = chatTarget(r, "/chat")
 		}

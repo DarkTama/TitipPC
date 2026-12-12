@@ -319,11 +319,13 @@ type DeviceInfo struct {
 	CreatedAt    int64  `json:"createdAt"`
 	LastSeenAt   *int64 `json:"lastSeenAt"`
 	Revoked      bool   `json:"revoked"`
+	// ExpiresAt is set for a PC chat session only: when its cookie ends.
+	ExpiresAt *int64 `json:"expiresAt,omitempty"`
 }
 
 // List returns devices, newest first; pcID "" means every PC.
 func (s *Service) List(ctx context.Context, pcID string) ([]DeviceInfo, error) {
-	rows, err := s.d.DB.QueryContext(ctx, `SELECT d.device_id, d.child_sid, COALESCE(c.name,''), d.name, d.kind, d.status, d.person_id, d.created_at, d.last_seen_at
+	rows, err := s.d.DB.QueryContext(ctx, `SELECT d.device_id, d.child_sid, COALESCE(c.name,''), d.name, d.kind, d.status, d.person_id, d.created_at, d.last_seen_at, d.expires_at
 		FROM devices d LEFT JOIN children c ON c.pc_id=d.pc_id AND c.sid=d.child_sid
 		WHERE (?1='' OR d.pc_id=?1) ORDER BY d.created_at DESC, d.device_id`, pcID)
 	if err != nil {
@@ -333,8 +335,8 @@ func (s *Service) List(ctx context.Context, pcID string) ([]DeviceInfo, error) {
 	out := []DeviceInfo{}
 	for rows.Next() {
 		var di DeviceInfo
-		var seen, person sql.NullInt64
-		if err := rows.Scan(&di.ID, &di.ChildSid, &di.ChildName, &di.Name, &di.Kind, &di.Status, &person, &di.CreatedAt, &seen); err != nil {
+		var seen, person, expires sql.NullInt64
+		if err := rows.Scan(&di.ID, &di.ChildSid, &di.ChildName, &di.Name, &di.Kind, &di.Status, &person, &di.CreatedAt, &seen, &expires); err != nil {
 			return nil, err
 		}
 		if person.Valid {
@@ -348,6 +350,10 @@ func (s *Service) List(ctx context.Context, pcID string) ([]DeviceInfo, error) {
 		if seen.Valid {
 			v := seen.Int64
 			di.LastSeenAt = &v
+		}
+		if expires.Valid && di.Kind == KindPC {
+			v := expires.Int64
+			di.ExpiresAt = &v
 		}
 		di.Revoked = dead(di.Status)
 		out = append(out, di)
@@ -518,7 +524,7 @@ func (s *Service) Decline(ctx context.Context, id, reason string) error {
 }
 
 func (s *Service) end(ctx context.Context, id, reason string, pendingOnly bool) error {
-	var pcID, sid, name, status string
+	var pcID, sid, name, status, kind string
 	where := `status IN ('active','pending')`
 	if pendingOnly {
 		where = `status='pending'`
@@ -528,7 +534,7 @@ func (s *Service) end(ctx context.Context, id, reason string, pendingOnly bool) 
 			decline_reason=CASE status WHEN 'pending' THEN NULLIF(?,'') ELSE NULL END,
 			revoked_at=?
 		WHERE device_id=? AND `+where+`
-		RETURNING pc_id, child_sid, name, status`, reason, s.now().Unix(), id).Scan(&pcID, &sid, &name, &status)
+		RETURNING pc_id, child_sid, name, status, kind`, reason, s.now().Unix(), id).Scan(&pcID, &sid, &name, &status, &kind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &Error{CodeNotFound}
 	}
@@ -542,7 +548,11 @@ func (s *Service) end(ctx context.Context, id, reason string, pendingOnly bool) 
 		s.audit("devices", "device.revoked", id)
 	}
 	s.fireCredentialGone(id)
-	s.notify("device.revoked", map[string]string{"childSid": sid, "deviceId": id, "deviceName": name})
+	// A PC chat session is not a phone: the PC's "device revoked" log and its
+	// phone reconcile are for phones, so a PC session ends silently.
+	if kind != KindPC {
+		s.notify("device.revoked", map[string]string{"childSid": sid, "deviceId": id, "deviceName": name})
+	}
 	switch {
 	case declined && s.OnDeclined != nil:
 		s.OnDeclined(ctx, id, reason)
@@ -551,6 +561,10 @@ func (s *Service) end(ctx context.Context, id, reason string, pendingOnly bool) 
 	}
 	return nil
 }
+
+// CredentialGone tells the chat layer that a credential no longer exists, so
+// its push subscriptions go. For callers that end a device on their own.
+func (s *Service) CredentialGone(id string) { s.fireCredentialGone(id) }
 
 func (s *Service) fireCredentialGone(id string) {
 	if id == "" {

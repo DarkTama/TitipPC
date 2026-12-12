@@ -19,6 +19,7 @@ import { CHAT_TAB, visibleTabs, tabForHash, pushTarget, badgeText, createChatGat
 import { createList } from './views/list.js';
 import { createThread } from './views/thread.js';
 import { openSettings } from './views/settings.js';
+import { startPcPush } from './push.js';
 import { createInstallUi } from './views/banner.js';
 import { showLock } from './views/lock.js';
 import { openSheet, askSheet, toast } from './views/sheet.js';
@@ -148,6 +149,7 @@ ctx.kindCtx = {
   api,
   t,
   el,
+  icon,
   tz: CHAT.tz,
   imageUrl,
   toast,
@@ -191,6 +193,7 @@ new MutationObserver(() => { appRoot.dataset.view = shell.dataset.view; }).obser
 // ---- tabs: the family layer contributes them through registry.registerTab ----
 
 let activeTab = CHAT_TAB;
+let actionsRole = '';
 const tabHosts = new Map();
 
 function currentTabs() {
@@ -515,6 +518,12 @@ store.subscribe(() => {
   }
   document.title = n > 0 ? `(${n}) ${BRAND.appName}` : BRAND.appName;
   renderTabBar();
+  // The header actions depend on who is signed in ("Dasbor" is for the admin): draw them again when the role arrives.
+  const role = (store.me() || {}).role || '';
+  if (role !== actionsRole) {
+    actionsRole = role;
+    list.renderActions();
+  }
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -562,6 +571,7 @@ renderInstall();
 if (tabList().length === 0) route(); // with tabs, wait for the role: it names them
 await refreshMe(); // conversations are visible before the socket is up
 route();
+startPcPush(window, api, store.me(), { isIOS: isIOSDevice(navigator), standalone: isStandalone(window) }); // a PC session turns notifications on by itself
 await store.refreshLocals();
 gate.ensureStarted();
 startWorker();

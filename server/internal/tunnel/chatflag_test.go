@@ -7,9 +7,9 @@ import (
 	"github.com/darktama/parentalcontrol/server/internal/app"
 )
 
-// "/" and /request no longer look at the chat switch: the app (/chat) is home for an admin and for a
-// linked child; with chat off the app hides its Chat tab by itself.
-func TestRootGoesToTheAppForAdminAndLinkedChild(t *testing.T) {
+// "/" does not look at the chat switch. The dashboard (/admin) is the admin's home while the PC is
+// online; a linked child's home is the app (/chat), where chat off just hides the Chat tab.
+func TestRootGoesToTheDashboardForAdminAndTheAppForLinkedChild(t *testing.T) {
 	e := newEnv(t, nil)
 	e.pairPC()
 	pc := &fakePC{ws: e.connect()}
@@ -22,12 +22,13 @@ func TestRootGoesToTheAppForAdminAndLinkedChild(t *testing.T) {
 		want string
 	}{
 		{"anon", app.Identity{Role: RoleAnon}, "/", "/v/unlinked.html"},
-		{"admin", app.Identity{Role: RoleAdmin}, "/", "/chat"},
+		{"admin, PC online", app.Identity{Role: RoleAdmin}, "/", "/admin"},
 		{"phone child", app.Identity{Role: RoleChild, ChildSid: "S-1", DeviceID: "d1"}, "/", "/chat"},
 		{"pc session", app.Identity{Role: RoleChild, ChildSid: "S-1", DeviceID: "pc1"}, "/", "/chat"},
 		{"child without sid", app.Identity{Role: RoleChild}, "/", "/v/unlinked.html"},
 		{"push click keeps the query", app.Identity{Role: RoleChild, ChildSid: "S-1", DeviceID: "d1"}, "/?conv=42", "/chat?conv=42"},
-		{"admin push click", app.Identity{Role: RoleAdmin}, "/?tab=fam", "/chat?tab=fam"},
+		{"admin push click to a conversation", app.Identity{Role: RoleAdmin}, "/?conv=7", "/chat?conv=7"},
+		{"admin push click to a tab", app.Identity{Role: RoleAdmin}, "/?tab=fam", "/chat?tab=fam"},
 	}
 	for _, c := range cases {
 		id := c.id
@@ -100,5 +101,33 @@ func TestAdminNeverSeesChildPickerAndChildNeverGetsAdminRoutes(t *testing.T) {
 	}
 	if len(pc.seen()) != before {
 		t.Fatal("an admin route reached the PC for a child")
+	}
+}
+
+// With the PC off the dashboard cannot answer, so an admin lands in the app and can still chat.
+func TestRootSendsAnAdminToTheAppWhileThePCIsOff(t *testing.T) {
+	e := newEnv(t, nil)
+	e.pairPC() // paired but never connected: offline
+	cases := []struct {
+		name string
+		id   app.Identity
+		want string
+	}{
+		{"admin, PC offline", app.Identity{Role: RoleAdmin}, "/chat"},
+		{"linked child, PC offline", app.Identity{Role: RoleChild, ChildSid: "S-1", DeviceID: "d1"}, "/chat"},
+		{"anon, PC offline", app.Identity{Role: RoleAnon}, "/v/unlinked.html"},
+	}
+	for _, c := range cases {
+		id := c.id
+		Identify = func(*http.Request) app.Identity { return id }
+		r, _ := e.get("/", nil)
+		if r.StatusCode != 302 || r.Header.Get("Location") != c.want {
+			t.Fatalf("%s: %d %s, want 302 %s", c.name, r.StatusCode, r.Header.Get("Location"), c.want)
+		}
+	}
+	// /request is the dashboard for an admin even now; the offline page takes it from there.
+	Identify = asAdmin
+	if r, _ := e.get("/request", nil); r.StatusCode != 302 || r.Header.Get("Location") != "/admin" {
+		t.Fatalf("admin /request offline: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
 }

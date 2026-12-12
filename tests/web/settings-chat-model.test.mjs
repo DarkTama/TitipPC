@@ -1,10 +1,11 @@
-// Run: node --test tests/web/family-storage.test.mjs
+// Run: node --test tests/web/settings-chat-model.test.mjs
+// The VPS-side chat settings rules the dashboard uses (they moved here from the chat app's admin sheet).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  storageLevel, usedBarPercent, formatBytes, retentionPreview, RETENTION_CHOICES, freePercent,
-} from '../../server/internal/family/ui/assets/js/storage.js';
-import { quietEntry, quietPayload, inQuietHours, DEFAULT_QUIET } from '../../server/internal/family/ui/assets/js/quiet.js';
+  storageLevel, usedBarPercent, formatBytes, previewVars, RETENTION_CHOICES, freePercent,
+  quietEntry, quietPayload, inQuietHours, DEFAULT_QUIET, vpsHost,
+} from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-chat-model.js';
 
 test('storage level: ok above 20% free, amber under 20, red under 10', () => {
   assert.equal(storageLevel({ diskTotal: 100, diskFree: 50 }), 'ok');
@@ -29,10 +30,8 @@ test('sizes read in Indonesian style', () => {
 });
 
 test('retention preview gives the counts, nothing else', () => {
-  const p = retentionPreview({ messages: 1200, images: 34 });
-  assert.equal(p.key, 'fam.storage.preview');
-  assert.deepEqual(p.vars, { messages: '1200', images: '34' });
-  assert.deepEqual(retentionPreview({ messages: -3 }).vars, { messages: '0', images: '0' });
+  assert.deepEqual(previewVars({ messages: 1200, images: 34 }), { messages: '1200', images: '34' });
+  assert.deepEqual(previewVars({ messages: -3 }), { messages: '0', images: '0' });
 });
 
 test('retention choices are exactly the server list', () => {
@@ -52,14 +51,22 @@ test('quiet hours cross midnight and an equal pair is off', () => {
 
 test('quiet entries validate format, order of pair and the person', () => {
   assert.deepEqual(quietEntry(4, '21:30', '06:30'), { ok: true, value: { personId: 4, from: '21:30', to: '06:30' } });
-  assert.equal(quietEntry(4, '9:30', '06:30').key, 'fam.err.timeFormat');
-  assert.equal(quietEntry(4, '21:30', '21:30').key, 'fam.err.timeWindow');
-  assert.equal(quietEntry(0, '21:30', '06:30').key, 'error.bad_person');
+  assert.equal(quietEntry(4, '9:30', '06:30').key, 'admin.chatset.err.time_format');
+  assert.equal(quietEntry(4, '21:30', '21:30').key, 'admin.chatset.err.time_window');
+  assert.equal(quietEntry(0, '21:30', '06:30').key, 'admin.chatset.err.bad_person');
   assert.deepEqual(quietEntry(4, '', ''), { ok: true, value: { personId: 4, from: '', to: '' } });
 });
 
 test('quiet payload stops at the first bad row', () => {
   const ok = quietPayload([{ personId: 1, from: '21:30', to: '06:30' }]);
   assert.equal(ok.ok, true);
-  assert.equal(quietPayload([{ personId: 1, from: '21:30', to: '06:30' }, { personId: 2, from: 'x', to: '' }]).key, 'fam.err.timeFormat');
+  assert.equal(quietPayload([{ personId: 1, from: '21:30', to: '06:30' }, { personId: 2, from: 'x', to: '' }]).key, 'admin.chatset.err.time_format');
+});
+
+test('the VPS host comes out of the address, and junk gives nothing', () => {
+  assert.equal(vpsHost('https://pc.example.com/x'), 'pc.example.com');
+  assert.equal(vpsHost('http://localhost:8443'), 'localhost:8443');
+  assert.equal(vpsHost(''), '');
+  assert.equal(vpsHost('not a url'), '');
+  assert.equal(vpsHost(undefined), '');
 });

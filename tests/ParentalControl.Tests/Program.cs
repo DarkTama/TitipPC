@@ -773,7 +773,9 @@ var apiRefs = Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/P
     .Where(p => p.EndsWith(".js") || p.EndsWith(".html"))
     .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"/api/[A-Za-z0-9_/-]+").Select(m => (File: p, Route: m.Value))).ToList();
 Debug.Assert(apiRefs.Count > 0 && apiRoutes.Count > 0, "Expected API references and routes");
-foreach (var (apiFile, route) in apiRefs)
+// settings-chat-model.js names the VPS's own chat routes (/api/chat/...): the dashboard calls them same-origin
+// when it is served through the VPS, so the PC has no route for them.
+foreach (var (apiFile, route) in apiRefs.Where(r => !(r.File.EndsWith("settings-chat-model.js") && r.Route.StartsWith("/api/chat/"))))
     Debug.Assert(route.EndsWith('/') ? apiRoutes.Any(r => r.StartsWith(route)) : apiRoutes.Contains(route), $"{route} in {apiFile} has no route");
 Console.WriteLine("✅ Web API Routes Passed.");
 
