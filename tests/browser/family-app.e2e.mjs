@@ -78,6 +78,7 @@ function check(name, ok, detail = '') {
   if (!ok) failed++;
 }
 const tabs = (b) => b.evalJs(`JSON.stringify([...document.querySelectorAll('[role=tab]')].map(t => ({ label: t.textContent.trim(), on: t.getAttribute('aria-selected') === 'true' })))`).then(JSON.parse);
+const waitFor = async (fn, ms = 10000) => { for (let t = 0; t < ms; t += 250) { if (fn()) return true; await sleep(250); } return false; };
 const press = (b, re) => b.evalJs(`(() => { const x = [...document.querySelectorAll('button')].filter(b => ${re}.test(b.textContent.trim() || b.getAttribute('aria-label') || '')).pop(); if (!x) return false; x.click(); return true; })()`);
 const say = (b, text) => b.evalJs(`(() => { const ta = document.querySelector('textarea'); if (!ta) return false; ta.value = ${JSON.stringify(text)}; ta.dispatchEvent(new Event('input', { bubbles: true })); const s = [...document.querySelectorAll('button')].find(b => /send|kirim/i.test(b.getAttribute('aria-label') || b.textContent)); if (!s) return false; s.click(); return true; })()`);
 
@@ -176,6 +177,63 @@ try {
 
   await phoneB.goto('about:blank', 300); // its open app would see its socket refused below, which is expected
 
+  // ---- PC session: one session per child, notifications on by default ----
+  // fam.session.create is a tunnel op; the test seeds the same kv record it writes and opens the redeem URL.
+  const pcToken = () => {
+    const t = randomBytes(16).toString('hex');
+    db.prepare(`INSERT INTO server_kv(k,v) VALUES(?,?)`).run('pcsess:' + H(t), JSON.stringify({ pcId: 'pc1', childSid: 'S-KAKAK', childName: 'Kakak', to: 'chat', expiresAt: now() + 60 }));
+    return t;
+  };
+  const pcDevices = () => db.prepare(`SELECT device_id, status FROM devices WHERE kind='pc' AND child_sid='S-KAKAK' ORDER BY created_at, rowid`).all();
+  const pcActive = () => pcDevices().filter((d) => d.status === 'active');
+  const pushRows = () => db.prepare(`SELECT credential_id, endpoint FROM chat_push WHERE credential_id IN (SELECT device_id FROM devices WHERE kind='pc')`).all();
+  const pcOpen = async (b) => { await b.goto(O + '/pc#' + pcToken(), 1500); await b.until(`location.pathname === '/chat'`, 8000); await sleep(800); };
+
+  const pc = await launch('pc'); phones.push(pc);
+  await pc.send('Browser.grantPermissions', { origin: O, permissions: ['notifications'] });
+  await pcOpen(pc);
+  const pcMe = JSON.parse(await pc.evalJs(`fetch('/api/chat/me').then(r => r.text())`));
+  check('pc: the redeem URL opens the chat as a PC session', pcMe.method === 'pc_session' && pcActive().length === 1, JSON.stringify(pcDevices()));
+  const dev1 = pcActive()[0]?.device_id;
+  check('pc: with permission already granted, push is on without pressing anything', await waitFor(() => pushRows().some((r) => r.credential_id === dev1), 15000), JSON.stringify(pushRows()));
+  const sub1 = pushRows().find((r) => r.credential_id === dev1)?.endpoint;
+  await pcOpen(pc); // the cookie is still in the profile
+  check('pc: reopening re-uses the session (same device, one active row)', pcActive().length === 1 && pcActive()[0].device_id === dev1 && pcDevices().length === 1, JSON.stringify(pcDevices()));
+  check('pc: the push subscription survives the reopen without asking again', pushRows().length === 1 && pushRows()[0].credential_id === dev1 && pushRows()[0].endpoint === sub1, JSON.stringify(pushRows()));
+  await pc.send('Network.clearBrowserCookies');
+  await pcOpen(pc); // a reopen that lost its cookie
+  check('pc: a reopen without the cookie revokes the old PC session', pcActive().length === 1 && pcActive()[0].device_id !== dev1 && pcDevices().find((d) => d.device_id === dev1)?.status === 'revoked', JSON.stringify(pcDevices()));
+  check('pc: the new session re-registers the existing browser subscription', await waitFor(() => pushRows().length === 1 && pushRows()[0].credential_id === pcActive()[0]?.device_id, 15000), JSON.stringify(pushRows()));
+  // permission 'default': ask once, on the first gesture, and remember
+  const pc2 = await launch('pc2'); phones.push(pc2);
+  await pc2.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { window.__asks = 0; const o = Notification.requestPermission.bind(Notification); Notification.requestPermission = (...a) => { window.__asks++; sessionStorage.setItem('asks', String(+sessionStorage.getItem('asks') + 1)); return o(...a); }; })()` });
+  await pc2.send('Browser.setPermission', { permission: { name: 'notifications' }, setting: 'prompt', origin: O }).catch(() => {});
+  await pcOpen(pc2);
+  const perm0 = await pc2.evalJs('Notification.permission');
+  const asks0 = Number(await pc2.evalJs(`sessionStorage.getItem('asks') || 0`));
+  check('pc: permission "default" is not asked on load (browsers need a gesture)', perm0 !== 'default' || asks0 === 0, `permission ${perm0}, asked ${asks0}`);
+  if (perm0 === 'default') {
+    await pc2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 200, y: 400, button: 'left', clickCount: 1 });
+    await pc2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 200, y: 400, button: 'left', clickCount: 1 });
+    await sleep(1500);
+    const asks1 = Number(await pc2.evalJs(`sessionStorage.getItem('asks') || 0`));
+    check('pc: the first gesture asks once', asks1 === 1, 'asked ' + asks1);
+    await pcOpen(pc2);
+    await pc2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 200, y: 400, button: 'left', clickCount: 1 });
+    await pc2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 200, y: 400, button: 'left', clickCount: 1 });
+    await sleep(1000);
+    check('pc: the answer is remembered, so a later open does not ask again', Number(await pc2.evalJs(`sessionStorage.getItem('asks') || 0`)) === asks1);
+  }
+
+  // permission 'denied': short steps, no dead button
+  const pc3 = await launch('pc3'); phones.push(pc3);
+  await pc3.send('Browser.setPermission', { permission: { name: 'notifications' }, setting: 'denied', origin: O });
+  await pcOpen(pc3);
+  await pc3.goto(O + '/chat#/settings', 2500);
+  check('pc: denied shows steps to unblock the site and no "turn on" button', Boolean(await pc3.until(`/izin situs|site permissions/i.test(document.body.innerText)`, 6000))
+    && !(await pc3.evalJs(`[...document.querySelectorAll('button')].some(b => /aktifkan pemberitahuan/i.test(b.textContent))`)),
+    await pc3.evalJs(`Notification.permission + ' | ' + location.href + ' | ' + document.body.innerText.slice(0, 300).replace(/\s+/g, ' ')`));
+
   // ---- chat switched off ----
   db.exec(`INSERT INTO server_kv(k,v) VALUES('chat_enabled','0') ON CONFLICT(k) DO UPDATE SET v='0'`);
   await kid.cookie(O, '__Host-pc_device', 'KAKAKTOKEN');
@@ -188,7 +246,8 @@ try {
   db.exec(`UPDATE server_kv SET v='1' WHERE k='chat_enabled'`);
 
   for (const b of [kid, admin, ...phones]) {
-    const p = b.problems();
+    // A PC window that is reopened or revoked on purpose sees its old socket refused.
+    const p = b.problems().filter((x) => !(b.name.startsWith('pc') && /WebSocket connection to/.test(x)));
     check(`${b.name}: no uncaught errors or CSP violations`, p.length === 0, p.slice(0, 3).join(' | '));
   }
   if (shots) { await kid.shot(join(shots, 'kid.png')); await admin.shot(join(shots, 'admin.png')); }
