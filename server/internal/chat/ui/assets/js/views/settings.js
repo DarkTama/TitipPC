@@ -2,7 +2,7 @@ import { el, clear } from '../dom.js';
 import { t } from '../i18n.js';
 import { BRAND } from '../brand.js';
 import { settingsSectionList } from '../registry.js';
-import { pushState, pushSupported, currentSubscription, enablePush, disablePush, testPush } from '../push.js';
+import { isPcSession, pushState, pushSupported, currentSubscription, enablePush, disablePush, testPush } from '../push.js';
 import { isStandalone, isIOSDevice } from '../install.js';
 import { openSheet, toast } from './sheet.js';
 
@@ -61,7 +61,12 @@ export function openSettings(ctx) {
     const note = (key) => el('p', { class: 'muted', text: t(key) });
     if (state === 'unsupported') notif.append(note('chat.push.unsupported'));
     else if (state === 'ios-install') notif.append(note('chat.push.ios_install'));
-    else if (state === 'denied') notif.append(note('chat.push.denied'));
+    else if (state === 'denied' && isPcSession(ctx.kindCtx && ctx.kindCtx.me && ctx.kindCtx.me())) {
+      notif.append(
+        note('chat.pcpush.denied'),
+        el('ol', { class: 'muted' }, ['chat.pcpush.step1', 'chat.pcpush.step2', 'chat.pcpush.step3'].map((k) => el('li', { text: t(k) }))),
+      );
+    } else if (state === 'denied') notif.append(note('chat.push.denied'));
     else if (state === 'enabled') {
       notif.append(
         note('chat.push.on'),

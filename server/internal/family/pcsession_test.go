@@ -306,3 +306,149 @@ func TestPCSessionCreateOnlyOverTunnelWithPCSecret(t *testing.T) {
 		t.Fatalf("bad reply data: %s", rep.Data)
 	}
 }
+
+// pcOpen creates a session token for sidA and redeems it, optionally with the
+// device cookie of an earlier session. It returns the device id and new cookie.
+func pcOpen(t *testing.T, lr *linkRig, cookie string, n int) (devID, newCookie string) {
+	t.Helper()
+	ps := &pcSessionService{d: lr.d}
+	args, _ := json.Marshal(SessionCreateArgs{ChildSid: sidA, ChildName: "Ayu", To: "chat"})
+	out, err := ps.rpcSessionCreate(context.Background(), "pc1", args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, tok, _ := strings.Cut(out.(SessionCreateReply).URL, "#")
+	req := httptest.NewRequest("POST", "/api/vps/pcsession/redeem", strings.NewReader(fmt.Sprintf(`{"token":%q}`, tok)))
+	req.Header.Set("Origin", testOrigin)
+	req.RemoteAddr = fmt.Sprintf("10.9.0.%d:1234", n)
+	if cookie != "" {
+		req.AddCookie(&http.Cookie{Name: devices.CookieName, Value: cookie})
+	}
+	w := httptest.NewRecorder()
+	lr.mux.ServeHTTP(w, req)
+	if w.Code != 200 {
+		t.Fatalf("redeem: %d %s", w.Code, w.Body)
+	}
+	newCookie = deviceCookieValue(w)
+	if err := lr.db.QueryRow(`SELECT device_id FROM devices WHERE key_hash=?`, store.Hash(newCookie)).Scan(&devID); err != nil {
+		t.Fatalf("new cookie has no device: %v", err)
+	}
+	return devID, newCookie
+}
+
+func pcPushRow(t *testing.T, lr *linkRig, devID, endpoint string) {
+	t.Helper()
+	if _, err := lr.db.Exec(`INSERT INTO chat_push(person_id, credential_id, endpoint, p256dh, auth, created_at) VALUES(1,?,?,'k','a',1)`, devID, endpoint); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPCSessionReopenWithCookieReusesDeviceAndPush(t *testing.T) {
+	lr := newLinkRig(t, true)
+	lr.admin()
+	lr.children(sidA)
+	lr.hello()
+
+	dev1, c1 := pcOpen(t, lr, "", 1)
+	pcPushRow(t, lr, dev1, "https://push.example/1")
+	var exp1 int64
+	lr.db.QueryRow(`SELECT expires_at FROM devices WHERE device_id=?`, dev1).Scan(&exp1)
+
+	lr.now.Add(3600)
+	dev2, c2 := pcOpen(t, lr, c1, 2)
+	if dev2 != dev1 {
+		t.Fatalf("reopen made a new device: %s then %s", dev1, dev2)
+	}
+	if c2 == c1 {
+		t.Fatal("cookie key was not rotated")
+	}
+	var exp2 int64
+	lr.db.QueryRow(`SELECT expires_at FROM devices WHERE device_id=?`, dev1).Scan(&exp2)
+	if exp2 != exp1+3600 {
+		t.Fatalf("expires_at not extended: %d -> %d", exp1, exp2)
+	}
+	if n := lr.count(`SELECT COUNT(*) FROM devices WHERE kind='pc' AND status='active'`); n != 1 {
+		t.Fatalf("active pc devices = %d", n)
+	}
+	if n := lr.count(`SELECT COUNT(*) FROM chat_push WHERE credential_id='` + dev1 + `'`); n != 1 {
+		t.Fatalf("push row lost on reopen: %d", n)
+	}
+	// The old key is dead, the new one works.
+	if w := lr.do(cred{device: c1}, "GET", "/api/chat/me", ""); w.Code != 401 {
+		t.Fatalf("old cookie still works: %d", w.Code)
+	}
+	if w := lr.do(cred{device: c2}, "GET", "/api/chat/me", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"method":"pc_session"`) {
+		t.Fatalf("new cookie /me: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestPCSessionReopenWithoutCookieRevokesOld(t *testing.T) {
+	lr := newLinkRig(t, true)
+	lr.admin()
+	lr.children(sidA)
+	lr.hello()
+	tun := lr.tun
+
+	dev1, c1 := pcOpen(t, lr, "", 1)
+	pcPushRow(t, lr, dev1, "https://push.example/1")
+	before := tun.count()
+
+	dev2, _ := pcOpen(t, lr, "", 2)
+	if dev2 == dev1 {
+		t.Fatal("no cookie must make a new device")
+	}
+	var st string
+	lr.db.QueryRow(`SELECT status FROM devices WHERE device_id=?`, dev1).Scan(&st)
+	if st != "revoked" {
+		t.Fatalf("old pc session status = %q", st)
+	}
+	if n := lr.count(`SELECT COUNT(*) FROM devices WHERE kind='pc' AND status='active'`); n != 1 {
+		t.Fatalf("active pc devices = %d", n)
+	}
+	if n := lr.count(`SELECT COUNT(*) FROM chat_push WHERE credential_id='` + dev1 + `'`); n != 0 {
+		t.Fatalf("push row of the revoked session stayed: %d", n)
+	}
+	if w := lr.do(cred{device: c1}, "GET", "/api/chat/me", ""); w.Code != 401 {
+		t.Fatalf("revoked session cookie still works: %d", w.Code)
+	}
+	if tun.count() != before {
+		t.Fatalf("superseding a pc session must not send device.revoked: %v", tun.notes)
+	}
+
+}
+
+func TestPCSessionAdminRevokeIsSilentAndListKeepsShape(t *testing.T) {
+	lr := newLinkRig(t, true)
+	lr.admin()
+	lr.children(sidA)
+	lr.hello()
+
+	dev1, _ := pcOpen(t, lr, "", 1)
+	before := len(lr.tun.notes)
+	list, err := devices.Default.List(context.Background(), "pc1")
+	if err != nil || len(list) != 1 || list[0].Kind != KindPC || list[0].ID != dev1 || list[0].Revoked || list[0].ChildSid != sidA || list[0].ExpiresAt == nil || *list[0].ExpiresAt != lr.now.Load()+12*3600 {
+		t.Fatalf("list: %+v err=%v", list, err)
+	}
+	b, _ := json.Marshal(list[0])
+	for _, k := range []string{`"id"`, `"childSid"`, `"childName"`, `"name"`, `"kind"`, `"status"`, `"personId"`, `"createdAt"`, `"lastSeenAt"`, `"revoked"`} {
+		if !strings.Contains(string(b), k) {
+			t.Fatalf("list entry lost %s: %s", k, b)
+		}
+	}
+	if err := devices.Default.Revoke(context.Background(), dev1); err != nil {
+		t.Fatal(err)
+	}
+	if len(lr.tun.notes) != before {
+		t.Fatalf("admin revoke of a pc session sent a notice: %v", lr.tun.notes)
+	}
+	list, _ = devices.Default.List(context.Background(), "pc1")
+	if len(list) != 1 || !list[0].Revoked {
+		t.Fatalf("list after revoke: %+v", list)
+	}
+}
+
+func (f *linkFakeTunnel) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.notes)
+}

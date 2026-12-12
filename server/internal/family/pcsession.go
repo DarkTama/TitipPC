@@ -171,19 +171,65 @@ func (ps *pcSessionService) handleRedeem(w http.ResponseWriter, r *http.Request)
 	if personID.Valid {
 		personVal = personID.Int64
 	}
-	devID := store.Token(12)
 	key := store.Token(32)
 	exp := now + int64(pcSessionCookieTTL/time.Second)
 	name := formatPCDeviceName(rec.ChildName)
-	if _, err := tx.ExecContext(ctx, `INSERT INTO devices(device_id, pc_id, child_sid, key_hash, name, status, created_at, last_seen_at, kind, expires_at, person_id)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-		devID, rec.PCID, rec.ChildSid, store.Hash(key), name, devices.StatusActive, now, now, KindPC, exp, personVal); err != nil {
-		failJSON(w, http.StatusInternalServerError, "server")
-		return
+
+	// One PC session per (pc, child): a request that still carries the cookie of
+	// the active PC session of this very child continues it (same device, so its
+	// push subscriptions survive). Anything else starts a new one and ends the rest.
+	var devID string
+	if c, cerr := r.Cookie(devices.CookieName); cerr == nil && c.Value != "" {
+		var id string
+		var until sql.NullInt64
+		qerr := tx.QueryRowContext(ctx, `SELECT device_id, expires_at FROM devices
+			WHERE key_hash=? AND kind=? AND status=? AND pc_id=? AND child_sid=?`,
+			store.Hash(c.Value), KindPC, devices.StatusActive, rec.PCID, rec.ChildSid).Scan(&id, &until)
+		if qerr == nil && (!until.Valid || until.Int64 > now) {
+			if _, err := tx.ExecContext(ctx, `UPDATE devices SET key_hash=?, name=?, expires_at=?, last_seen_at=?, person_id=COALESCE(person_id, ?)
+				WHERE device_id=? AND status=?`, store.Hash(key), name, exp, now, personVal, id, devices.StatusActive); err != nil {
+				failJSON(w, http.StatusInternalServerError, "server")
+				return
+			}
+			devID = id
+		}
+	}
+	var gone []string
+	if devID == "" {
+		devID = store.Token(12)
+		rows, err := tx.QueryContext(ctx, `SELECT device_id FROM devices WHERE pc_id=? AND child_sid=? AND kind=? AND status=?`,
+			rec.PCID, rec.ChildSid, KindPC, devices.StatusActive)
+		if err != nil {
+			failJSON(w, http.StatusInternalServerError, "server")
+			return
+		}
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil {
+				gone = append(gone, id)
+			}
+		}
+		rows.Close()
+		if _, err := tx.ExecContext(ctx, `UPDATE devices SET status='revoked', revoked_at=? WHERE pc_id=? AND child_sid=? AND kind=? AND status=?`,
+			now, rec.PCID, rec.ChildSid, KindPC, devices.StatusActive); err != nil {
+			failJSON(w, http.StatusInternalServerError, "server")
+			return
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO devices(device_id, pc_id, child_sid, key_hash, name, status, created_at, last_seen_at, kind, expires_at, person_id)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+			devID, rec.PCID, rec.ChildSid, store.Hash(key), name, devices.StatusActive, now, now, KindPC, exp, personVal); err != nil {
+			failJSON(w, http.StatusInternalServerError, "server")
+			return
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		failJSON(w, http.StatusInternalServerError, "server")
 		return
+	}
+	// Ended sessions lose their push rows. Silent: no device.revoked goes to the
+	// PC, because this is the PC's own session housekeeping, not a phone leaving.
+	for _, id := range gone {
+		devices.Default.CredentialGone(id)
 	}
 
 	_, _ = ps.d.DB.Exec(`INSERT INTO audit(at, actor, action, detail) VALUES(?,?,?,?)`, now, "pcsession", "device.pc_session", devID)

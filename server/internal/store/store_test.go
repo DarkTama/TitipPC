@@ -57,7 +57,7 @@ func TestMigration005OnEmptyDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v, _ := db.SchemaVersion(); v != 6 {
+	if v, _ := db.SchemaVersion(); v != 7 {
 		t.Fatalf("schema_version %d, want 6", v)
 	}
 	for _, tbl := range []string{"chat_person", "chat_conv", "chat_member", "chat_msg", "chat_image", "chat_push", "chat_person_pref", "server_kv", "fam_card", "fam_snapshot", "fam_ask_dedupe"} {
@@ -191,5 +191,56 @@ func TestMigration005Twice(t *testing.T) {
 	db.QueryRow(`SELECT COUNT(*) FROM schema_version WHERE version=5`).Scan(&rows)
 	if rows != 1 {
 		t.Fatalf("version 5 recorded %d times", rows)
+	}
+}
+
+func TestMigration007KeepsNewestPCSession(t *testing.T) {
+	dir := t.TempDir()
+	db0, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Put the database back to just before 007 and seed what the old code left.
+	if _, err := db0.Exec(`DELETE FROM schema_version WHERE version=7`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db0.Exec(`
+INSERT INTO pcs(pc_id, secret_hash, created_at) VALUES('pc1','h',1),('pc2','h',1);
+INSERT INTO devices(device_id, pc_id, child_sid, key_hash, created_at, kind, status) VALUES
+ ('a','pc1','S-1','k1',10,'pc','active'),('b','pc1','S-1','k2',30,'pc','active'),('c','pc1','S-1','k3',20,'pc','active'),
+ ('d','pc1','S-2','k4',10,'pc','active'),('e','pc2','S-1','k5',10,'pc','active'),
+ ('f','pc1','S-1','k6',40,'phone','active'),('g','pc1','S-1','k7',5,'pc','revoked');
+INSERT INTO chat_push(person_id, credential_id, endpoint, p256dh, auth, created_at) VALUES(1,'a','e1','k','a',1),(1,'b','e2','k','a',1);`); err != nil {
+		t.Fatal(err)
+	}
+	db0.Close()
+	db, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT device_id, status FROM devices ORDER BY device_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	got := map[string]string{}
+	for rows.Next() {
+		var id, st string
+		rows.Scan(&id, &st)
+		got[id] = st
+	}
+	want := map[string]string{"a": "revoked", "b": "active", "c": "revoked", "d": "active", "e": "active", "f": "active", "g": "revoked"}
+	for id, st := range want {
+		if got[id] != st {
+			t.Fatalf("device %s = %q, want %q (all: %v)", id, got[id], st, got)
+		}
+	}
+	var n int
+	db.QueryRow(`SELECT COUNT(*) FROM chat_push WHERE credential_id='a'`).Scan(&n)
+	var m int
+	db.QueryRow(`SELECT COUNT(*) FROM chat_push WHERE credential_id='b'`).Scan(&m)
+	if n != 0 || m != 1 {
+		t.Fatalf("push rows: revoked=%d kept=%d", n, m)
 	}
 }
