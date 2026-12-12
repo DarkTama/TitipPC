@@ -144,8 +144,8 @@ try {
   await admin.goto(O + '/chat', 3500);
   const ta = await tabs(admin);
   check('admin: the chat app has no tab bar (no Anak-anak tab, nothing to switch)', ta.length === 0 && (await admin.evalJs(`!document.body.innerText.includes('Anak-anak')`)), JSON.stringify(ta));
-  const dash = JSON.parse(await admin.evalJs(`(() => { const a = [...document.querySelectorAll('a')].find(x => /dasbor/i.test(x.textContent)); if (!a) return 'null'; const r = a.getBoundingClientRect(); return JSON.stringify({ href: a.getAttribute('href'), h: Math.round(r.height), svg: Boolean(a.querySelector('svg')), text: a.textContent.trim() }); })()`));
-  check('admin: the chat header has a "Dasbor" link to /admin (icon, label, 44 px)', dash && dash.href === '/admin' && dash.svg && dash.h >= 44 && dash.text === 'Dasbor', JSON.stringify(dash));
+  const dasborLink = JSON.parse(await admin.evalJs(`(() => { const a = [...document.querySelectorAll('a')].find(x => /dasbor/i.test(x.textContent)); if (!a) return 'null'; const r = a.getBoundingClientRect(); return JSON.stringify({ href: a.getAttribute('href'), h: Math.round(r.height), svg: Boolean(a.querySelector('svg')), text: a.textContent.trim() }); })()`));
+  check('admin: the chat header has a "Dasbor" link to /admin (icon, label, 44 px)', dasborLink && dasborLink.href === '/admin' && dasborLink.svg && dasborLink.h >= 44 && dasborLink.text === 'Dasbor', JSON.stringify(dasborLink));
   check('admin: the chat settings sheet has no family/admin section', await (async () => {
     await admin.goto(O + '/chat#/settings', 3000);
     const txt = await admin.evalJs('document.body.innerText');
