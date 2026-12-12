@@ -496,3 +496,67 @@ func TestRevokeClosesPushAndSockets(t *testing.T) {
 		t.Fatalf("admin push subscription survived RemovePasskey")
 	}
 }
+
+// The dashboard (Beranda) decides through the tunnel ops, not the card; the card must close either way.
+func TestDashboardDeclineAndApproveCloseTheLinkCard(t *testing.T) {
+	lr := newLinkRig(t, true)
+	lr.admin()
+	lr.children(sidA)
+	lr.hello()
+	call := func(op string, args any) error {
+		b, _ := json.Marshal(args)
+		_, err := devices.Default.Handlers()[op](context.Background(), "pc1", b)
+		return err
+	}
+	redeem := func(name, ip string) (cookie string) {
+		tok, _ := lr.createToken(sidA, "Ayu")
+		return deviceCookieValue(lr.redeem(fmt.Sprintf(`{"token":%q,"deviceName":%q}`, tok, name), name, ip))
+	}
+	pendingID := func() string {
+		var id string
+		lr.db.QueryRow(`SELECT device_id FROM devices WHERE status='pending'`).Scan(&id)
+		return id
+	}
+
+	redeem("HP Lama", "10.0.0.1")
+	// First phone is active at once. The second is pending with a card.
+	redeem("HP Baru", "10.0.0.2")
+	id := pendingID()
+	if id == "" {
+		t.Fatal("no pending device")
+	}
+	if err := call("devices.decline", map[string]string{"id": id, "reason": "  bukan HP kamu "}); err != nil {
+		t.Fatalf("decline: %v", err)
+	}
+	var state, payload, status, reason string
+	lr.db.QueryRow(`SELECT state, payload FROM fam_card WHERE ref_kind='link' AND ref_id=?`, id).Scan(&state, &payload)
+	if state != "declined" || !strings.Contains(payload, `"declineReason":"bukan HP kamu"`) {
+		t.Fatalf("card after decline: %s %s", state, payload)
+	}
+	lr.db.QueryRow(`SELECT status, COALESCE(decline_reason,'') FROM devices WHERE device_id=?`, id).Scan(&status, &reason)
+	if status != "declined" || reason != "bukan HP kamu" {
+		t.Fatalf("device after decline: %s %q", status, reason)
+	}
+	// Deciding again is not found, and bad args are refused.
+	var de *devices.Error
+	if err := call("devices.decline", map[string]string{"id": id}); !errors.As(err, &de) || de.Code != devices.CodeNotFound {
+		t.Fatalf("second decline: %v", err)
+	}
+	if err := call("devices.decline", map[string]string{"reason": "x"}); !errors.As(err, &de) || de.Code != devices.CodeBadArgs {
+		t.Fatalf("no id: %v", err)
+	}
+
+	// Approve from the dashboard closes the next card.
+	redeem("HP Tiga", "10.0.0.3")
+	id2 := pendingID()
+	if id2 == "" || id2 == id {
+		t.Fatal("no second pending device")
+	}
+	if err := call("devices.approve", map[string]string{"id": id2}); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	lr.db.QueryRow(`SELECT state FROM fam_card WHERE ref_kind='link' AND ref_id=?`, id2).Scan(&state)
+	if state != "approved" {
+		t.Fatalf("card after approve: %s", state)
+	}
+}

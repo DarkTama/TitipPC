@@ -24,6 +24,7 @@ import { createInstallUi } from './views/banner.js';
 import { showLock } from './views/lock.js';
 import { openSheet, askSheet, toast } from './views/sheet.js';
 import * as registry from './registry.js';
+import './to-route.js'; // '#/to/<childSid>' opens the chat with that child
 
 const CHAT_I18N = '/v/assets/chat/i18n';
 const FAM_I18N = '/v/assets/fam/i18n';
