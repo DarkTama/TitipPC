@@ -127,6 +127,9 @@ func TestMendesakIsSentAgainWhenThePCReconnectsWithinTheHour(t *testing.T) {
 	}
 	// An older one, past the hour, must not come back; it is marked expired instead.
 	_, old := fr.sendAs(adm, conv, "adm-alert-0004", `{"level":"urgent"}`)
+	for i := 0; i < 200 && fr.alertOf(old).Status != chat.AlertAway; i++ { // let its own dispatch finish while the PC is still off
+		time.Sleep(10 * time.Millisecond)
+	}
 	fr.db.Exec(`UPDATE chat_msg SET created_at=? WHERE id=?`, fr.now.Load()-3700, old)
 	fr.tun.online.Store(true)
 	fr.svc.redeliverAlerts()
