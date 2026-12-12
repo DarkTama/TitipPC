@@ -3,7 +3,8 @@
 // It builds pcserver, starts it on a free port with a throw-away data folder, seeds an admin
 // session, two children and a linked phone, and drives headless Edge/Chrome through what broke
 // in the first field test of project 5: live messages, push opt-in, the settings deadlock,
-// language, the two tabs, the chat switch and the phone link flow. Exit 1 on any failure.
+// language, the two tabs, the chat switch and the phone link flow. A fake PC (fakepc.mjs) plays the PC
+// end of the tunnel, so forwarded pages, PC online and VPS -> PC calls are covered. Exit 1 on any failure.
 // Needs Go and Edge or Chrome (BROWSER_PATH); the push steps also need the internet.
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, mkdirSync } from 'node:fs';
@@ -14,6 +15,7 @@ import { createServer } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { launch, sleep, findBrowser } from './cdp.mjs';
+import { connectFakePC } from './fakepc.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
@@ -70,6 +72,14 @@ db.exec(`INSERT INTO server_kv(k,v) VALUES('admin_name','Bunda Rina') ON CONFLIC
 // The admin language is loaded at start: restart once so the seeded preset applies.
 server.kill(); await sleep(400); startServer();
 if (!(await healthy())) { console.error('FAIL: pcserver did not restart'); process.exit(1); }
+
+// ---- fake PC (see fakepc.mjs): plays the PC end of the tunnel ----
+const onlineNow = () => fetch(O + '/api/vps/online').then((r) => r.json()).then((j) => j.online, () => null);
+const wasOnline = await onlineNow();
+let fake = null;
+try {
+  fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: [{ sid: 'S-KAKAK', name: 'Kakak' }, { sid: 'S-ADIK', name: 'Adik' }] });
+} catch (e) { console.error('FAIL: fake PC did not connect: ' + e.message); server.kill(); process.exit(1); }
 
 let failed = 0;
 const results = [];
@@ -174,6 +184,15 @@ try {
   check('no pending phone or card is left for the child', db.prepare(`SELECT COUNT(*) n FROM devices WHERE child_sid='S-ADIK' AND status='pending'`).get().n === 0
     && db.prepare(`SELECT COUNT(*) n FROM fam_card WHERE kind='link' AND state='pending'`).get().n === 0);
 
+  // ---- fake PC checks (one block: pages forwarded to the PC, PC online, VPS -> PC calls) ----
+  check('fake PC: the VPS saw the PC offline before it connected and online after', wasOnline === false && (await onlineNow()) === true, `before ${wasOnline}`);
+  await admin.goto(O + '/admin', 3000);
+  check('fake PC: the admin opening /admin through the VPS sees the PC page (#fake-admin)', Boolean(await admin.until(`Boolean(document.getElementById('fake-admin')) && document.getElementById('fake-admin').textContent === 'Fake PC dashboard'`, 6000)));
+  check('fake PC: that request reached the PC with the admin identity', fake.requests.some((r) => r.path === '/admin' && r.identity?.role === 'admin'), JSON.stringify(fake.requests.map((r) => [r.path, r.identity?.role])));
+  const linked = await fake.waitFor('device.linked', (a) => a?.childSid === 'S-ADIK', 6000).catch((e) => e);
+  check('fake PC: linking the S-ADIK phone produced a device.linked call', !(linked instanceof Error), linked.message);
+  check('fake PC: the admin reads the PC as online in the app', (await admin.evalJs(`fetch('/api/vps/online').then(r => r.json()).then(j => j.online)`)) === true);
+
   await phoneB.goto('about:blank', 300); // its open app would see its socket refused below, which is expected
 
   // ---- chat switched off ----
@@ -187,6 +206,9 @@ try {
   check('chat off: the message API refuses', (await kid.evalJs(`fetch('/api/chat/msgs?conv=${direct}').then(r => r.status)`)) === 403);
   db.exec(`UPDATE server_kv SET v='1' WHERE k='chat_enabled'`);
 
+  fake.close();
+  check('fake PC: the VPS notices the PC gone (offline)', await (async () => { for (let i = 0; i < 20; i++) { if ((await onlineNow()) === false) return true; await sleep(250); } return false; })());
+
   for (const b of [kid, admin, ...phones]) {
     const p = b.problems();
     check(`${b.name}: no uncaught errors or CSP violations`, p.length === 0, p.slice(0, 3).join(' | '));
@@ -197,6 +219,7 @@ try {
 } finally {
   for (const b of [kid, admin, ...phones]) b.close();
   try { db.close(); } catch { /* closed */ }
+  try { fake.close(); } catch { /* closed */ }
   server.kill();
   if (!keep) setTimeout(() => { try { rmSync(work, { recursive: true, force: true }); } catch { /* locked */ } }, 1500);
 }
