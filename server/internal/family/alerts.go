@@ -1,6 +1,7 @@
 package family
 
 import (
+	"database/sql"
 	"context"
 	"encoding/json"
 	"errors"
@@ -46,6 +47,7 @@ type AlertPostArgs struct {
 func (f *familyService) registerAlerts() {
 	tunnel.RegisterOp("chat.alert.update", f.handleAlertUpdateOp)
 	tunnel.RegisterOp("chat.alert.post", f.handleAlertPostOp)
+	tunnel.RegisterOp("chat.alert.presets", f.handleAlertPresetsOp)
 	env := f.core.Env()
 	env.OnMessage = append(env.OnMessage, f.onAlertMessage)
 	chainHello(func(_ context.Context, _ string, _ func(any) error) { go f.redeliverAlerts() })
@@ -208,4 +210,52 @@ func (f *familyService) handleAlertPostOp(ctx context.Context, _ string, raw jso
 		return nil, errors.New("failed")
 	}
 	return map[string]any{"ok": true}, nil
+}
+
+// chat.alert.presets (PC → VPS) sends the answer options the PC offers by
+// default, so the admin's composer can show them as the starting options of a
+// Mendesak. The PC sends them at every connect and after a change.
+const kvAlertPresets = "alert_presets"
+
+// AlertPresetsArgs is the argument of chat.alert.presets.
+type AlertPresetsArgs struct {
+	Presets []string `json:"presets"`
+}
+
+// cleanPresets keeps the usable options (valid ones, at most the limit).
+func cleanPresets(in []string) []string {
+	out := []string{}
+	for _, p := range in {
+		if c, err := chat.CleanAlertOptions([]string{p}); err == nil {
+			out = append(out, c[0])
+		}
+		if len(out) == chat.AlertMaxOptions {
+			break
+		}
+	}
+	return out
+}
+
+func (f *familyService) handleAlertPresetsOp(ctx context.Context, _ string, raw json.RawMessage) (any, error) {
+	var a AlertPresetsArgs
+	if json.Unmarshal(raw, &a) != nil {
+		return nil, errors.New("bad_args")
+	}
+	b, _ := json.Marshal(cleanPresets(a.Presets))
+	if _, err := f.d.DB.ExecContext(ctx, `INSERT INTO server_kv(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, kvAlertPresets, string(b)); err != nil {
+		return nil, errors.New("failed")
+	}
+	return map[string]any{"ok": true}, nil
+}
+
+// alertPresets are the options the PC last reported (empty before it did).
+func alertPresets(db interface {
+	QueryRow(query string, args ...any) *sql.Row
+}) []string {
+	var v string
+	out := []string{}
+	if db.QueryRow(`SELECT v FROM server_kv WHERE k=?`, kvAlertPresets).Scan(&v) == nil {
+		_ = json.Unmarshal([]byte(v), &out)
+	}
+	return out
 }

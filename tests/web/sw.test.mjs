@@ -197,3 +197,16 @@ test('network answers never reach the cache', async () => {
   }
   assert.equal(sw.log.put, 0);
 });
+
+test('a Mendesak push stays on screen until tapped; Penting and normal pushes do not', async () => {
+  const sw = await importWorker();
+  for (const level of ['urgent', 'important', undefined]) {
+    const push = fire(sw, 'push', { data: { json: () => ({ title: 'Admin', body: 'Cepat', tag: 'conv-3', url: '/', msgId: 9, level }) } });
+    await push.settled();
+  }
+  assert.equal(sw.shown[0].options.requireInteraction, true);
+  assert.equal(sw.shown[0].options.tag, 'urgent-9');
+  assert.equal(sw.shown[1].options.requireInteraction, undefined);
+  assert.equal(sw.shown[1].options.tag, 'conv-3');
+  assert.equal(sw.shown[2].options.requireInteraction, undefined);
+});

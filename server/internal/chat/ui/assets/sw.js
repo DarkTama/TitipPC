@@ -88,6 +88,11 @@ sw.addEventListener('push', (event) => {
     badge: BRAND.icon192,
     data: { url: typeof data.url === 'string' && data.url ? data.url : '/' },
   };
+  // Mendesak stays on screen until it is tapped (and is not replaced by the next message of the chat).
+  if (data.level === 'urgent') {
+    options.requireInteraction = true;
+    if (data.msgId) options.tag = 'urgent-' + data.msgId;
+  }
   event.waitUntil(sw.registration.showNotification(title, options));
 });
 

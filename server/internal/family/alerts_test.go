@@ -179,3 +179,15 @@ func TestTelegramMirrorPostsAnAdminPentingWithoutCallingThePC(t *testing.T) {
 		t.Fatal("only Penting is mirrored")
 	}
 }
+
+func TestPresetsFromThePCReachTheAdminsMeta(t *testing.T) {
+	fr, _, _, _ := readyFam(t)
+	raw, _ := json.Marshal(AlertPresetsArgs{Presets: []string{"Oke, segera", "a|b", " ", "Nanti ya", "3", "4", "5", "6", "7"}})
+	if _, err := fr.svc.handleAlertPresetsOp(context.Background(), "pc1", raw); err != nil {
+		t.Fatal(err)
+	}
+	got := alertPresets(fr.db)
+	if len(got) != 6 || got[0] != "Oke, segera" || got[1] != "Nanti ya" {
+		t.Fatalf("presets %v", got)
+	}
+}
