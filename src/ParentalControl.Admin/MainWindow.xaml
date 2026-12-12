@@ -26,7 +26,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ContentControl">
-                        <Border x:Name="Face" MinHeight="40" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent" Padding="10,6">
+                        <Border x:Name="Face" MinHeight="44" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent" Padding="12,8">
                             <DockPanel>
                                 <Grid DockPanel.Dock="Left" Width="20" VerticalAlignment="Center">
                                     <TextBlock x:Name="Number" Text="{TemplateBinding Tag}" HorizontalAlignment="Center" />
@@ -73,18 +73,18 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <Border Background="{DynamicResource --surface}" BorderBrush="{DynamicResource --line}" BorderThickness="0,0,1,0" Padding="16,20">
+        <Border Background="{DynamicResource --surface}" BorderBrush="{DynamicResource --line}" BorderThickness="0,0,1,0" Padding="16,24">
             <DockPanel LastChildFill="False">
                 <StackPanel DockPanel.Dock="Top">
                     <StackPanel Visibility="{Binding IsWizard, Converter={StaticResource Visible}}">
-                        <TextBlock Style="{StaticResource Text.Hint}" FontWeight="SemiBold" Margin="10,0,10,8"
+                        <TextBlock Style="{StaticResource Text.Hint}" FontWeight="SemiBold" Margin="12,0,12,8"
                                    Text="{DynamicResource admin.first_setup}" />
                         <ContentControl Style="{StaticResource Step}" Tag="1" Content="{DynamicResource admin.step.children}" />
                         <ContentControl Style="{StaticResource Step}" Tag="2" Content="{DynamicResource admin.step.schedule}" />
                         <ContentControl Style="{StaticResource Step}" Tag="3" Content="{DynamicResource admin.step.connect}" />
                         <ContentControl Style="{StaticResource Step}" Tag="4" Content="{DynamicResource admin.step.done}" />
                     </StackPanel>
-                    <TextBlock Margin="10,0" Text="{DynamicResource admin.window_title}">
+                    <TextBlock Margin="12,0" Text="{DynamicResource admin.window_title}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Title}">
                                 <Setter Property="FontSize" Value="16" />
@@ -130,7 +130,7 @@
                                 </TextBlock.Style>
                             </TextBlock>
                         </DockPanel>
-                        <TextBlock Margin="0,6,0,0" Text="{DynamicResource admin.service.stopped_hint}">
+                        <TextBlock Margin="0,8,0,0" Text="{DynamicResource admin.service.stopped_hint}">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Hint}">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -142,18 +142,18 @@
                                 </Style>
                             </TextBlock.Style>
                         </TextBlock>
-                        <TextBlock Style="{StaticResource Text.Hint}" Margin="0,6,0,0" Text="{Binding VersionPort}" />
+                        <TextBlock Style="{StaticResource Text.Hint}" Margin="0,8,0,0" Text="{Binding VersionPort}" />
                     </StackPanel>
                 </Border>
 
                 <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,8">
                     <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.theme}" Margin="0,0,0,8" />
                     <WrapPanel>
-                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Margin="0,0,6,6"
+                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Margin="0,0,8,8"
                                      Content="{DynamicResource admin.theme.system}" IsChecked="{Binding IsThemeSystem}" />
-                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Margin="0,0,6,6"
+                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Margin="0,0,8,8"
                                      Content="{DynamicResource admin.theme.light}" IsChecked="{Binding IsThemeLight}" />
-                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Margin="0,0,0,6"
+                        <RadioButton Style="{StaticResource Chip}" GroupName="Theme" Margin="0,0,0,8"
                                      Content="{DynamicResource admin.theme.dark}" IsChecked="{Binding IsThemeDark}" />
                     </WrapPanel>
                 </StackPanel>
@@ -161,7 +161,7 @@
         </Border>
 
         <DockPanel Grid.Column="1">
-            <Border DockPanel.Dock="Top" Background="{DynamicResource --danger-bg}" Padding="32,10">
+            <Border DockPanel.Dock="Top" Background="{DynamicResource --danger-bg}" Padding="32,12">
                 <Border.Style>
                     <Style TargetType="Border">
                         <Style.Triggers>

@@ -7,11 +7,11 @@
             <TextBlock Style="{StaticResource Text.Title}" FontSize="16" Text="{DynamicResource admin.telegram.title}" />
             <TextBlock Style="{StaticResource Text.Hint}" Text="{DynamicResource admin.telegram.guide}" Margin="0,8,0,0" />
 
-            <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.telegram.token}" Margin="0,12,0,6" />
+            <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.telegram.token}" Margin="0,16,0,8" />
             <TextBox Text="{Binding Token, UpdateSourceTrigger=PropertyChanged}"
                      AutomationProperties.Name="{DynamicResource admin.telegram.token}" />
 
-            <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.telegram.chat}" Margin="0,12,0,6" />
+            <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.telegram.chat}" Margin="0,16,0,8" />
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource Btn.Secondary}" Margin="8,0,0,0"
                         Content="{DynamicResource admin.telegram.detect}" Command="{Binding DetectCommand}" />

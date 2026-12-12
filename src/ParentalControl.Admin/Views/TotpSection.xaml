@@ -11,25 +11,33 @@
             <TextBlock Style="{StaticResource Text.Body}" Text="{DynamicResource admin.totp.intro}" Margin="0,8,0,0" />
 
             <TextBlock Style="{StaticResource Text.Body}" FontWeight="SemiBold" Foreground="{DynamicResource --success}"
-                       Text="{DynamicResource admin.totp.on}" Margin="0,12,0,0"
+                       Text="{DynamicResource admin.totp.on}" Margin="0,16,0,0"
                        Visibility="{Binding IsSettled, Converter={StaticResource Visible}}" />
-            <TextBlock Margin="0,12,0,0" Text="{DynamicResource admin.totp.off}">
-                <TextBlock.Style>
-                    <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Body}">
-                        <Setter Property="Foreground" Value="{DynamicResource --warning}" />
+            <!-- Not on yet: a warning box (icon and text, not only colour). The Aktifkan button of the code form is below. -->
+            <Border Margin="0,16,0,0" Padding="16" CornerRadius="8" BorderThickness="1"
+                    Background="{DynamicResource --warning-bg}" BorderBrush="{DynamicResource --warning}">
+                <Border.Style>
+                    <Style TargetType="Border">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsEnabled}" Value="True">
                                 <Setter Property="Visibility" Value="Collapsed" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
-                </TextBlock.Style>
-            </TextBlock>
-            <TextBlock Style="{StaticResource Text.Body}" Foreground="{DynamicResource --warning}" Margin="0,12,0,0"
+                </Border.Style>
+                <DockPanel>
+                    <Path DockPanel.Dock="Left" Width="24" Height="24" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,16,0"
+                          Stroke="{DynamicResource --warning}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round" Data="M12,3 L22,20 H2 Z M12,10 V14 M12,17 V17.5" />
+                    <TextBlock Style="{StaticResource Text.Body}" FontWeight="SemiBold" VerticalAlignment="Center"
+                               Foreground="{DynamicResource --fg-strong}" Text="{DynamicResource admin.totp.off}" />
+                </DockPanel>
+            </Border>
+            <TextBlock Style="{StaticResource Text.Body}" Foreground="{DynamicResource --warning}" Margin="0,16,0,0"
                        Text="{DynamicResource admin.totp.new_key_warning}"
                        Visibility="{Binding IsReplacing, Converter={StaticResource Visible}}" />
 
-            <Grid Margin="0,12,0,0">
+            <Grid Margin="0,16,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
@@ -39,26 +47,32 @@
                        AutomationProperties.Name="{DynamicResource admin.totp.scan}" />
                 <StackPanel Grid.Column="1" Margin="16,0,0,0">
                     <TextBlock Style="{StaticResource Text.Body}" Text="{DynamicResource admin.totp.scan}" />
-                    <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.totp.key}" Margin="0,12,0,6" />
-                    <TextBox Text="{Binding Secret, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas"
-                             AutomationProperties.Name="{DynamicResource admin.totp.key}" />
-                    <Button HorizontalAlignment="Left" Margin="0,8,0,0" Command="{Binding CopyCommand}">
-                        <Button.Style>
-                            <Style TargetType="Button" BasedOn="{StaticResource Btn.Secondary}">
-                                <Setter Property="Content" Value="{DynamicResource admin.copy}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Copied}" Value="True">
-                                        <Setter Property="Content" Value="{DynamicResource admin.copied}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Button.Style>
-                    </Button>
+                    <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.totp.key}" Margin="0,16,0,8" />
+                    <!-- The copy button sits at the end of the field it copies. -->
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Margin="8,0,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource Btn.Secondary}">
+                                    <Setter Property="Content" Value="{DynamicResource admin.copy}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Copied}" Value="True">
+                                            <Setter Property="Content" Value="{DynamicResource admin.copied}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Button.Command>
+                                <Binding Path="CopyCommand" />
+                            </Button.Command>
+                        </Button>
+                        <TextBox Text="{Binding Secret, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas"
+                                 AutomationProperties.Name="{DynamicResource admin.totp.key}" />
+                    </DockPanel>
                 </StackPanel>
             </Grid>
 
             <StackPanel Margin="0,16,0,0" Visibility="{Binding NeedsCode, Converter={StaticResource Visible}}">
-                <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.totp.code}" Margin="0,0,0,6" />
+                <TextBlock Style="{StaticResource Text.Label}" Text="{DynamicResource admin.totp.code}" Margin="0,0,0,8" />
                 <WrapPanel>
                     <TextBox Width="160" MaxLength="7" Margin="0,0,8,8" VerticalAlignment="Center"
                              Text="{Binding Code, UpdateSourceTrigger=PropertyChanged}"
@@ -75,12 +89,13 @@
                 </WrapPanel>
             </StackPanel>
 
-            <WrapPanel Margin="0,16,0,0" Visibility="{Binding IsSettled, Converter={StaticResource Visible}}">
-                <Button Style="{StaticResource Btn.Secondary}" Margin="0,0,8,0"
-                        Content="{DynamicResource admin.totp.new_key}" Command="{Binding NewKeyCommand}" />
-                <Button Style="{StaticResource Btn.Danger}"
+            <!-- The destructive action is at the far end, 16 px or more from the other one, and asks first (Desktop.Confirm). -->
+            <DockPanel Margin="0,16,0,0" Visibility="{Binding IsSettled, Converter={StaticResource Visible}}">
+                <Button DockPanel.Dock="Right" Margin="16,0,0,0" Style="{StaticResource Btn.Danger}"
                         Content="{DynamicResource admin.totp.disable}" Command="{Binding DisableCommand}" />
-            </WrapPanel>
+                <Button HorizontalAlignment="Left" Style="{StaticResource Btn.Secondary}"
+                        Content="{DynamicResource admin.totp.new_key}" Command="{Binding NewKeyCommand}" />
+            </DockPanel>
 
             <TextBlock Margin="0,8,0,0" Text="{Binding Error}">
                 <TextBlock.Style>

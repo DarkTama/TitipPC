@@ -139,7 +139,6 @@
     <s:String x:Key="agent.tray.left_m">Parental Control: {0}m left</s:String>
     <s:String x:Key="agent.prompt.title">Important message from {admin}</s:String>
     <s:String x:Key="agent.prompt.urgent">Urgent message from {admin}</s:String>
-    <s:String x:Key="agent.prompt.countdown">{0} s</s:String>
     <s:String x:Key="agent.prompt.send_answer">Send answer</s:String>
     <s:String x:Key="agent.prompt.free_label">Or write your own answer</s:String>
     <s:String x:Key="agent.prompt.options_label">Answer with</s:String>
@@ -208,4 +207,12 @@
     <s:String x:Key="agent.settings.theme_dark">Dark</s:String>
     <s:String x:Key="agent.settings.cancel">Cancel</s:String>
     <s:String x:Key="agent.settings.save">Save</s:String>
+    <s:String x:Key="agent.widget.read_more">Read more</s:String>
+    <s:String x:Key="agent.prompt.more_options">More ({0})</s:String>
+    <s:String x:Key="agent.prompt.auto_close">This message closes by itself in {0} seconds</s:String>
+    <s:String x:Key="agent.link.err_title">The phone can't be linked yet</s:String>
+    <s:String x:Key="admin.tab.web">Web dashboard</s:String>
+    <s:String x:Key="admin.tab.security">Sign-in code</s:String>
+    <s:String x:Key="admin.tab.telegram">Telegram</s:String>
+    <s:String x:Key="admin.tab.vps">VPS</s:String>
 </ResourceDictionary>

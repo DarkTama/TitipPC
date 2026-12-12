@@ -17,15 +17,15 @@
             <StackPanel>
                 <TextBlock x:Name="TitleText" Style="{DynamicResource Text.Title}" Margin="0,0,0,8" />
                 <TextBlock x:Name="CountdownText" Style="{DynamicResource Text.Body}" FontSize="16" LineHeight="24"
-                           Typography.NumeralAlignment="Tabular" Margin="0,0,0,18" />
+                           Typography.NumeralAlignment="Tabular" Margin="0,0,0,16" />
 
                 <!-- The holder's slot: three choices -->
                 <StackPanel x:Name="AskingPanel">
                     <Button x:Name="Yes5Button" Style="{StaticResource Btn.Primary}" Tag="5"
                             Content="{DynamicResource agent.turn.yes5}" Click="Answer_Click" />
-                    <Button x:Name="Yes15Button" Style="{StaticResource Btn.Secondary}" Tag="15" MinHeight="44" Margin="0,8,0,0"
+                    <Button x:Name="Yes15Button" Style="{StaticResource Btn.Secondary}" Tag="15" Margin="0,8,0,0"
                             Content="{DynamicResource agent.turn.yes15}" Click="Answer_Click" />
-                    <Button x:Name="LaterButton" Style="{StaticResource Btn.Secondary}" Tag="later" MinHeight="44" Margin="0,8,0,0"
+                    <Button x:Name="LaterButton" Style="{StaticResource Btn.Secondary}" Tag="later" Margin="0,8,0,0"
                             Content="{DynamicResource agent.turn.later}" Click="Answer_Click" />
                 </StackPanel>
 

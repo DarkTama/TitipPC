@@ -23,7 +23,16 @@ public partial class StatusViewModel : ObservableObject
     public VpsSectionModel Vps { get; }
     public string Version => AppVersion.DisplayName;
 
+    /// <summary>The tab shown: 0 web dashboard, 1 sign-in code, 2 Telegram, 3 VPS.</summary>
+    [ObservableProperty]
+    private int _selectedTab;
+
+    public const int SecurityTab = 1, VpsTab = 3;
+
     public void Refresh() => Vps.Refresh();
+
+    [RelayCommand]
+    private void ShowSecurity() => SelectedTab = SecurityTab;
 
     [RelayCommand]
     private void OpenWeb() => MainViewModel.OpenWeb();
