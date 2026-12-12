@@ -67,7 +67,7 @@ internal static class AdminNameChecks
             SettingsRepository.Set(SettingsRepository.KeyAdminDisplayName, "");
             rpc.Calls.Clear();
             WebServerHost.ForwardChatSettingsAsync(rpc).GetAwaiter().GetResult();
-            Debug.Assert(rpc.Calls.Single().Args.GetProperty("adminName").GetString() == "Admin", "No name yet: \"Admin\"");
+            Debug.Assert(rpc.Calls.Single(c => c.Op == "fam.settings.set").Args.GetProperty("adminName").GetString() == "Admin", "No name yet: \"Admin\"");
 
             // The texts the child reads name the admin.
             SettingsRepository.Set(SettingsRepository.KeyAdminDisplayName, "Papa Eka");

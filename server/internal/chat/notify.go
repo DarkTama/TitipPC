@@ -126,6 +126,9 @@ func isUrgent(m Message) bool {
 	if m.Kind == "card" {
 		return true
 	}
+	if _, ok := ParseAlert(m.Payload); ok {
+		return true // Penting and Mendesak ignore quiet hours and the batching window
+	}
 	var f pushFlags
 	if len(m.Payload) > 0 && json.Unmarshal(m.Payload, &f) == nil {
 		return f.Urgent
@@ -234,6 +237,9 @@ func (n *Notifier) deliver(person int64, last Message, count int) {
 	}
 	pm := PushMessage{Title: title, Body: body, Tag: fmt.Sprintf("conv-%d", last.ConvID),
 		URL: pushURL(last), ConvID: last.ConvID, MsgID: last.ID, Urgent: isUrgent(last)}
+	if a, ok := ParseAlert(last.Payload); ok {
+		pm.Level = a.Level
+	}
 	if p := n.c.env.Pusher; p != nil {
 		p.Notify(context.Background(), person, pm)
 	}
@@ -265,11 +271,12 @@ type wirePush struct {
 	URL    string `json:"url"`
 	ConvID int64  `json:"convId"`
 	MsgID  int64  `json:"msgId"`
+	Level  string `json:"level,omitempty"`
 }
 
 // pushPayload encodes the payload and trims the body until it fits 1 KB.
 func pushPayload(m PushMessage) []byte {
-	w := wirePush{m.Title, m.Body, m.Tag, m.URL, m.ConvID, m.MsgID}
+	w := wirePush{m.Title, m.Body, m.Tag, m.URL, m.ConvID, m.MsgID, m.Level}
 	for {
 		b, _ := json.Marshal(w)
 		if len(b) <= pushPayloadMax || (w.Body == "" && utf8.RuneCountInString(w.Title) < 2) {

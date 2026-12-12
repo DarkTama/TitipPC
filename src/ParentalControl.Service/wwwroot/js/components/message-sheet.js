@@ -1,9 +1,11 @@
-// Message sheet: a text to the child's PC, optional answer options, target screen, urgent switch.
+// Message sheet: a text to the child's PC. Used when the chat is off or this PC has no VPS pairing; with the chat on, the
+// Pesan button opens the chat instead. The popup always opens on the monitor where the child is working.
 //
-// openMessageSheet({ username, onSubmit({ message, urgency, targetDisplay, customOptions }) }) -> { close() }
+// openMessageSheet({ username, onSubmit({ message, level, urgency, customOptions }) }) -> { close() }
 //   message: required, trimmed; Send stays disabled while blank.
-//   urgency: 'NORMAL' | 'URGENT'. targetDisplay: -1 automatic, 0 monitor 1, 1 monitor 2.
-//   customOptions: answer chips with "|" removed and blanks ignored, joined with "|"; null when none.
+//   level: 'important' (Penting: Oke / Buka chat, closes after 60 s) | 'urgent' (Mendesak: stays until answered, answer options).
+//   urgency: the same as the old word, 'NORMAL' | 'URGENT'.
+//   customOptions: Mendesak only (max 6, 60 characters each): chips with "|" removed and blanks ignored, joined with "|"; null when none.
 //   A non-empty answer typed in the new-answer field but not yet added counts as one more chip.
 //   The sheet closes first, then onSubmit runs once. Send carries data-needs-pc.
 // Depends on dom, icon, sheet and i18n only.
@@ -11,11 +13,13 @@ import { el, icon } from '/assets/js/components/dom.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { t } from '/assets/js/i18n.js';
 
-let switchCount = 0;
+const MAX_OPTIONS = 6;
+const MAX_OPTION_CHARS = 60;
+let groupCount = 0;
 
 export function openMessageSheet({ username, onSubmit }) {
   const options = [];
-  let urgent = false;
+  let level = 'important';
   let submitted = false;
 
   const textarea = el('textarea', {
@@ -41,27 +45,40 @@ export function openMessageSheet({ username, onSubmit }) {
   });
 
   function addOption() {
-    const clean = addInput.value.replace(/\|/g, '').trim();
+    const clean = addInput.value.replace(/\|/g, '').trim().slice(0, MAX_OPTION_CHARS);
     addInput.value = '';
-    if (!clean) return;
+    if (!clean || options.length >= MAX_OPTIONS || options.includes(clean)) return;
     options.push(clean);
     renderOptions();
   }
 
-  const monitor = el('select', { class: 'field', value: '-1' },
-    el('option', { value: '-1' }, t('component.message.monitor_auto')),
-    el('option', { value: '0' }, t('component.message.monitor_1')),
-    el('option', { value: '1' }, t('component.message.monitor_2')));
+  // Penting or Mendesak: two choices, one always selected. Answer options exist only for a Mendesak.
+  const levelLabelId = `message-level-${++groupCount}`;
+  const levelButtons = ['important', 'urgent'].map(value => el('button', {
+    type: 'button', role: 'radio', class: 'chip', 'data-level': value,
+    onClick: () => { level = value; renderLevel(); }
+  }, value === 'urgent' ? t('component.message.level_urgent') : t('component.message.level_important')));
+  const levelGroup = el('div', { class: 'chip-row', role: 'radiogroup', 'aria-labelledby': levelLabelId }, ...levelButtons);
+  const optionsGroup = el('div', { class: 'sheet-group' },
+    el('span', { class: 'field-label' }, t('component.message.options')),
+    chipList,
+    el('p', { class: 'sheet-note' }, t('component.message.options_hint')),
+    el('div', { class: 'option-add' }, addInput,
+      el('button', { type: 'button', class: 'btn btn-raised btn-small', onClick: addOption },
+        t('component.message.option_add'))));
+  const note = el('p', { class: 'sheet-note' });
 
-  const urgentLabelId = `message-urgent-${++switchCount}`;
-  const urgentSwitch = el('button', {
-    type: 'button', role: 'switch', class: 'switch', 'aria-checked': 'false',
-    'aria-labelledby': urgentLabelId,
-    onClick: () => {
-      urgent = !urgent;
-      urgentSwitch.setAttribute('aria-checked', urgent ? 'true' : 'false');
+  function renderLevel() {
+    for (const b of levelButtons) {
+      const on = b.dataset.level === level;
+      b.setAttribute('aria-checked', on ? 'true' : 'false');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-  });
+    optionsGroup.hidden = level !== 'urgent';
+    note.textContent = level === 'urgent'
+      ? t('component.message.note_urgent', { user: username })
+      : t('component.message.note_important', { user: username });
+  }
 
   function refreshSend() {
     send.disabled = !textarea.value.trim();
@@ -71,13 +88,13 @@ export function openMessageSheet({ username, onSubmit }) {
     const message = textarea.value.trim();
     if (!message || submitted) return;
     submitted = true;
-    const pending = addInput.value.replace(/\|/g, '').trim();
-    const answers = pending ? [...options, pending] : options;
+    const pending = addInput.value.replace(/\|/g, '').trim().slice(0, MAX_OPTION_CHARS);
+    const answers = level !== 'urgent' ? [] : pending && options.length < MAX_OPTIONS && !options.includes(pending) ? [...options, pending] : options;
     sheet.close();
     onSubmit({
       message,
-      urgency: urgent ? 'URGENT' : 'NORMAL',
-      targetDisplay: parseInt(monitor.value, 10),
+      level,
+      urgency: level === 'urgent' ? 'URGENT' : 'NORMAL',
       customOptions: answers.length ? answers.join('|') : null
     });
   }
@@ -92,20 +109,14 @@ export function openMessageSheet({ username, onSubmit }) {
     content: el('div', { class: 'sheet-stack' },
       textarea,
       el('div', { class: 'sheet-group' },
-        el('span', { class: 'field-label' }, t('component.message.options')),
-        chipList,
-        el('p', { class: 'sheet-note' }, t('component.message.options_hint')),
-        el('div', { class: 'option-add' }, addInput,
-          el('button', { type: 'button', class: 'btn btn-raised btn-small', onClick: addOption },
-            t('component.message.option_add')))),
-      el('label', { class: 'setting-row' },
-        el('span', { class: 'setting-label' }, t('component.message.monitor')), monitor),
-      el('div', { class: 'setting-row' },
-        el('span', { class: 'setting-label', id: urgentLabelId }, t('component.message.urgent')), urgentSwitch),
+        el('span', { class: 'field-label', id: levelLabelId }, t('component.message.level')),
+        levelGroup),
+      optionsGroup,
       send,
-      el('p', { class: 'sheet-note' }, t('component.message.note', { user: username })))
+      note)
   });
 
   renderOptions();
+  renderLevel();
   return { close: () => sheet.close() };
 }

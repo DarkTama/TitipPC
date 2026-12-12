@@ -54,6 +54,7 @@ public static class VpsNotices
                         "Sesi admin baru dibuka lewat VPS. Jika bukan Anda, putuskan VPS di PC.",
                         "A new admin session was opened through the VPS. If this was not you, disconnect the VPS on the PC."), logger);
                 return true;
+            case ChatAlerts.OpAlert: return await ChatAlerts.HandleAlertAsync(a, logger);
             default:
                 return false;
         }

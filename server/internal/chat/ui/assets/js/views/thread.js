@@ -9,6 +9,7 @@ import { loadOlder } from '../store.js';
 import { openSheet, toast } from './sheet.js';
 import { openImage } from './image-viewer.js';
 import { createComposer } from './composer.js';
+import { alertOf, statusOf } from '../alerts.js';
 
 export function convTitle(conv, me) {
   if (conv.title) return conv.title;
@@ -119,7 +120,12 @@ export function createThread(ctx) {
       if (m.original) kids.push(el('span', { class: 'original', text: t('chat.deleted_original', { text: m.original }) }));
       return el('div', { class: 'bubble-body tomb' }, kids);
     }
-    if (m.kind === 'text') return el('div', { class: 'bubble-body', text: m.body });
+    if (m.kind === 'text') {
+      const al = alertOf(m);
+      if (!al) return el('div', { class: 'bubble-body', text: m.body });
+      // Everyone sees the tag; only the admin sees the status line (bubble() adds it).
+      return el('div', { class: 'bubble-body bubble-alert' }, el('span', { class: 'level-tag level-' + al.level, text: t('alert.tag.' + al.level) }), el('p', { class: 'alert-text', text: m.body }));
+    }
     if (m.kind === 'image') {
       const src = m.local ? blobUrl(m) : m.imageId ? imageUrl(m.imageId, true) : '';
       const wrap = el('div', { class: 'bubble-body' });
@@ -141,6 +147,18 @@ export function createThread(ctx) {
     }
     if (m.local) return el('div', { class: 'bubble-body bubble-kind' }, el('p', { class: 'pending-card', text: t('chat.outbox.ask_pending') }));
     return el('div', { class: 'bubble-body' }, el('span', { class: 'muted', text: t('chat.unavailable') }));
+  }
+
+  // Under a Penting or Mendesak the admin sent: where it got to, whether it was read, the answer.
+  function alertStatus(m, conv, me) {
+    const al = alertOf(m);
+    if (!al || m.local || m.sender !== me.personId || me.role !== 'admin') return null;
+    const read = receipt({ msg: m, members: conv.members, reads: conv.reads, meId: me.personId }).state === 'read';
+    const st = statusOf(al, { read });
+    const line = el('div', { class: 'alert-status status-' + al.status, role: 'status' }, el('span', { text: t(st.key) }));
+    if (st.read) line.append(el('span', { class: 'alert-read', text: t('alert.status.read') }));
+    if (st.answered) line.append(el('button', { type: 'button', class: 'alert-answer-link', text: t('alert.status.view_answer'), onclick: () => scrollToMsg(al.answerId) }));
+    return line;
   }
 
   function localActions(m) {
@@ -186,6 +204,8 @@ export function createThread(ctx) {
     const q = replyQuote(m, conv);
     if (q) inner.append(q);
     inner.append(bodyOf(m, conv, me, mine));
+    const as = alertStatus(m, conv, me);
+    if (as) inner.append(as);
     const meta = el('div', { class: 'meta' });
     if (entry.last || m.local) meta.append(el('time', { text: timeLabel(entry.sec, tz) }));
     const st = stateIcon(m, conv, me);

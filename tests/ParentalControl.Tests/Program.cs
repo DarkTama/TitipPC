@@ -456,14 +456,14 @@ var defaultPresets = SettingsRepository.GetPromptResponsePresets();
 Debug.Assert(defaultPresets.Count >= 3, "Default prompt presets should have at least 3 items");
 Debug.Assert(defaultPresets.Any(p => p.Contains("selesai game", StringComparison.OrdinalIgnoreCase)), "Default preset should include game finish option");
 
-var promptId1 = SessionPromptRepository.Create(testSid, "TestBrother", "Mau makan siang?", "URGENT", 1, "Sekarang|Nanti 10m");
+var promptId1 = SessionPromptRepository.Create(testSid, "TestBrother", "Mau makan siang?", "URGENT", "Sekarang|Nanti 10m");
 Debug.Assert(promptId1 > 0, "Created prompt ID should be > 0");
 
 var activePrompt = SessionPromptRepository.GetActivePrompt("TestBrother");
 Debug.Assert(activePrompt != null, "Active prompt should be found");
 Debug.Assert(activePrompt!.Id == promptId1, "Active prompt ID should match");
 Debug.Assert(activePrompt.Urgency == "URGENT", "Urgency should be URGENT");
-Debug.Assert(activePrompt.TargetDisplay == 1, "Target display should be 1");
+Debug.Assert(activePrompt.IsMendesak && activePrompt.ChatMsgId == null, "URGENT is a Mendesak made on this PC");
 Debug.Assert(activePrompt.CustomOptions == "Sekarang|Nanti 10m", "Custom options should match");
 Debug.Assert(activePrompt.Status == "PENDING", "Status should be PENDING");
 
@@ -482,7 +482,7 @@ Debug.Assert(promptAfterResolve.AnsweredAt != null, "AnsweredAt should not be nu
 Debug.Assert(SessionPromptRepository.GetActivePrompt("TestBrother") == null, "Active prompt should be null after resolve");
 
 // Test timeout resolution
-var promptId2 = SessionPromptRepository.Create(testSid, "TestBrother", "Sudah selesai tugas?", "NORMAL", -1);
+var promptId2 = SessionPromptRepository.Create(testSid, "TestBrother", "Sudah selesai tugas?", "NORMAL");
 var activePrompt2 = SessionPromptRepository.GetActivePrompt("TestBrother");
 Debug.Assert(activePrompt2 != null && activePrompt2.Id == promptId2, "Second prompt should be active");
 SessionPromptRepository.ResolvePrompt(promptId2, "TIMEOUT", null, 120);
@@ -858,6 +858,7 @@ ParentalControl.Tests.Phase5.EndToEndChecks.Run();
 GuardChecks4.Run();
 AllowanceChecks.Run();
 ChatBridgeChecks.Run();
+ChatAlertChecks.Run();
 ParentalControl.Tests.Phase5.AdminNameChecks.Run();
 EnforcementChecks.Run();
 VpsMonitorChecks.Run();

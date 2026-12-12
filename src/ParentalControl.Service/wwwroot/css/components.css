@@ -154,3 +154,7 @@ dialog.sheet.is-closing::backdrop { animation: sheet-fade-out 180ms var(--ease-o
 .request-card-toggle { align-self: flex-start; }
 .request-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .request-card-actions > .btn { flex: 1 1 auto; }
+
+/* Message sheet: Penting or Mendesak. */
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-row .chip { min-height: 44px; flex: 1 1 0; }

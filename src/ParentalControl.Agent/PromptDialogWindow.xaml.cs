@@ -10,98 +10,117 @@ namespace ParentalControl.Agent;
 
 public partial class PromptDialogWindow : Window
 {
-    private readonly int _promptId;
-    private readonly string _urgency;
-    private readonly int _targetDisplay;
+    private readonly bool _mendesak;
     private readonly int _timeoutSeconds;
     private readonly List<string> _options;
     private readonly Action<string, string?, int> _onCompleted;
+    private readonly Action? _onOpenChat;
 
-    private readonly DispatcherTimer _countdownTimer;
+    private readonly DispatcherTimer? _countdownTimer;
     private readonly DateTime _startTime;
     private int _remainingSeconds;
     private bool _submitted;
+    private bool _forceClose;
 
+    /// <param name="level">"important" (Penting: Oke / Buka chat, closes by itself) or "urgent" (Mendesak: stays until answered).</param>
+    /// <param name="timeoutSeconds">Penting only; a Mendesak has no timeout.</param>
+    /// <param name="chatAvailable">Whether "Buka chat" can do anything (chat on and the VPS reachable).</param>
+    /// <param name="onCompleted">(response, reason, seconds): YES for Oke, ANSWER (reason = the answer) for a Mendesak, TIMEOUT.</param>
     public PromptDialogWindow(
         int promptId,
         string message,
-        string urgency,
-        int targetDisplay,
+        string level,
         int timeoutSeconds,
         List<string>? options,
-        Action<string, string?, int> onCompleted)
+        bool chatAvailable,
+        Action<string, string?, int> onCompleted,
+        Action? onOpenChat = null)
     {
         InitializeComponent();
         ThemeManager.Attach(this);
 
-        _promptId = promptId;
-        _urgency = urgency?.ToUpperInvariant() ?? "NORMAL";
-        _targetDisplay = targetDisplay;
-        _timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : 120;
+        PromptId = promptId;
+        _mendesak = string.Equals(level, "urgent", StringComparison.OrdinalIgnoreCase);
+        _timeoutSeconds = timeoutSeconds > 0 ? timeoutSeconds : 60;
         _options = options ?? new List<string>();
         _onCompleted = onCompleted;
-
-        _remainingSeconds = _timeoutSeconds;
+        _onOpenChat = onOpenChat;
         _startTime = DateTime.UtcNow;
 
         MessageText.Text = message;
-        CountdownText.Text = L.T("agent.prompt.countdown", _remainingSeconds);
-        ConfigureUrgencyStyle();
-        PopulatePresetChips();
+        TitleText.Text = L.T(_mendesak ? "agent.prompt.urgent" : "agent.prompt.title");
 
-        _countdownTimer = new DispatcherTimer
+        if (_mendesak)
         {
-            Interval = TimeSpan.FromSeconds(1)
-        };
-        _countdownTimer.Tick += CountdownTimer_Tick;
-        _countdownTimer.Start();
+            // Colours come from the theme tokens, so they follow the theme switch.
+            OuterBorder.SetResourceReference(Border.BorderBrushProperty, "--danger");
+            TitleText.SetResourceReference(TextBlock.ForegroundProperty, "--danger");
+            CountdownPill.Visibility = Visibility.Collapsed;
+            ImportantPanel.Visibility = Visibility.Collapsed;
+            UrgentPanel.Visibility = Visibility.Visible;
+            OptionsBlock.Visibility = _options.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            PopulateOptions();
+            Deactivated += (_, _) => { if (!_submitted) Topmost = true; };
+        }
+        else
+        {
+            if (!chatAvailable || _onOpenChat == null)
+            {
+                OpenChatButton.Visibility = Visibility.Collapsed;
+                GapColumn.Width = new GridLength(0);
+                ChatColumn.Width = new GridLength(0);
+            }
+            _remainingSeconds = _timeoutSeconds;
+            CountdownText.Text = L.T("agent.prompt.countdown", _remainingSeconds);
+            _countdownTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _countdownTimer.Tick += CountdownTimer_Tick;
+            _countdownTimer.Start();
+        }
     }
 
-    private void ConfigureUrgencyStyle()
-    {
-        if (_urgency != "URGENT") return;
+    public int PromptId { get; }
 
-        // Colours come from the theme tokens, so they follow the theme switch.
-        OuterBorder.SetResourceReference(Border.BorderBrushProperty, "--danger");
-        TitleText.SetResourceReference(TextBlock.ForegroundProperty, "--danger");
-        TitleText.Text = L.T("agent.prompt.urgent");
+    /// <summary>True while a Mendesak is up: the agent must not replace it with another popup.</summary>
+    public bool IsOpenMendesak => _mendesak && !_submitted;
+
+    /// <summary>Closes without an answer (the agent is going away, or a newer Penting replaces this one).</summary>
+    public void ForceClose()
+    {
+        _forceClose = true;
+        _countdownTimer?.Stop();
+        Close();
     }
 
-    private void PopulatePresetChips()
+    // A Mendesak cannot be dismissed with Alt+F4 or the taskbar: it closes when it was answered.
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
-        PresetChipsPanel.Children.Clear();
+        if (!_submitted && !_forceClose) e.Cancel = true;
+        base.OnClosing(e);
+    }
+
+    private void PopulateOptions()
+    {
+        OptionsPanel.Children.Clear();
         foreach (var opt in _options)
         {
-            var btn = new WpfButton
-            {
-                Content = opt,
-                Style = (Style)FindResource("ReasonChip")
-            };
-            btn.Click += (s, e) =>
-            {
-                ReasonTextBox.Text = opt;
-                ReasonTextBox.Focus();
-                ReasonTextBox.CaretIndex = ReasonTextBox.Text.Length;
-            };
-            PresetChipsPanel.Children.Add(btn);
+            var btn = new WpfButton { Content = opt, Style = (Style)FindResource("AnswerChip") };
+            btn.Click += (_, _) => SubmitResponse("ANSWER", opt);
+            OptionsPanel.Children.Add(btn);
         }
     }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        CenterOnScreen(this, _targetDisplay);
+        CenterOnScreen(this, -1); // the monitor where the child is working
 
-        if (_urgency == "URGENT")
+        if (_mendesak)
         {
-            try
-            {
-                SystemSounds.Exclamation.Play();
-            }
-            catch { }
+            try { SystemSounds.Exclamation.Play(); } catch { }
         }
 
         Activate();
         Focus();
+        if (_mendesak && _options.Count == 0) AnswerBox.Focus();
     }
 
     /// <summary>Centres a dialog on one monitor; a negative index means the one under the mouse.</summary>
@@ -147,7 +166,7 @@ public partial class PromptDialogWindow : Window
         _remainingSeconds--;
         if (_remainingSeconds <= 0)
         {
-            _countdownTimer.Stop();
+            _countdownTimer?.Stop();
             SubmitResponse("TIMEOUT", null);
             return;
         }
@@ -155,28 +174,30 @@ public partial class PromptDialogWindow : Window
         CountdownText.Text = L.T("agent.prompt.countdown", _remainingSeconds);
     }
 
-    private void YesButton_Click(object sender, RoutedEventArgs e)
+    private void OkButton_Click(object sender, RoutedEventArgs e) => SubmitResponse("YES", null);
+
+    private void OpenChatButton_Click(object sender, RoutedEventArgs e)
     {
+        try { _onOpenChat?.Invoke(); } catch { }
         SubmitResponse("YES", null);
     }
 
-    private void NoButton_Click(object sender, RoutedEventArgs e)
+    private void AnswerBox_TextChanged(object sender, System.Windows.Controls.TextChangedEventArgs e) =>
+        SendAnswerButton.IsEnabled = !string.IsNullOrWhiteSpace(AnswerBox.Text);
+
+    private void AnswerBox_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        InitialActionGrid.Visibility = Visibility.Collapsed;
-        ReasonPanel.Visibility = Visibility.Visible;
-        ReasonTextBox.Focus();
+        if (e.Key == System.Windows.Input.Key.Enter && SendAnswerButton.IsEnabled)
+        {
+            e.Handled = true;
+            SendAnswerButton_Click(sender, e);
+        }
     }
 
-    private void BackButton_Click(object sender, RoutedEventArgs e)
+    private void SendAnswerButton_Click(object sender, RoutedEventArgs e)
     {
-        ReasonPanel.Visibility = Visibility.Collapsed;
-        InitialActionGrid.Visibility = Visibility.Visible;
-    }
-
-    private void SendReasonButton_Click(object sender, RoutedEventArgs e)
-    {
-        var reason = ReasonTextBox.Text.Trim();
-        SubmitResponse("NO", string.IsNullOrWhiteSpace(reason) ? L.T("agent.prompt.no_reason") : reason);
+        var text = AnswerBox.Text.Trim();
+        if (text.Length > 0) SubmitResponse("ANSWER", text);
     }
 
     private void SubmitResponse(string response, string? reason)
@@ -184,7 +205,7 @@ public partial class PromptDialogWindow : Window
         if (_submitted) return;
         _submitted = true;
 
-        _countdownTimer.Stop();
+        _countdownTimer?.Stop();
         var elapsed = Math.Max(1, (int)(DateTime.UtcNow - _startTime).TotalSeconds);
 
         try

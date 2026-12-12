@@ -71,6 +71,9 @@ type PushMessage struct {
 	MsgID  int64
 	// Urgent bypasses quiet hours and coalescing.
 	Urgent bool
+	// Level is "important" or "urgent" for a Penting or Mendesak; the service
+	// worker keeps a Mendesak on screen until it is tapped.
+	Level string
 }
 
 // Pusher delivers a notification to every subscription of a person. It is

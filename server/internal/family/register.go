@@ -59,7 +59,7 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	svc.setHub(hub)
 	onChatOff = func() { go hub.Close() } // open sockets go now; the refusal keeps them out
 	hub.SetReadyMeta(func(chat.Principal) map[string]any {
-		return map[string]any{"pcOnline": svc.pcOnline(), "adminName": AdminName(d.DB)}
+		return map[string]any{"pcOnline": svc.pcOnline(), "adminName": AdminName(d.DB), "promptPresets": alertPresets(d.DB)}
 	})
 	chainGone(func(string) { svc.BroadcastSnapshot(context.Background(), false) })
 	svc.mount(mux)
@@ -91,6 +91,7 @@ func (f *familyService) mount(mux *http.ServeMux) {
 	tunnel.RegisterOp("fam.card.upsert", f.handleCardUpsertOp)
 	tunnel.RegisterOp("fam.settings.set", f.handleSettingsOp)
 	chainAck(f.onAck)
+	f.registerAlerts()
 	env := f.core.Env()
 	env.OnMessage = append(env.OnMessage, f.onMessage)
 	env.OnRead = append(env.OnRead, f.onRead)
