@@ -92,9 +92,8 @@ function settingsDashPages() {
   };
   return {
     '/admin/dash': () => ({ status: 200, headers: { 'content-type': 'text/html; charset=utf-8' },
-      // The page's inline theme script (a flash-avoiding line in <head>) is dropped: the VPS answers every page
-      // with CSP default-src 'self', which blocks it and would log a violation. Reported, not fixed here.
-      body: readFileSync(join(www, 'admin', 'index.html'), 'utf8').split('__APP_VERSION__').join('e2e').replace(/<script>[^<]*<\/script>/, '') }),
+      // The page as it is: no inline script or style, so the VPS's CSP (default-src 'self') logs nothing.
+      body: readFileSync(join(www, 'admin', 'index.html'), 'utf8').split('__APP_VERSION__').join('e2e') }),
     '/api/admin/settings': () => json({ ...settings, viaVps: !lanMode.on }),
     '/api/admin/vps/status': () => json({ enabled: true, connected: true, url: O }),
   };
@@ -288,9 +287,22 @@ try {
 
   // ---- the dashboard's Pengaturan (real dashboard files served by the fake PC; the family settings go to the VPS) ----
   await admin.goto(O + '/admin/dash#/pengaturan', 4000);
-  const grp = JSON.parse(await admin.until(`document.querySelectorAll('.settings-block').length === 8 && document.getElementById('set-quiet-save') ? JSON.stringify([...document.querySelectorAll('.settings-block')].map(b => ({ title: b.querySelector('.group-title')?.textContent, hint: (b.querySelector('.group-hint')?.textContent || '').length }))) : ''`, 10000) || '[]');
+  const grp = JSON.parse(await admin.until(`document.querySelectorAll('.settings-block').length === 8 && document.getElementById('set-quiet-save') ? JSON.stringify([...document.querySelectorAll('.settings-block')].map(b => ({ title: b.querySelector('.group-name')?.textContent, hint: (b.querySelector('.group-hint')?.textContent || '').length }))) : ''`, 10000) || '[]');
   check('dashboard Pengaturan: eight groups, each with a heading and a hint', grp.length === 8 && grp.every((g) => g.title && g.hint > 10)
     && ['Umum', 'Waktu & jadwal', 'HP & chat', 'Jam tenang chat', 'PIN chat', 'Riwayat & penyimpanan', 'Telegram', 'Keamanan'].every((n, i) => grp[i]?.title === n), JSON.stringify(grp));
+  const dashFacts = JSON.parse(await admin.evalJs(`JSON.stringify({
+    pills: [...document.querySelectorAll('.settings-pills .pill')].map(p => p.textContent),
+    pillH: Math.min(...[...document.querySelectorAll('.settings-pills .pill')].map(p => p.getBoundingClientRect().height)),
+    closed: [...document.querySelectorAll('.settings-block')].filter(b => b.querySelector('.group-toggle').getAttribute('aria-expanded') === 'false').map(b => b.dataset.group),
+    summaries: [...document.querySelectorAll('.settings-block .group-summary')].filter(s => s.textContent.trim()).length,
+    gold: document.querySelectorAll('#view .btn-primary').length,
+    hiddenSave: document.getElementById('set-quiet-save')?.hidden
+  })`));
+  check('dashboard Pengaturan: a row of 8 pills (44 px tall) jumps to the groups', dashFacts.pills.length === 8 && dashFacts.pillH >= 44, JSON.stringify(dashFacts.pills) + dashFacts.pillH);
+  check('dashboard Pengaturan: Riwayat, Telegram and Keamanan start closed; groups show a summary', JSON.stringify(dashFacts.closed) === '["history","telegram","security"]' && dashFacts.summaries >= 5, JSON.stringify(dashFacts));
+  check('dashboard Pengaturan: no permanent gold button, and Simpan hides until a field changes', dashFacts.gold === 0 && dashFacts.hiddenSave === true, JSON.stringify(dashFacts));
+  await admin.evalJs(`document.querySelector('.pill[data-jump=telegram]').click()`);
+  check('dashboard Pengaturan: a pill opens its closed group, and the choice is remembered on this device', await admin.until(`document.querySelector('#grp-telegram .group-toggle').getAttribute('aria-expanded') === 'true' && JSON.parse(localStorage.getItem('pc.settings.groups')).telegram === true`, 3000) === true);
   const quiet = JSON.parse(await admin.evalJs(`(() => { const row = document.querySelector('.quiet-row'); const ins = [...row.querySelectorAll('input[type=time]')]; const r = ins.map(i => i.getBoundingClientRect()); return JSON.stringify({ n: ins.length, labels: ins.map(i => i.getAttribute('aria-label')), sameRow: Math.abs(r[0].top - r[1].top) < 2 && r[0].right <= r[1].left, name: row.querySelector('.field-label').textContent }); })()`));
   check('dashboard: the quiet-hours row has two labelled time inputs on one row', quiet.n === 2 && quiet.sameRow && quiet.labels.every((l) => /jam tenang/i.test(l)) && quiet.labels[0] !== quiet.labels[1], JSON.stringify(quiet));
   await admin.evalJs(`(() => { const row = document.querySelector('.quiet-row'); const [a, b] = row.querySelectorAll('input[type=time]'); a.value = '20:15'; b.value = '05:45'; a.dispatchEvent(new Event('input', { bubbles: true })); b.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('set-quiet-save').click(); })()`);
@@ -302,7 +314,7 @@ try {
   check('dashboard: the saved quiet hours are shown again after a reload', await admin.until(`[...document.querySelectorAll('.quiet-row input[type=time]')].some(i => i.value === '20:15') && [...document.querySelectorAll('.quiet-row input[type=time]')].some(i => i.value === '05:45')`, 5000) === true);
   const ret = await admin.evalJs(`(() => { const l = document.querySelector('label[for=set-retention]'); const s = document.getElementById('set-retention'); return JSON.stringify({ label: l && l.textContent, preview: Boolean(s) }); })()`);
   check('dashboard: history kept is labelled "Simpan riwayat chat selama"', JSON.parse(ret).label === 'Simpan riwayat chat selama', ret);
-  await admin.evalJs(`(() => { const s = document.getElementById('set-retention'); s.value = '6'; s.dispatchEvent(new Event('change', { bubbles: true })); s.closest('.card').querySelector('button.btn-primary').click(); })()`);
+  await admin.evalJs(`(() => { const s = document.getElementById('set-retention'); s.value = '6'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); // a choice: saved at once, no button
   check('dashboard: saving how long history is kept round-trips through the VPS', await admin.until(`fetch('/api/chat/admin/settings').then(r => r.json()).then(j => j.retentionMonths === 6 ? 'yes' : '')`, 8000) === 'yes');
   check('dashboard: each setting has one control (no chat on/off, admin-name or device list twin in the chat app)', await admin.evalJs(`document.querySelectorAll('#set-admin-name').length === 1 && document.querySelectorAll('#set-chat-enabled-label').length === 1`) === true);
   lanMode.on = true; // the PC now says: not through the VPS
@@ -445,9 +457,7 @@ try {
 
   for (const b of [kid, admin, ...phones]) {
     // A PC window that is reopened or revoked on purpose sees its old socket refused.
-    // Known and not part of this check: admin/index.html's inline theme script is blocked by the VPS's CSP (reported).
-    const p = b.problems().filter((x) => !(b.name.startsWith('pc') && /WebSocket connection to/.test(x)))
-      .filter((x) => !/Executing inline script.*localhost:\d+\/admin(\/dash)?$/.test(x));
+    const p = b.problems().filter((x) => !(b.name.startsWith('pc') && /WebSocket connection to/.test(x)));
     check(`${b.name}: no uncaught errors or CSP violations`, p.length === 0, p.slice(0, 3).join(' | '));
   }
   if (shots) { await kid.shot(join(shots, 'kid.png')); await admin.shot(join(shots, 'admin.png')); }

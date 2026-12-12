@@ -2,7 +2,8 @@
 // Pesan button opens the chat instead. The popup always opens on the monitor where the child is working.
 //
 // openMessageSheet({ username, onSubmit({ message, level, urgency, customOptions }) }) -> { close() }
-//   message: required, trimmed; Send stays disabled while blank.
+//   message: required, trimmed; Send stays disabled while blank (a line under the field says so) and turns on as soon as text is typed.
+//   The level names and their order are the chat's: Penting, then Mendesak.
 //   level: 'important' (Penting: Oke / Buka chat, closes after 60 s) | 'urgent' (Mendesak: stays until answered, answer options).
 //   urgency: the same as the old word, 'NORMAL' | 'URGENT'.
 //   customOptions: Mendesak only (max 6, 60 characters each): chips with "|" removed and blanks ignored, joined with "|"; null when none.
@@ -80,8 +81,12 @@ export function openMessageSheet({ username, onSubmit }) {
       : t('component.message.note_important', { user: username });
   }
 
+  // Send turns on as soon as there is text; until then a line says why it is off.
+  const sendHint = el('p', { class: 'sheet-note' }, t('component.message.send_hint'));
   function refreshSend() {
-    send.disabled = !textarea.value.trim();
+    const has = Boolean(textarea.value.trim());
+    send.disabled = !has;
+    sendHint.hidden = has;
   }
 
   function submitMessage() {
@@ -108,6 +113,7 @@ export function openMessageSheet({ username, onSubmit }) {
     title: t('component.message.title', { user: username }),
     content: el('div', { class: 'sheet-stack' },
       textarea,
+      sendHint,
       el('div', { class: 'sheet-group' },
         el('span', { class: 'field-label', id: levelLabelId }, t('component.message.level')),
         levelGroup),

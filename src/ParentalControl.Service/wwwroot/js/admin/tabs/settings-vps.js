@@ -4,19 +4,18 @@
 // (503 vps.offline) each card says so inline instead of showing an old list.
 import { t, getLang } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
+import { formatDate, formatDateTime } from '/assets/js/components/datetime.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { api } from '/assets/js/admin/api.js';
 import { applyOnline, confirmSheet, runAction, isBusy, toast } from '/assets/js/admin/ui.js';
 
-const locale = () => (getLang() === 'en' ? 'en-US' : 'id-ID');
-
 // Unix seconds from the VPS.
 function when(seconds) {
-  return new Date(seconds * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatDateTime(new Date(seconds * 1000));
 }
 
 function day(seconds) {
-  return new Date(seconds * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDate(new Date(seconds * 1000));
 }
 
 // One list: states are loading, offline (VPS unreachable), failed and the rows. A late answer from
@@ -94,7 +93,7 @@ function devicesCard() {
           d.status === 'pending' ? el('p', { class: 'vps-badge' }, t('admin.devices.pending')) : null
         ], [
           d.status === 'pending' ? el('button', {
-            type: 'button', class: 'btn btn-primary btn-small', 'data-needs-pc': true,
+            type: 'button', class: 'btn btn-small', 'data-needs-pc': true,
             onClick: () => act(`device:${d.id}`, '/api/admin/devices/approve', d.id, 'admin.devices.approved', refresh)
           }, t('admin.devices.approve')) : null,
           el('button', {
@@ -176,7 +175,7 @@ function passkeysCard() {
   }
 
   const add = el('button', {
-    type: 'button', class: 'btn btn-primary', 'data-needs-pc': true,
+    type: 'button', class: 'btn', 'data-needs-pc': true,
     onClick: async () => {
       let url = null;
       const ok = await runAction({

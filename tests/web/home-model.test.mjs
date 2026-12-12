@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { actionRows, chatHref, chatTarget, pendingPhones, phoneLine } from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/home-model.js';
+import { sessionIdOf, actionRows, chatHref, chatTarget, pendingPhones, phoneLine } from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/home-model.js';
 
 const phone = (id, childSid, status, createdAt = 100, kind = 'phone') => ({ id, childSid, childName: childSid, name: 'HP ' + id, kind, status, createdAt });
 
@@ -60,4 +60,24 @@ test('every new Beranda string exists in both languages', () => {
   const keys = [...src.matchAll(/t\(\s*'(admin\.(?:action|home)\.[\w.]+)'/g)].map(m => m[1]);
   assert.ok(keys.length > 10);
   for (const k of keys) assert.ok(id[k] && en[k], k);
+});
+
+test('sessionIdOf: the Kunci button gets a number, or null so it is disabled with a reason', () => {
+  assert.equal(sessionIdOf({ sessionId: 3, isLocked: false }), 3);
+  assert.equal(sessionIdOf({ sessionId: 0 }), 0);
+  assert.equal(sessionIdOf({ id: 3 }), null, 'a session without sessionId (the audit\'s test data used "id")');
+  assert.equal(sessionIdOf({ sessionId: '3' }), null);
+  assert.equal(sessionIdOf({ sessionId: -1 }), null);
+  assert.equal(sessionIdOf(null), null);
+  assert.equal(sessionIdOf(undefined), null);
+});
+
+test('BUG-3: the real /api/admin/dashboard always sends sessionId, and Beranda uses it only through sessionIdOf', () => {
+  const cs = fs.readFileSync('src/ParentalControl.Service/Web/WebServerHost.cs', 'utf8');
+  // both session objects of the dashboard answer (the sessions list and each child's session) carry sessionId
+  assert.ok(/session = session == null \? null : new \{ sessionId = session\.SessionId,/.test(cs), 'child session lacks sessionId');
+  assert.ok(/\{\s*sessionId,\s*username = activeSession\.Username/.test(cs), 'the session list lacks sessionId');
+  const home = fs.readFileSync('src/ParentalControl.Service/wwwroot/js/admin/tabs/home.js', 'utf8');
+  assert.ok(/lockButton\(username, sessionIdOf\(child\.session\)/.test(home));
+  assert.ok(/const sessionId = sessionIdOf\(session\)/.test(home));
 });

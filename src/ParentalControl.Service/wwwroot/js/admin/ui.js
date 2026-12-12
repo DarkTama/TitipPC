@@ -102,6 +102,17 @@ export function confirmSheet({ title, body, confirmLabel, danger = false, needsP
   });
 }
 
+// The saving rule for text and number fields: a secondary "Simpan" that shows only while the fields have
+// unsaved changes (isDirty() is true). Call update() after every edit and after every save or refresh.
+// Switches and choices do not use this: they save at once and show a toast.
+export function saveWhenDirty({ isDirty, onSave, needsPc = true, id = null }) {
+  const button = el('button', {
+    type: 'button', class: 'btn btn-block save-dirty', id, hidden: true, 'data-needs-pc': needsPc, onClick: onSave
+  }, t('common.save'));
+  const update = () => { button.hidden = !isDirty(); };
+  return { button, update };
+}
+
 // Disables [data-needs-pc] while offline and re-enables only what it disabled itself.
 // To keep a control disabled for your own reason after it was gated, set disabled and
 // delete node.dataset.pcOffline.

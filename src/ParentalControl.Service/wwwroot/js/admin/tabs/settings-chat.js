@@ -9,7 +9,7 @@
 import { t } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
 import { openSheet } from '/assets/js/components/sheet.js';
-import { isBusy, runAction, toast } from '/assets/js/admin/ui.js';
+import { isBusy, runAction, toast, saveWhenDirty } from '/assets/js/admin/ui.js';
 import {
   VPS_PATHS, RETENTION_CHOICES, quietPayload, inQuietHours, storageLevel, usedBarPercent, freePercent, formatBytes, previewVars, vpsHost
 } from '/assets/js/admin/tabs/settings-chat-model.js';
@@ -66,7 +66,7 @@ export function lanNotice(vpsUrl) {
 
 // One card with loading, failed and ready states. A card that is alone in its group has no heading of its
 // own (the group has it): pass `label` instead of `title`.
-function card({ id, title, hint, label, load }) {
+function card({ id, title, hint, label, load, onShown }) {
   const body = el('div', { class: 'stack', 'aria-live': 'polite' }, el('p', { class: 'hint' }, t('admin.chatset.loading')));
   const root = el('section', { class: 'card stack', 'aria-labelledby': title ? `${id}-title` : null, 'aria-label': title ? null : label },
     title ? el('h4', { class: 'section-title', id: `${id}-title` }, title) : null,
@@ -82,16 +82,20 @@ function card({ id, title, hint, label, load }) {
         el('button', { type: 'button', class: 'btn btn-small', onClick: refresh }, t('common.retry_action'))));
     } else {
       body.replaceChildren(view.node);
+      onShown?.();
     }
   }
   return { root, refresh };
 }
 
 // ─ Quiet hours: one row per child, "dari – sampai" on one line.
-export function quietCard(call = makeVpsCall()) {
+export function quietCard(call = makeVpsCall(), report = () => {}) {
   const post = poster(call);
   const BUSY = 'set:quiet';
   let rows = [];
+  let saver = null;
+  const quietDirty = () => rows.some(r => r.from.value !== r.saved.from || r.to.value !== r.saved.to);
+  const publish = () => report({ quiet: rows.map(r => ({ name: r.name, from: r.saved.from, to: r.saved.to })) });
 
   async function save() {
     if (isBusy(BUSY)) return;
@@ -101,8 +105,14 @@ export function quietCard(call = makeVpsCall()) {
       key: BUSY,
       failMessage: t('admin.settings.save_failed'),
       doneMessage: ok => (ok ? t('admin.set.saved') : null),
-      run: () => post(VPS_PATHS.chatSettings, { quietDefaults: built.value })
+      run: async () => {
+        if (!await post(VPS_PATHS.chatSettings, { quietDefaults: built.value })) return false;
+        for (const r of rows) r.saved = { from: r.from.value, to: r.to.value };
+        publish();
+        return true;
+      }
     });
+    saver?.update();
   }
 
   function now() {
@@ -126,19 +136,21 @@ export function quietCard(call = makeVpsCall()) {
           el('span', { class: 'field-label', id: labelId }, q.name),
           el('div', { class: 'quiet-times' }, from, el('span', { class: 'quiet-dash', 'aria-hidden': 'true' }, '–'), to),
           active ? el('p', { class: 'hint' }, t('admin.chatset.quiet.now')) : null);
-        return { personId: q.personId, from, to, node };
+        const row = { personId: q.personId, name: q.name, from, to, node, saved: { from: q.from || '', to: q.to || '' } };
+        for (const input of [from, to]) input.addEventListener('input', () => saver?.update());
+        return row;
       });
-      return {
-        node: el('div', { class: 'stack' }, rows.map(r => r.node),
-          el('button', { type: 'button', class: 'btn btn-primary btn-block', id: 'set-quiet-save', onClick: save }, t('common.save')))
-      };
+      saver = saveWhenDirty({ isDirty: quietDirty, onSave: save, needsPc: false, id: 'set-quiet-save' });
+      saver.update();
+      publish();
+      return { node: el('div', { class: 'stack' }, rows.map(r => r.node), saver.button) };
     }
   });
   return c;
 }
 
 // ─ PIN per child: set, clear, unlock a locked child.
-export function pinCard(call = makeVpsCall()) {
+export function pinCard(call = makeVpsCall(), report = () => {}) {
   const post = poster(call);
   let host = null;
 
@@ -185,6 +197,7 @@ export function pinCard(call = makeVpsCall()) {
       const res = await call('GET', VPS_PATHS.pinStatus);
       if (!res.ok) return { error: failText(res) };
       const kids = res.body?.children ?? [];
+      report({ pinTotal: kids.length, pinned: kids.filter(k => k.hasPin).length });
       if (!kids.length) return { node: el('p', { class: 'hint' }, t('admin.chatset.no_children')) };
       const refresh = () => host.refresh();
       return {
@@ -215,7 +228,7 @@ export function pinCard(call = makeVpsCall()) {
 }
 
 // ─ History kept ("Simpan riwayat chat selama") with a preview of what the choice would delete.
-export function retentionCard(call = makeVpsCall()) {
+export function retentionCard(call = makeVpsCall(), report = () => {}) {
   const post = poster(call);
   const BUSY = 'set:retention';
   async function load() {
@@ -224,24 +237,34 @@ export function retentionCard(call = makeVpsCall()) {
     const select = el('select', { id: 'set-retention', class: 'field' },
       RETENTION_CHOICES.map(m => el('option', { value: String(m) }, t('admin.chatset.months', { n: m }))));
     select.value = String(res.body?.retentionMonths || 3);
+    let savedMonths = select.value;
+    report({ retentionMonths: Number(savedMonths) });
     const preview = el('p', { class: 'hint', role: 'status' });
     async function showPreview() {
       const r = await call('GET', `${VPS_PATHS.retentionPreview}?months=${encodeURIComponent(select.value)}`);
       preview.textContent = r.ok ? t('admin.chatset.retention.preview', previewVars(r.body || {})) : '';
     }
-    select.addEventListener('change', showPreview);
     showPreview();
+    // A choice: saved the moment it is picked, with a toast. A refused save puts the old choice back.
     async function save() {
       if (isBusy(BUSY)) return;
-      await runAction({
-        key: BUSY, failMessage: t('admin.settings.save_failed'), doneMessage: ok => (ok ? t('admin.set.saved') : null),
-        run: () => post(VPS_PATHS.chatSettings, { retentionMonths: Number(select.value) })
+      const months = select.value;
+      showPreview();
+      const ok = await runAction({
+        key: BUSY, failMessage: t('admin.settings.save_failed'), doneMessage: done => (done ? t('admin.set.saved') : null),
+        run: async () => {
+          if (!await post(VPS_PATHS.chatSettings, { retentionMonths: Number(months) })) return false;
+          savedMonths = months;
+          report({ retentionMonths: Number(months) });
+          return true;
+        }
       });
+      if (!ok || savedMonths !== months) { select.value = savedMonths; showPreview(); }
     }
+    select.addEventListener('change', save);
     return {
       node: el('div', { class: 'stack' },
-        el('div', { class: 'settings-group' }, el('label', { class: 'field-label', for: 'set-retention' }, t('admin.chatset.retention.label')), select, preview),
-        el('button', { type: 'button', class: 'btn btn-primary btn-block', onClick: save }, t('common.save')))
+        el('div', { class: 'settings-group' }, el('label', { class: 'field-label', for: 'set-retention' }, t('admin.chatset.retention.label')), select, preview))
     };
   }
   return card({ id: 'set-retention', title: t('admin.chatset.retention.title'), hint: t('admin.chatset.retention.hint'), load });
@@ -253,11 +276,12 @@ const LEVEL_KEYS = {
   amber: 'admin.chatset.storage.amber',
   red: 'admin.chatset.storage.red'
 };
-export function storageCard(call = makeVpsCall()) {
+export function storageCard(call = makeVpsCall(), report = () => {}) {
   async function load() {
     const res = await call('GET', VPS_PATHS.storage);
     if (!res.ok) return { error: failText(res) };
     const s = res.body || {};
+    report({ freePercent: freePercent(s) });
     const level = storageLevel(s);
     const used = usedBarPercent(s);
     const fill = el('span', {});

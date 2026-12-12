@@ -18,6 +18,14 @@ export function actionRows({ phones = [], requests = [], turns = [] }) {
   ];
 }
 
+// sessionIdOf: the Windows session id the Kunci button needs, from a child's (or session row's) session
+// object. /api/admin/dashboard always sends sessionId as a number, but a missing or odd value must not
+// turn into a click that posts `undefined`: null means the button is disabled and says why.
+export function sessionIdOf(session) {
+  const id = session?.sessionId;
+  return Number.isInteger(id) && id >= 0 ? id : null;
+}
+
 // phoneLine: the line on a child card. 'hidden' while the VPS is not paired or the list is unknown.
 // pending wins over active, because the admin has something to do.
 export function phoneLine(child, devices, vpsEnabled) {

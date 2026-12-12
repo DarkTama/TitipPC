@@ -8,15 +8,15 @@
 // save can never write blank values over stored ones. Polls update switches and chips in place and
 // never rebuild the form, so text typed in a field survives the 10 s refresh.
 import { t, getLang, setAdminName } from '/assets/js/i18n.js';
-import { el } from '/assets/js/components/dom.js';
+import { el, icon } from '/assets/js/components/dom.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { api } from '/assets/js/admin/api.js';
 import { store } from '/assets/js/admin/store.js';
-import { runAction, isBusy, toast, confirmSheet, changeLanguage, skeleton } from '/assets/js/admin/ui.js';
+import { runAction, isBusy, toast, confirmSheet, changeLanguage, skeleton, saveWhenDirty } from '/assets/js/admin/ui.js';
 import { getTheme, setTheme } from '/assets/js/theme.js';
 import { messagesSection } from '/assets/js/admin/tabs/settings-messages.js';
 import { vpsSection } from '/assets/js/admin/tabs/settings-vps.js';
-import { GROUPS, vpsGroupMode } from '/assets/js/admin/tabs/settings-model.js';
+import { GROUPS, vpsGroupMode, groupSummary, groupIsOpen, parseGroupState, GROUP_STATE_KEY } from '/assets/js/admin/tabs/settings-model.js';
 import { quietCard, pinCard, retentionCard, storageCard, lanNotice, lanText } from '/assets/js/admin/tabs/settings-chat.js';
 
 const LANG_OPTIONS = [
@@ -113,11 +113,18 @@ function deviceSection() {
   });
   theme.set(getTheme());
 
+  // One card, two clear rows: the language of this dashboard, and the language on the child's PC (that row
+  // joins once the PC has answered).
+  const childSlot = el('div', { class: 'settings-group', hidden: true });
   return {
-    language: el('section', { class: 'card stack', 'aria-labelledby': 'set-language-title' },
-      el('h4', { class: 'section-title', id: 'set-language-title' }, t('admin.set.language')),
-      el('p', { class: 'hint' }, t('admin.set.language_hint')),
-      language.group),
+    setChildLanguage: node => { childSlot.replaceChildren(node); childSlot.hidden = false; },
+    languages: el('section', { class: 'card stack', 'aria-labelledby': 'set-languages-title' },
+      el('h4', { class: 'section-title', id: 'set-languages-title' }, t('admin.set.languages')),
+      el('div', { class: 'settings-group' },
+        el('span', { class: 'field-label', id: 'set-language-title' }, t('admin.set.language')),
+        el('p', { class: 'hint' }, t('admin.set.language_hint')),
+        language.group),
+      childSlot),
     theme: el('section', { class: 'card stack', 'aria-labelledby': 'set-theme-title' },
       el('h4', { class: 'section-title', id: 'set-theme-title' }, t('admin.set.theme')),
       theme.group)
@@ -153,10 +160,16 @@ function serverSection() {
       }
     });
   }
-  const adminNameSave = el('button', { type: 'button', class: 'btn btn-primary btn-block', 'data-needs-pc': true, onClick: saveAdminName }, t('common.save'));
+  const adminNameSaver = saveWhenDirty({
+    isDirty: () => store.settings != null && adminNameInput.value.trim() !== String(store.settings.adminName ?? ''),
+    onSave: saveAdminName
+  });
+  adminNameInput.addEventListener('input', () => adminNameSaver.update());
+  const adminNameSave = adminNameSaver.button;
 
   // ─ Child language
   const childLanguage = choices(t('admin.set.child_language'), LANG_OPTIONS, pickChildLanguage, { 'data-needs-pc': true });
+  childLanguage.set(first?.languagePreset);
 
   async function pickChildLanguage(lang) {
     if (lang === store.settings?.languagePreset || isBusy(BUSY_LANG)) return;
@@ -231,7 +244,7 @@ function serverSection() {
   });
   const wrapUpError = el('p', { class: 'field-error', id: 'set-wrapup-error', hidden: true }, t('admin.set.turn_wrapup_invalid'));
   const presets = el('textarea', {
-    id: 'set-presets', class: 'field', rows: 4, value: first?.promptResponsePresets ?? ''
+    id: 'set-presets', class: 'field', rows: 4, 'aria-describedby': 'set-presets-hint', value: first?.promptResponsePresets ?? ''
   });
 
   function limitsDirty() {
@@ -282,7 +295,9 @@ function serverSection() {
     });
   }
 
-  const limitsSave = el('button', { type: 'button', class: 'btn btn-primary btn-block', 'data-needs-pc': true, onClick: saveLimits }, t('common.save'));
+  const limitsSaver = saveWhenDirty({ isDirty: limitsDirty, onSave: saveLimits });
+  for (const input of [intervals, maxRequests, wrapUp, presets]) input.addEventListener('input', () => limitsSaver.update());
+  const limitsSave = limitsSaver.button;
 
   // ─ Updates
   const version = document.querySelector('meta[name="app-version"]')?.content ?? '';
@@ -432,7 +447,18 @@ function serverSection() {
       }
     });
   }
-  const linkSave = el('button', { type: 'button', class: 'btn btn-primary btn-block', 'data-needs-pc': true, onClick: saveLinkSettings }, t('common.save'));
+  function linkDirty() {
+    const s = store.settings;
+    if (!s) return false;
+    return linkFree.value !== String(s.linkFreeMinutes ?? 15)
+      || linkIdle.value !== String(s.linkCoverIdleMinutes ?? 3)
+      || dayoffMinutes.value !== String(s.dayoffTemplate?.minutes ?? 480)
+      || dayoffStart.value !== String(s.dayoffTemplate?.start ?? '07:00')
+      || dayoffEnd.value !== String(s.dayoffTemplate?.end ?? '22:00');
+  }
+  const linkSaver = saveWhenDirty({ isDirty: linkDirty, onSave: saveLinkSettings });
+  for (const input of [linkFree, linkIdle, dayoffMinutes, dayoffStart, dayoffEnd]) input.addEventListener('input', () => linkSaver.update());
+  const linkSave = linkSaver.button;
 
   // ─ Hubungkan VPS (outage alert threshold for Task 19)
   const vpsAlert = el('input', {
@@ -457,10 +483,15 @@ function serverSection() {
       }
     });
   }
-  const vpsAlertSave = el('button', { type: 'button', class: 'btn btn-primary btn-block', 'data-needs-pc': true, onClick: saveVpsAlert }, t('common.save'));
+  const vpsAlertSaver = saveWhenDirty({
+    isDirty: () => store.settings != null && vpsAlert.value !== String(store.settings.vpsAlertMinutes ?? 5),
+    onSave: saveVpsAlert
+  });
+  vpsAlert.addEventListener('input', () => vpsAlertSaver.update());
+  const vpsAlertSave = vpsAlertSaver.button;
 
   // ─ Sign out
-  const signOut = el('a', { class: 'btn btn-danger settings-signout', href: '/api/admin/logout', 'data-needs-pc': true }, t('admin.set.sign_out'));
+  const signOut = el('a', { class: 'btn btn-danger-outline settings-signout', href: '/api/admin/logout', 'data-needs-pc': true }, t('admin.set.sign_out'));
 
   const parts = {
     adminName: el('section', { class: 'card stack', 'aria-labelledby': 'set-admin-name-title' },
@@ -471,8 +502,8 @@ function serverSection() {
         el('p', { class: 'hint' }, t('admin.set.admin_name_hint')),
         adminNameError),
       adminNameSave),
-    childLanguage: el('section', { class: 'card stack', 'aria-labelledby': 'set-child-title' },
-      el('h4', { class: 'section-title', id: 'set-child-title' }, t('admin.set.child_language')),
+    childLanguage: el('div', { class: 'settings-group' },
+      el('span', { class: 'field-label', id: 'set-child-title' }, t('admin.set.child_language')),
       el('p', { class: 'hint' }, t('admin.set.child_language_hint')),
       childLanguage.group),
     messages: messages.root,
@@ -499,7 +530,8 @@ function serverSection() {
         wrapUpError),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-presets' }, t('admin.set.presets')),
-        presets),
+        presets,
+        el('p', { class: 'hint', id: 'set-presets-hint' }, t('admin.set.presets_hint'))),
       limitsSave),
     chatEnabled: el('section', { class: 'card stack', 'aria-labelledby': 'set-chat-title' },
       el('h4', { class: 'section-title', id: 'set-chat-title' }, t('admin.settings.chat.title')),
@@ -512,13 +544,16 @@ function serverSection() {
       linkRows.length ? linkRows.map(r => r.group) : el('p', { class: 'hint' }, t('admin.settings.link.no_children')),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-link-free' }, t('admin.settings.link.free_minutes')),
-        linkFree),
+        linkFree,
+        el('p', { class: 'hint' }, t('admin.settings.link.free_minutes_hint'))),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-link-idle' }, t('admin.settings.link.cover_idle_minutes')),
-        linkIdle),
+        linkIdle,
+        el('p', { class: 'hint' }, t('admin.settings.link.cover_idle_minutes_hint'))),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-dayoff-mins' }, t('admin.settings.link.dayoff_minutes')),
-        dayoffMinutes),
+        dayoffMinutes,
+        el('p', { class: 'hint' }, t('admin.settings.link.dayoff_minutes_hint'))),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-dayoff-start' }, t('admin.settings.link.dayoff_start')),
         dayoffStart),
@@ -554,17 +589,19 @@ function serverSection() {
       if (!isBusy(`set:linkMode:${r.sid}`) && s.linkModes?.[r.sid]) r.modeChoices.set(s.linkModes[r.sid]);
     }
     messages.sync();
+    for (const saver of [adminNameSaver, limitsSaver, linkSaver, vpsAlertSaver]) saver.update();
   }
 
   return { parts, sync, limitsDirty };
 }
 
 // The cards that live on the VPS, by setting id. Built only when the page is opened through the VPS.
-function vpsCards() {
-  const quiet = quietCard();
-  const pin = pinCard();
-  const retention = retentionCard();
-  const storage = storageCard();
+// Each card reports what it knows (quiet hours, PIN counts, history, storage) for the group summaries.
+function vpsCards(report) {
+  const quiet = quietCard(undefined, report);
+  const pin = pinCard(undefined, report);
+  const retention = retentionCard(undefined, report);
+  const storage = storageCard(undefined, report);
   const all = [quiet, pin, retention, storage];
   return {
     nodes: { quietHours: quiet.root, pin: pin.root, retention: retention.root, storage: storage.root },
@@ -572,13 +609,59 @@ function vpsCards() {
   };
 }
 
-// One group: heading, a one-sentence hint, then its cards (or, for a VPS group on the LAN, one line).
-function groupBlock(group, children) {
+// Open or closed, per device. Storage can be blocked, so every access is guarded.
+function readGroupState() {
+  try { return parseGroupState(localStorage.getItem(GROUP_STATE_KEY)); } catch { return {}; }
+}
+function writeGroupState(state) {
+  try { localStorage.setItem(GROUP_STATE_KEY, JSON.stringify(state)); } catch { /* the choice lasts for this visit */ }
+}
+
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+// One collapsible group: a heading button (name, one-line summary of the current values, chevron), then the
+// group's hint and cards. The summary stays visible while the group is closed.
+function groupBlock(group, children, { open, onToggle }) {
   const titleId = `set-grp-${group.id}`;
-  return el('section', { class: 'settings-block', 'aria-labelledby': titleId, 'data-group': group.id },
-    el('h3', { class: 'group-title', id: titleId }, t(group.title)),
+  const bodyId = `${titleId}-body`;
+  const summary = el('span', { class: 'group-summary' });
+  const toggle = el('button', {
+    type: 'button', class: 'group-toggle', 'aria-expanded': String(open), 'aria-controls': bodyId,
+    onClick: () => setOpen(toggle.getAttribute('aria-expanded') !== 'true')
+  },
+    el('span', { class: 'group-text' }, el('span', { class: 'group-name' }, t(group.title)), summary),
+    icon('back', 20));
+  const body = el('div', { class: 'group-body', id: bodyId, hidden: !open },
     el('p', { class: 'hint group-hint' }, t(group.hint)),
     el('div', { class: 'stack' }, children));
+  const root = el('section', { class: 'settings-block', 'aria-labelledby': titleId, id: `grp-${group.id}`, 'data-group': group.id },
+    el('h3', { class: 'group-title', id: titleId }, toggle), body);
+  function setOpen(next) {
+    toggle.setAttribute('aria-expanded', String(next));
+    body.hidden = !next;
+    onToggle(group.id, next);
+  }
+  return {
+    root, toggle, setOpen,
+    isOpen: () => !body.hidden,
+    setSummary: text => { if (summary.textContent !== text) summary.textContent = text; summary.hidden = !text; }
+  };
+}
+
+// The sticky row of pills that jump to a group (and open it when it is closed).
+function pillRow(blocks) {
+  const row = el('nav', { class: 'settings-pills', 'aria-label': t('admin.settings.jump') },
+    GROUPS.map(g => el('button', {
+      type: 'button', class: 'pill', 'data-jump': g.id,
+      onClick: () => {
+        const block = blocks.get(g.id);
+        if (!block) return;
+        if (!block.isOpen()) block.setOpen(true);
+        block.root.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+        block.toggle.focus({ preventScroll: true });
+      }
+    }, t(g.title))));
+  return row;
 }
 
 export function mount(root) {
@@ -590,15 +673,40 @@ export function mount(root) {
   // "HP & chat"; the passkeys card moves on to "Keamanan".
   const devicesSlot = el('div', { class: 'stack' }, vps.root);
   const passkeysSlot = el('div', { class: 'stack' });
+  const vpsInfo = {};
+  const blocks = new Map();
+  const groupState = readGroupState();
+  const onToggle = (id, open) => { groupState[id] = open; writeGroupState(groupState); };
+  const makeBlock = (group, children) => groupBlock(group, children, { open: groupIsOpen(group.id, groupState), onToggle });
+
+  const summarize = () => {
+    for (const g of GROUPS) {
+      const block = blocks.get(g.id);
+      if (!block) continue;
+      const lan = g.vps && vpsGroupMode({ viaVps: Boolean(store.settings?.viaVps) }) === 'lan';
+      block.setSummary(lan ? t('admin.settings.sum.lan') : groupSummary(g.id, {
+        settings: store.settings, dashLang: getLang(), childLang: store.settings?.languagePreset, theme: getTheme(), vps: vpsInfo, t
+      }));
+    }
+  };
+  const report = info => { Object.assign(vpsInfo, info); summarize(); };
+
   const movePasskeys = () => {
     const card = vps.root.querySelector('section[aria-labelledby="set-passkeys-title"]');
     if (card && card.parentElement !== passkeysSlot) passkeysSlot.append(card);
+    const count = passkeysSlot.querySelectorAll('.vps-row').length;
+    if (card && vpsInfo.passkeys !== count) report({ passkeys: count });
   };
   const watch = new MutationObserver(movePasskeys);
   watch.observe(vps.root, { childList: true });
-  root.replaceChildren(title, serverSlot);
+  watch.observe(passkeysSlot, { childList: true, subtree: true });
+  const pills = pillRow(blocks);
+  root.replaceChildren(title, pills, serverSlot);
   // Language and theme are this device's own and must work before (or without) the PC answering.
-  serverSlot.replaceChildren(groupBlock(GROUPS[0], [device.language, device.theme]), skeleton(2));
+  const first = makeBlock(GROUPS[0], [device.languages, device.theme]);
+  blocks.set(GROUPS[0].id, first);
+  serverSlot.replaceChildren(first.root, skeleton(2));
+  summarize();
 
   let server = null;
   let cards = null;
@@ -613,17 +721,25 @@ export function mount(root) {
   function build() {
     if (!store.settings) return;
     const mode = vpsGroupMode({ viaVps: Boolean(store.settings.viaVps) });
-    if (mode === 'live' && !cards) cards = vpsCards();
+    if (mode === 'live' && !cards) cards = vpsCards(report);
     const lanFor = () => {
       const line = lanNotice(vpsUrl);
       lanLines.push(line);
       return line;
     };
+    device.setChildLanguage(server.parts.childLanguage);
     const nodes = {
-      language: device.language, theme: device.theme, devices: devicesSlot, passkeys: passkeysSlot,
+      languages: device.languages, theme: device.theme, devices: devicesSlot, passkeys: passkeysSlot,
       ...server.parts, ...(cards?.nodes ?? {})
     };
-    serverSlot.replaceChildren(...GROUPS.map(g => groupBlock(g, g.vps && mode === 'lan' ? lanFor() : g.items.map(id => nodes[id]))));
+    blocks.clear();
+    const built = GROUPS.map(g => {
+      const block = makeBlock(g, g.vps && mode === 'lan' ? lanFor() : g.items.map(id => nodes[id]));
+      blocks.set(g.id, block);
+      return block.root;
+    });
+    serverSlot.replaceChildren(...built);
+    summarize();
     if (mode === 'live') cards.refresh();
   }
 
@@ -633,6 +749,7 @@ export function mount(root) {
       build();
     }
     server?.sync();
+    summarize();
   };
   const unsubscribe = store.subscribe(update);
   update();
