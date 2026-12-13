@@ -11,9 +11,12 @@ import { makeApi } from './api.js';
 import {
   cardButtons, cardDetail, cardTitleKey, formatLinkedAt, decideBody, partialError, reasonError, stateChip, isTime,
 } from './cards.js';
-import { remainingView, countdownParts, weekRows, localDate } from './timeleft.js';
+import { remainingView, countdownParts, weekRows, localDate, dayPlanText } from './timeleft.js';
 import { qrSvg } from './qr.js';
-import { ASK_KINDS, buildAsk, errorKey, newClientId, queuedAnswer } from './asks.js';
+import {
+  askMenuFor, buildAsk, errorKey, newClientId, queuedAnswer, stepMinutes, scheduleErrors, scheduleDefaults,
+  changeSummary, sameAsPlan, pickableDays, MIN_SCHEDULE_MINUTES, MINUTES_STEP, MAX_ASK_MINUTES,
+} from './asks.js';
 import { historyItems } from './requests.js';
 import { formatDay, formatHM } from './datefmt.js';
 
@@ -46,8 +49,8 @@ function chip(state) {
 
 // sheet opens a real bottom sheet (a modal over the tab bar; a centred card on a wide screen) with a
 // title, body nodes and buttons. It is the same .sheet-backdrop / .sheet the chat app uses, so a form
-// is never hidden behind the tab bar (CH-01). It returns { close, showError }; Esc and a tap on the
-// backdrop close it. Buttons: [{label, primary, danger, onClick}]. `root` keeps the old call shape.
+// is never hidden behind the tab bar (CH-01). It returns { close, showError, panel }; Esc, a tap on the
+// backdrop and any route change (a tab, the Back button) close it. Buttons: [{label, primary, danger, onClick}]. `root` keeps the old call shape.
 function sheet(root, title, body, buttons = []) {
   const prev = document.activeElement;
   const err = h('p', { className: 'sheet-error', hidden: true, attrs: { role: 'alert' } });
@@ -62,15 +65,19 @@ function sheet(root, title, body, buttons = []) {
         on: { click: () => b.onClick(showError) },
       }))));
   const backdrop = h('div', { className: 'sheet-backdrop' }, panel);
-  function showError(key) {
-    err.textContent = t(key);
+  function showError(key, vars) {
+    err.textContent = t(key, vars);
     err.hidden = false;
   }
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   backdrop.addEventListener('pointerdown', (e) => { if (e.target === backdrop) close(); });
   document.addEventListener('keydown', onKey);
+  // The chat shell only closes the sheets a hash opened. These sheets open without one, so they would
+  // stay over the next tab; any hash change (tab bar, Back) closes them.
+  window.addEventListener('hashchange', close);
   function close() {
     document.removeEventListener('keydown', onKey);
+    window.removeEventListener('hashchange', close);
     backdrop.remove();
     if (prev && prev.isConnected && prev.focus) prev.focus();
   }
@@ -78,7 +85,7 @@ function sheet(root, title, body, buttons = []) {
   (document.body || root).append(backdrop);
   const first = panel.querySelector('input, textarea, select');
   if (first) first.focus();
-  return { close, showError };
+  return { close, showError, panel };
 }
 
 function minutesInput(value, label) {
@@ -89,6 +96,115 @@ function minutesInput(value, label) {
 function timeInput(value, label) {
   return h('label', { className: 'field' }, label,
     h('input', { attrs: { type: 'time', step: '60' }, value: value || '' }));
+}
+
+// scheduleForm is the body of the "Minta ubah jadwal" sheet for one day: the day and its current plan,
+// a Libur / Atur jam choice, the fields, inline errors and the one-line summary before Kirim.
+// update() redraws the errors and the summary and says whether the ask may be sent.
+function scheduleForm(day, template, { lang, fmt, onChange }) {
+  const tmpl = template && template.minutes ? template : { minutes: 480, start: '07:00', end: '22:00' };
+  const def = scheduleDefaults(day, tmpl);
+  let mode = 'hours';
+
+  const minutes = h('input', { className: 'minutes-input', attrs: { type: 'number', inputmode: 'numeric', min: String(MIN_SCHEDULE_MINUTES), max: String(MAX_ASK_MINUTES), step: '1', id: 'ask-minutes' }, value: String(def.minutes) });
+  const start = h('input', { attrs: { type: 'time', step: '60', id: 'ask-start' }, value: def.start });
+  const end = h('input', { attrs: { type: 'time', step: '60', id: 'ask-end' }, value: def.end });
+  const errMinutes = h('p', { className: 'field-error', hidden: true, attrs: { id: 'ask-minutes-err', 'aria-live': 'polite' } });
+  const errWindow = h('p', { className: 'field-error', hidden: true, attrs: { id: 'ask-window-err', 'aria-live': 'polite' } });
+  minutes.setAttribute('aria-describedby', 'ask-minutes-err');
+  start.setAttribute('aria-describedby', 'ask-window-err');
+  end.setAttribute('aria-describedby', 'ask-window-err');
+
+  const minus = h('button', { className: 'btn step-btn', text: '−', attrs: { type: 'button', 'aria-label': t('fam.r6.minus', { n: MINUTES_STEP }) },
+    on: { click: () => { minutes.value = String(stepMinutes(minutes.value, -MINUTES_STEP)); changed(); } } });
+  const plus = h('button', { className: 'btn step-btn', text: '+', attrs: { type: 'button', 'aria-label': t('fam.r6.plus', { n: MINUTES_STEP }) },
+    on: { click: () => { minutes.value = String(stepMinutes(minutes.value, MINUTES_STEP)); changed(); } } });
+  for (const el of [minutes, start, end]) el.addEventListener('input', () => changed());
+
+  const hoursPanel = h('div', { className: 'stack' },
+    h('div', { className: 'ask-group' },
+      h('label', { attrs: { for: 'ask-minutes' }, text: t('fam.ask.minutesLabel') }),
+      h('div', { className: 'stepper' }, minus, minutes, h('span', { className: 'muted', text: t('fam.r6.minutesUnit') }), plus),
+      errMinutes),
+    h('div', { className: 'ask-group' },
+      h('div', { className: 'time-pair' },
+        h('label', { className: 'field', attrs: { for: 'ask-start' } }, t('fam.card.startLabel'), start),
+        h('label', { className: 'field', attrs: { for: 'ask-end' } }, t('fam.card.endLabel'), end)),
+      errWindow));
+  const dayoffPanel = h('p', { className: 'dayoff-note', hidden: true,
+    text: t('fam.r6.dayoffGives', { minutes: tmpl.minutes, start: fmt(tmpl.start), end: fmt(tmpl.end) }) });
+
+  const choices = [['dayoff', t('fam.r6.modeDayoff')], ['hours', t('fam.r6.modeHours')]];
+  const seg = h('div', { className: 'seg', attrs: { role: 'radiogroup', 'aria-label': t('fam.r6.modeLabel') } });
+  const segBtns = choices.map(([value, text]) => h('button', {
+    className: 'seg-btn', text, attrs: { type: 'button', role: 'radio', 'data-mode': value },
+    on: {
+      click: () => setMode(value),
+      keydown: (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        e.preventDefault();
+        setMode(value === 'dayoff' ? 'hours' : 'dayoff');
+        segBtns.find((b) => b.getAttribute('aria-checked') === 'true').focus();
+      },
+    },
+  }));
+  seg.append(...segBtns);
+
+  const summary = h('p', { className: 'ask-summary', attrs: { 'aria-live': 'polite' } });
+  const dayLine = h('p', { className: 'ask-day', text: t('fam.r6.dayNow', { day: formatDay(day.date, lang), plan: dayPlanText(day, t, fmt) }) });
+
+  function setMode(m) {
+    mode = m;
+    changed();
+    if (m === 'hours') minutes.focus();
+  }
+
+  function read() {
+    return mode === 'dayoff'
+      ? { minutes: tmpl.minutes, start: tmpl.start, end: tmpl.end }
+      : { minutes: minutes.value, start: start.value, end: end.value };
+  }
+
+  function update() {
+    for (const b of segBtns) b.setAttribute('aria-checked', String(b.dataset.mode === mode));
+    for (const b of segBtns) b.tabIndex = b.dataset.mode === mode ? 0 : -1;
+    hoursPanel.hidden = mode !== 'hours';
+    dayoffPanel.hidden = mode !== 'dayoff';
+    minus.disabled = !(Number(minutes.value) > MIN_SCHEDULE_MINUTES);
+    plus.disabled = !(Number(minutes.value) < MAX_ASK_MINUTES);
+    let ok = true;
+    let next;
+    if (mode === 'dayoff') {
+      next = { minutes: tmpl.minutes, start: tmpl.start, end: tmpl.end };
+      errMinutes.hidden = true;
+      errWindow.hidden = true;
+    } else {
+      const errs = scheduleErrors({ minutes: minutes.value, start: start.value, end: end.value });
+      for (const [p, el, inputs] of [[errs.minutes, errMinutes, [minutes]], [errs.window, errWindow, [start, end]]]) {
+        el.hidden = !p;
+        el.textContent = p ? t(p.key, p.vars) : '';
+        for (const i of inputs) i.setAttribute('aria-invalid', String(Boolean(p)));
+      }
+      ok = !errs.minutes && !errs.window;
+      next = { minutes: Number(minutes.value), start: start.value, end: end.value };
+    }
+    if (ok && sameAsPlan(day, next)) {
+      summary.textContent = t('fam.r6.sumSame');
+      ok = false;
+    } else if (ok) {
+      summary.textContent = changeSummary(day, next, t, fmt);
+    } else {
+      summary.textContent = '';
+    }
+    return { ok };
+  }
+
+  function changed() {
+    onChange();
+  }
+
+  const node = h('div', { className: 'stack' }, dayLine, seg, hoursPanel, dayoffPanel, summary);
+  return { node, read, update, mode: () => mode };
 }
 
 // renderCard shows one request, turn or link card with its buttons for the admin.
@@ -103,12 +219,13 @@ export function renderCard({ payload, role, pcOnline, api, onChanged }) {
   const body = h('div', { className: 'card-body' });
 
   const facts = [];
+  const lang0 = document.documentElement.lang || 'id';
+  if (detail.targetDate) facts.push(t('fam.card.date', { date: formatDay(detail.targetDate, lang0) }));
   if (detail.minutes !== null) facts.push(t('fam.card.asked', { minutes: detail.minutes }));
   if (detail.decidedMinutes !== null && state.current !== 'pending') {
     facts.push(t('fam.card.granted', { minutes: detail.decidedMinutes }));
   }
   if (detail.start && detail.end) facts.push(t('fam.card.window', { start: formatHM(detail.start, document.documentElement.lang || 'id'), end: formatHM(detail.end, document.documentElement.lang || 'id') }));
-  if (detail.targetDate) facts.push(t('fam.card.date', { date: formatDay(detail.targetDate, document.documentElement.lang || 'id') }));
   if (detail.deviceName) facts.push(t('fam.card.device', { name: detail.deviceName }));
   if (detail.oldDeviceName) facts.push(t('fam.card.oldDevice', { name: detail.oldDeviceName }));
   if (detail.linkedAt) facts.push(t('fam.card.linkedAt', { when: formatLinkedAt(detail.linkedAt, document.documentElement.lang) }));
@@ -251,7 +368,7 @@ export function register(api) {
 // send/convId (optional): the chat shell's outbox. With both, an ask goes through the outbox, so
 // offline it shows one pending card in the chat that the real card replaces; without them it
 // is posted directly.
-export async function mountChildTime(root, { api = makeApi(), nowFn = () => new Date(), send: outboxSend, convId } = {}) {
+export async function mountChildTime(root, { api = makeApi(), nowFn = () => new Date(), send: outboxSend, convId, me = () => null } = {}) {
   await loadI18n();
   const view = h('div', { className: 'time-view' });
   root.replaceChildren(view);
@@ -267,12 +384,17 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
       return;
     }
     const { children = [], asOf = 0, pcOnline = false } = res.body;
+    const dayoffTemplate = res.body.dayoffTemplate || null;
     const mine = children[0];
     if (!mine) {
       view.replaceChildren(h('p', { className: 'muted', text: t('fam.time.none') }));
       return;
     }
+    const lang = document.documentElement.lang || 'id';
+    const fmt = (hm) => formatHM(hm, lang);
     const today = (mine.week || []).find((d) => d.date === mine.today?.date) || mine.today || {};
+    // The big number is what the PC widget shows (the snapshot's remainingMin), with a name and a unit.
+    const label = h('p', { className: 'time-label muted', text: t('fam.r6.remainingLabel') });
     const countdown = h('p', { className: 'big-number' });
     const staticLine = h('p', { className: 'muted' });
     const tick = () => {
@@ -290,40 +412,56 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
         countdown.textContent = t(p.key, p.vars);
         countdown.hidden = false;
         staticLine.hidden = true;
+      } else if (v.mode === 'static') {
+        const p = countdownParts(Math.max(0, Number(mine.remainingMin) || 0) * 60);
+        countdown.textContent = t(p.key, p.vars);
+        countdown.hidden = false;
+        staticLine.hidden = false;
+        staticLine.textContent = v.asOfHM ? t('fam.time.perHM', { time: fmt(v.asOfHM) }) : t('fam.time.unknown');
       } else {
         countdown.hidden = true;
         staticLine.hidden = false;
-        staticLine.textContent = v.asOfHM ? t('fam.time.perHM', { time: formatHM(v.asOfHM, document.documentElement.lang || 'id') }) : t('fam.time.unknown');
+        staticLine.textContent = t('fam.time.unknown');
       }
     };
     tick();
     if (timer) clearInterval(timer);
     timer = setInterval(tick, 1000);
 
-    const lang = document.documentElement.lang || 'id';
+    const dayLabel = (d) => formatDay(d.date, lang, { now: nowFn() });
+    // Every day row is a button: tap it to ask for a change of that day.
     const rows = weekRows(mine.week, mine.today?.date).map((d) => h('li', { className: d.isToday ? 'today' : '' },
-      h('span', { className: 'week-day', text: formatDay(d.date, lang, { now: nowFn() }), attrs: d.isToday ? { 'data-today': t('fam.time.today') } : {} }),
-      h('span', { className: 'week-plan', text: t('fam.time.dayLine', { minutes: d.minutes, start: formatHM(d.start, lang), end: formatHM(d.end, lang) }) + (d.isException ? ' · ' + t('fam.time.exception') : '') })));
+      h('button', {
+        className: 'week-btn',
+        attrs: { type: 'button', 'aria-label': t('fam.r6.dayAria', { day: dayLabel(d), plan: dayPlanText(d, t, fmt) }) },
+        on: { click: () => openAsk('schedule', d) },
+      },
+      h('span', { className: 'week-day', text: dayLabel(d), attrs: d.isToday ? { 'data-today': t('fam.time.today') } : {} }),
+      h('span', { className: 'week-plan', text: dayPlanText(d, t, fmt) }))));
 
-    const askRow = h('div', { className: 'actions wrap' }, ASK_KINDS.map((k) => h('button', {
+    const menu = askMenuFor(me());
+    const askRow = h('div', { className: 'actions wrap' }, menu.map((k) => h('button', {
       className: 'btn',
       text: t('fam.ask.' + k),
       disabled: k === 'turn' && !pcOnline,
-      attrs: k === 'turn' && !pcOnline ? { title: t('fam.card.pcOff') } : {},
-      on: { click: () => openAsk(k) },
+      attrs: { type: 'button', ...(k === 'turn' && !pcOnline ? { title: t('fam.card.pcOff') } : {}) },
+      on: { click: () => (k === 'schedule' ? openDayPicker() : openAsk(k)) },
     })));
 
     const items = historyItems(reqRes && reqRes.ok && reqRes.body ? reqRes.body.requests : []);
     const history = h('div', { className: 'history' }, items.length
       ? items.map((it) => historyEntry(it, { pcOnline, api }))
       : h('p', { className: 'muted', text: t('fam.history.none') }));
+    const windowLine = Number(today.minutes) === 0 && today.date
+      ? t('fam.r6.noPcToday')
+      : t('fam.time.window', { start: today.start ? fmt(today.start) : '--:--', end: today.end ? fmt(today.end) : '--:--' });
     view.replaceChildren(
+      label,
       countdown,
       staticLine,
-      h('p', { text: t('fam.time.window', {
-        start: today.start ? formatHM(today.start, lang) : '--:--', end: today.end ? formatHM(today.end, lang) : '--:--',
-      }) }),
+      h('p', { text: windowLine }),
       h('h3', { text: t('fam.time.week') }),
+      h('p', { className: 'muted small', text: t('fam.r6.weekHint') }),
       h('ul', { className: 'week' }, rows),
       h('h3', { text: t('fam.ask.heading') }),
       askRow,
@@ -332,31 +470,58 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
       history,
     );
 
-    function openAsk(kind) {
+    // The day to ask about: today and the next six, each with its current plan.
+    function openDayPicker() {
+      const days = pickableDays(mine.week, mine.today?.date);
+      let ps = null;
+      const list = h('ul', { className: 'day-pick' }, days.map((d) => h('li', {},
+        h('button', {
+          className: 'week-btn',
+          attrs: { type: 'button' },
+          on: { click: () => { ps.close(); openAsk('schedule', d); } },
+        },
+        h('span', { className: 'week-day', text: dayLabel(d), attrs: d.isToday ? { 'data-today': t('fam.time.today') } : {} }),
+        h('span', { className: 'week-plan', text: dayPlanText(d, t, fmt) })))));
+      ps = sheet(askHost, t('fam.r6.pickDay'), list, [{ label: t('fam.card.cancel'), onClick: () => ps.close() }]);
+    }
+
+    // The ask sheet. kind 'schedule' is the merged flow (Libur or Atur jam for one day); `day` is that day's row.
+    function openAsk(kind, day) {
       askHost.replaceChildren();
       const clientId = newClientId();
-      const minutes = h('input', { attrs: { type: 'number', inputmode: 'numeric', min: '1', max: '480' } });
-      const start = h('input', { attrs: { type: 'time' } });
-      const end = h('input', { attrs: { type: 'time' } });
-      const date = h('input', { attrs: { type: 'date' } });
       const reason = h('input', { attrs: { maxlength: '200', type: 'text' } });
+      const reasonField = h('label', { className: 'field' }, t('fam.ask.reasonLabel'), reason);
       const fields = [];
-      if (kind === 'extra_time') fields.push(h('label', { className: 'field' }, t('fam.ask.minutesLabel'), minutes));
-      if (kind === 'schedule') {
-        fields.push(h('label', { className: 'field' }, t('fam.ask.minutesLabel'), minutes),
-          h('label', { className: 'field' }, t('fam.card.startLabel'), start),
-          h('label', { className: 'field' }, t('fam.card.endLabel'), end));
+      let askKind = () => kind;
+      let readForm = () => ({ reason: reason.value });
+      let refreshForm = () => {};
+      let sendBtn = null;
+      const title = t('fam.ask.' + kind);
+
+      if (kind === 'extra_time') {
+        const minutes = h('input', { attrs: { type: 'number', inputmode: 'numeric', min: '1', max: '480' } });
+        fields.push(h('label', { className: 'field' }, t('fam.ask.minutesLabel'), minutes), reasonField);
+        readForm = () => ({ minutes: minutes.value, reason: reason.value });
+      } else if (kind === 'turn') {
+        fields.push(h('p', { className: 'muted', text: t('fam.ask.turnHint') }));
+      } else {
+        const form = scheduleForm(day, dayoffTemplate, { lang, fmt, onChange: () => refreshForm() });
+        fields.push(form.node, reasonField);
+        askKind = () => (form.mode() === 'dayoff' ? 'day_off' : 'schedule');
+        readForm = () => ({ ...form.read(), targetDate: day.date, reason: reason.value });
+        refreshForm = () => {
+          const state = form.update();
+          if (sendBtn) {
+            sendBtn.disabled = !state.ok;
+            sendBtn.title = '';
+          }
+        };
       }
-      if (kind === 'day_off') fields.push(h('label', { className: 'field' }, t('fam.ask.dateLabel'), date));
-      if (kind === 'turn') fields.push(h('p', { className: 'muted', text: t('fam.ask.turnHint') }));
-      if (kind !== 'turn') fields.push(h('label', { className: 'field' }, t('fam.ask.reasonLabel'), reason));
 
       let sh = null;
       const send = async (showError) => {
-        const built = buildAsk(kind, {
-          minutes: minutes.value, start: start.value, end: end.value, targetDate: date.value, reason: reason.value,
-        }, clientId);
-        if (!built.ok) return showError(built.key);
+        const built = buildAsk(askKind(), readForm(), clientId);
+        if (!built.ok) return showError(built.key, built.vars);
         const conv = outboxSend && convId ? convId() : 0;
         if (conv) {
           const { clientId: _own, ...payload } = built.body; // the outbox assigns the id
@@ -381,10 +546,12 @@ export async function mountChildTime(root, { api = makeApi(), nowFn = () => new 
         // a network error keeps the same clientId, so a second tap cannot create a second ask
         showError(errorKey(res.body && res.body.code));
       };
-      sh = sheet(askHost, t('fam.ask.' + kind), h('div', { className: 'stack' }, fields), [
+      sh = sheet(askHost, title, h('div', { className: 'stack' }, fields), [
         { label: t('fam.card.cancel'), onClick: () => sh.close() },
         { label: t('fam.ask.send'), primary: true, onClick: send },
       ]);
+      sendBtn = sh.panel.querySelector('.btn-primary');
+      refreshForm();
     }
   }
 

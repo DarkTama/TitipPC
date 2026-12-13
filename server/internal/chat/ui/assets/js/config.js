@@ -13,5 +13,4 @@ export const CHAT = Object.freeze({
   ackTimeoutMs: 8_000,
   groupGapSec: 5 * 60,
   deleteWindowSec: 15 * 60,
-  observerNoticeRole: 'admin',
 });

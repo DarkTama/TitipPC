@@ -97,6 +97,7 @@ function settingsDashPages() {
       body: readFileSync(join(www, 'admin', 'index.html'), 'utf8').split('__APP_VERSION__').join('e2e') }),
     '/api/admin/settings': () => json({ ...settings, viaVps: !lanMode.on }),
     '/api/admin/vps/status': () => json({ enabled: true, connected: true, url: O }),
+    '/api/request': () => json({ success: true }), // a live ask reaches the PC; the fake records it in fake.requests
   };
 }
 
@@ -537,6 +538,142 @@ try {
     dash.state.real = false;
   }
 
+  // ---- Round 6 D: one "Minta ubah jadwal" flow, the PC-session menu, sheets close on a route change ----
+  {
+    const tzDay = (d) => new Date(Date.now() + 7 * 3600e3 + d * 86400e3).toISOString().slice(0, 10); // PCS_TZ Asia/Jakarta
+    const plan = (d, m) => ({ date: tzDay(d), minutes: m, start: m ? '15:00' : '', end: m ? '20:00' : '', isException: d === 2 });
+    const week = [plan(0, 90), plan(1, 90), plan(2, 0), plan(3, 90), plan(4, 90), plan(5, 180), plan(6, 180)];
+    await fake.rpc('fam.snapshot', { asOf: now(), children: [
+      { sid: 'S-KAKAK', name: 'Kakak', remainingMin: 11, usedMin: 79, totalMin: 90, today: week[0], week, active: true, locked: false, linkMode: 'required', capped: false },
+      { sid: 'S-ADIK', name: 'Adik', remainingMin: 60, usedMin: 30, totalMin: 90, today: week[0], week, active: false, locked: false, linkMode: 'remind', capped: false }] });
+    const setVal = (b, sel, v) => b.evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+    const clickSel = (b, sel) => b.evalJs(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return false; e.click(); return true; })()`);
+    const clickRow = (b, i) => b.evalJs(`(() => { const e = document.querySelectorAll('.week .week-btn')[${i}]; if (!e) return false; e.click(); return true; })()`);
+    const sheetText = (b) => b.evalJs(`document.querySelector('.sheet')?.innerText.replace(/\\s+/g, ' ') || ''`);
+    const askBodies = () => fake.requests.filter((r) => r.path === '/api/request').map((r) => JSON.parse(r.bodyText));
+    const waitAsk = async (n) => { for (let i = 0; i < 40 && askBodies().length < n; i++) await sleep(250); return askBodies(); };
+    const fmtDay = (d) => new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(tzDay(d) + 'T12:00:00Z')).replace(/\./g, '');
+
+    await kid.cookie(O, '__Host-pc_device', 'KAKAKTOKEN');
+    await kid.goto(O + '/chat', 3500);
+    const head = await kid.evalJs(`JSON.stringify({ label: document.querySelector('.time-label')?.textContent, big: document.querySelector('.big-number')?.textContent })`).then(JSON.parse);
+    check('waktu: the big number has a label and a unit ("Sisa waktu hari ini" / "11 menit")', head.label === 'Sisa waktu hari ini' && /^(10|11) menit$/.test(head.big || ''), JSON.stringify(head));
+    const rows = await kid.evalJs(`JSON.stringify([...document.querySelectorAll('.week li')].map(li => ({ tag: li.firstElementChild.tagName, h: Math.round(li.firstElementChild.getBoundingClientRect().height), text: li.innerText.replace(/\\s+/g, ' ') })))`).then(JSON.parse);
+    check('waktu: every day of "Minggu ini" is a button, at least 44 px tall', rows.length === 7 && rows.every((r) => r.tag === 'BUTTON' && r.h >= 44), JSON.stringify(rows));
+    check('waktu: a 0-minute exception day reads "Libur · Khusus" with no time window', /Libur · Khusus/.test(rows[2].text) && !/\d\.\d\d/.test(rows[2].text), rows[2].text);
+    check('waktu: no button says "Minta libur" or "Ubah jadwal" any more; the menu has the three asks', await kid.evalJs(`JSON.stringify([...document.querySelectorAll('.ask-host')].length ? [...document.querySelectorAll('.time-view .actions button')].map(b => b.textContent.trim()) : [])`) === JSON.stringify(['Minta ubah jadwal', 'Minta tambahan waktu', 'Minta giliran']));
+    check('phone: the install banner is still offered', await kid.evalJs(`Boolean(document.querySelector('.install-banner'))`) === true);
+
+    // a day row -> the sheet with that day and its plan, then "Atur jam" with no reason
+    await clickRow(kid, 1);
+    await sleep(600);
+    const st1 = await sheetText(kid);
+    check('ask: the sheet names the day and its current plan first', st1.includes(`${fmtDay(1)} · sekarang 90 menit · 15.00–20.00`), st1.slice(0, 220));
+    check('ask: "Atur jam" starts filled with the plan of that day', await kid.evalJs(`document.querySelector('#ask-minutes').value === '90' && document.querySelector('#ask-start').value === '15:00' && document.querySelector('#ask-end').value === '20:00'`) === true);
+    check('ask: the steppers are 44 px and the reason is optional', await kid.evalJs(`[...document.querySelectorAll('.step-btn')].every(b => b.getBoundingClientRect().height >= 44 && b.getBoundingClientRect().width >= 44)`) === true && /alasan \(opsional\)/i.test(st1));
+    await clickSel(kid, '.step-btn:last-of-type'); // the "+" button
+    await sleep(150);
+    await kid.evalJs(`[...document.querySelectorAll('.step-btn')].find(b => b.textContent === '+').click(); 1`);
+    await setVal(kid, '#ask-start', '14:00');
+    await sleep(300);
+    const st2 = await sheetText(kid);
+    check('ask: the summary line shows old → new before Kirim', st2.includes('90 menit → 120 menit · 15.00–20.00 → 14.00–20.00') || st2.includes('90 menit → 135 menit · 15.00–20.00 → 14.00–20.00'), st2.slice(0, 400));
+    await setVal(kid, '#ask-minutes', '400');
+    await sleep(300);
+    const bad = await kid.evalJs(`JSON.stringify({ err: document.querySelector('#ask-minutes-err')?.textContent, shown: !document.querySelector('#ask-minutes-err').hidden, kirim: [...document.querySelectorAll('.sheet-actions .btn')].find(b => b.textContent === 'Kirim').disabled })`).then(JSON.parse);
+    check('ask: minutes that do not fit the window show an inline error and Kirim waits', bad.shown && /tidak muat/.test(bad.err) && bad.kirim === true, JSON.stringify(bad));
+    await setVal(kid, '#ask-start', '21:00');
+    await sleep(200);
+    check('ask: start after end shows an inline error under the times', await kid.evalJs(`!document.querySelector('#ask-window-err').hidden && /setelah/.test(document.querySelector('#ask-window-err').textContent)`) === true);
+    await setVal(kid, '#ask-start', '14:00');
+    await setVal(kid, '#ask-minutes', '150');
+    await sleep(200);
+    await press(kid, /^Kirim$/);
+    const asks1 = await waitAsk(1);
+    check('ask: "Atur jam" with no reason reaches the PC with targetDate, minutes, start and end', asks1.length >= 1 && asks1[0].requestType === 'schedule_change' && asks1[0].targetDate === tzDay(1)
+      && asks1[0].minutes === 150 && asks1[0].requestedStart === '14:00' && asks1[0].requestedEnd === '20:00' && asks1[0].reason === '', JSON.stringify(asks1[0]));
+    await sleep(800);
+    check('ask: the sheet closed after sending', await kid.evalJs(`!document.querySelector('.sheet-backdrop')`) === true);
+
+    // "Minta ubah jadwal" asks for the day first, then Libur uses the admin's template
+    await press(kid, /^Minta ubah jadwal$/);
+    await sleep(500);
+    const pick = await kid.evalJs(`JSON.stringify([...document.querySelectorAll('.day-pick li')].map(li => li.innerText.replace(/\\s+/g, ' ')))`).then(JSON.parse);
+    check('day picker: today and the next 6 days, each with its current plan', pick.length === 7 && (await kid.evalJs(`document.querySelector('.day-pick .week-day').dataset.today`)) === 'Hari ini' && pick[1].includes('90 menit · 15.00–20.00') && /^.*Libur · Khusus$/.test(pick[2]), JSON.stringify(pick));
+    await kid.evalJs(`document.querySelectorAll('.day-pick .week-btn')[3].click(); 1`);
+    await sleep(500);
+    await clickSel(kid, '[data-mode=dayoff]');
+    await sleep(300);
+    const st3 = await sheetText(kid);
+    check('ask: Libur shows what the admin\'s template gives, with nothing to fill in', /480 menit · 07\.00–22\.00/.test(st3) && await kid.evalJs(`document.querySelector('#ask-minutes').offsetParent === null`) === true && /480 menit/.test(st3), st3.slice(0, 300));
+    await press(kid, /^Kirim$/);
+    const asks2 = await waitAsk(2);
+    check('ask: "Libur" with no reason reaches the PC with targetDate and the template', asks2.length >= 2 && asks2[1].requestType === 'schedule_change' && asks2[1].targetDate === tzDay(3)
+      && asks2[1].minutes === 480 && asks2[1].requestedStart === '07:00' && asks2[1].requestedEnd === '22:00', JSON.stringify(asks2[1]));
+    await sleep(800);
+
+    // a sheet closes when the route changes (tab switch, Back)
+    await clickRow(kid, 1);
+    await sleep(500);
+    const open1 = await kid.evalJs(`document.querySelectorAll('.sheet-backdrop').length`);
+    await kid.evalJs(`location.hash = '#/chat'; 1`);
+    await sleep(500);
+    check('route: switching to the Chat tab closes an open ask sheet', open1 === 1 && (await kid.evalJs(`document.querySelectorAll('.sheet-backdrop').length`)) === 0, `open ${open1}`);
+    await kid.evalJs(`location.hash = '#/fam'; 1`);
+    await sleep(500);
+    await press(kid, /^Minta giliran$/);
+    await sleep(400);
+    const open2 = await kid.evalJs(`document.querySelectorAll('.sheet-backdrop').length`);
+    await kid.evalJs(`history.back(); 1`);
+    await sleep(600);
+    check('route: the Back button closes the "Minta giliran" sheet', open2 === 1 && (await kid.evalJs(`document.querySelectorAll('.sheet-backdrop').length`)) === 0, `open ${open2}`);
+
+    // a PC session: only the schedule change
+    await pc.goto(O + '/chat', 3500);
+    const pcAsks = await pc.evalJs(`JSON.stringify([...document.querySelectorAll('.time-view .actions button')].map(b => b.textContent.trim()))`).then(JSON.parse);
+    check('pc session: no "Minta giliran" and no "Minta tambahan waktu"; the schedule change stays', JSON.stringify(pcAsks) === JSON.stringify(['Minta ubah jadwal']), JSON.stringify(pcAsks));
+    check('pc session: no install banner', await pc.evalJs(`!document.querySelector('.install-banner') && !/aplikasi ini bisa dipasang/i.test(document.body.innerText)`) === true);
+    await pc.goto(O + '/chat#/settings', 2500);
+    check('pc session: no "Pasang aplikasi" in settings', await pc.evalJs(`!/pasang aplikasi|install app/i.test(document.body.innerText)`) === true, (await pc.evalJs(`document.body.innerText`)).slice(0, 300));
+    const turnRes = await pc.evalJs(`fetch('/api/fam/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clientId: 'pc-turn-' + Date.now() + 'abcdef', kind: 'turn' }) }).then(async r => r.status + ' ' + (await r.text()))`);
+    check('pc session: the server refuses a turn ask (403 turn.not_for_pc)', /^403 .*turn\.not_for_pc/.test(turnRes), turnRes);
+    await pc.goto(O + '/chat', 3000);
+    await clickRow(pc, 1);
+    await sleep(500);
+    check('pc session: a day row opens the same schedule sheet', /sekarang 90 menit/.test(await sheetText(pc)));
+    await pc.evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+
+    // nobody tells a child that the admin reads: every conversation, titles and member lists
+    // A conversation between the two children that the admin only reads (observer): the shape a private
+    // Kakak-Adik chat would have. (Today the only chats are Admin-child and the family group, where the admin takes part.)
+    const pid = (sid) => db.prepare(`SELECT id FROM chat_person WHERE role='child' AND ref=?`).get(sid).id;
+    const adminPid = db.prepare(`SELECT id FROM chat_person WHERE role='admin' AND ref IS NULL`).get().id;
+    const sibId = Number(db.prepare(`INSERT INTO chat_conv(kind, title, key, created_at) VALUES('group', '', 'r6-sibling', ?)`).run(now()).lastInsertRowid);
+    for (const [p, mode] of [[pid('S-KAKAK'), 'participant'], [pid('S-ADIK'), 'participant'], [adminPid, 'observer']]) db.prepare(`INSERT INTO chat_member(conv_id, person_id, mode) VALUES(?,?,?)`).run(sibId, p, mode);
+    const meConvs = await kid.evalJs(`fetch('/api/chat/me').then(r => r.json()).then(j => JSON.stringify(j.convs.map(c => ({ id: c.id, kind: c.kind, members: (c.members || []).map(m => m.name + ':' + m.mode) }))))`).then(JSON.parse);
+    let readerText = false;
+    const titles = {};
+    await kid.goto('about:blank', 300); // a fresh page, so the list includes the conversation added behind its back
+    for (const c of meConvs) {
+      await kid.goto('about:blank', 200);
+      await kid.goto(O + '/chat#/c/' + c.id, 2200);
+      const txt = await kid.evalJs(`document.body.innerText`);
+      if (/dapat membaca semua|can read all|membaca semua obrolan/i.test(txt)) readerText = true;
+      titles[c.id] = await kid.evalJs(`document.querySelector('.thread-title')?.innerText + ' | ' + document.querySelector('.thread-sub')?.innerText`);
+    }
+    await kid.goto('about:blank', 300);
+    await kid.goto(O + '/chat#/chat', 2500);
+    const listText = await kid.evalJs(`document.body.innerText`);
+    const listNames = await kid.evalJs(`JSON.stringify([...document.querySelectorAll('.conv-name')].map(e => e.innerText))`).then(JSON.parse);
+    check('no conversation says the admin can read all chats (child, every conversation and the list)', meConvs.length >= 3 && !readerText && !/dapat membaca semua|can read all/i.test(listText), JSON.stringify(meConvs));
+    check('a child never sees the admin (observer) in a sibling conversation: title, header and list', titles[sibId] === 'Adik | Adik, Kakak' && listNames.includes('Adik'), JSON.stringify({ titles, listNames }));
+    await admin.goto(O + '/chat#/c/' + sibId, 2200);
+    const adminHead = await admin.evalJs(`document.querySelector('.thread-title')?.innerText`);
+    check('the admin still sees the other children in that conversation, and no reader notice', /Kakak/.test(adminHead) && /Adik/.test(adminHead) && !/dapat membaca semua|can read all/i.test(await admin.evalJs(`document.body.innerText`)), adminHead);
+    if (shots) { await kid.goto(O + '/chat', 2500); await clickRow(kid, 1); await sleep(500); await kid.shot(join(shots, 'r6-ask-sheet.png')); await kid.evalJs(`location.hash = '#/chat'; 1`); }
+  }
+
+
   // ---- chat switched off ----
   db.exec(`INSERT INTO server_kv(k,v) VALUES('chat_enabled','0') ON CONFLICT(k) DO UPDATE SET v='0'`);
   await kid.cookie(O, '__Host-pc_device', 'KAKAKTOKEN');
@@ -552,6 +689,27 @@ try {
   check('fake PC: the VPS notices the PC gone (offline)', await (async () => { for (let i = 0; i < 20; i++) { if ((await onlineNow()) === false) return true; await sleep(250); } return false; })());
   await admin.goto(O + '/', 3500);
   check('admin: / lands in the chat app (/chat) while the PC is offline, so chat still works', (await admin.evalJs('location.pathname')) === '/chat', await admin.evalJs('location.pathname'));
+
+  // ---- Round 6 D, PC off: the ask is queued, not rejected ----
+  {
+    const tzDay = (d) => new Date(Date.now() + 7 * 3600e3 + d * 86400e3).toISOString().slice(0, 10);
+    const tomorrow = tzDay(1);
+    await kid.goto(O + '/chat', 3500);
+    await kid.evalJs(`document.querySelectorAll('.week .week-btn')[1].click(); 1`);
+    await sleep(500);
+    await kid.evalJs(`[...document.querySelectorAll('.step-btn')].find(b => b.textContent === '+').click(); 1`);
+    await sleep(200);
+    await press(kid, /^Kirim$/);
+    await sleep(2500);
+    const qrow = db.prepare(`SELECT kind, state, payload FROM fam_card WHERE kind IN ('schedule','day_off') AND state='queued' ORDER BY id DESC LIMIT 1`).get();
+    const qp = qrow ? JSON.parse(qrow.payload) : {};
+    check('offline: a schedule change is queued (not rejected), with its date, minutes and hours, and no reason', Boolean(qrow) && (qp.payload || qp).targetDate === tomorrow && Number((qp.payload || qp).minutes) === 105 && (qp.payload || qp).start === '15:00' && (qp.payload || qp).end === '20:00' && !(qp.payload || qp).reason, JSON.stringify(qrow));
+    await kid.goto(O + '/chat', 3500);
+    const hist = await kid.evalJs(`document.querySelector('.history')?.innerText.replace(/\\s+/g, ' ') || ''`);
+    check('history: the request card shows the date asked for', /Tanggal/.test(hist) && /Ubah jadwal/.test(hist), hist.slice(0, 300));
+    if (shots) await kid.shot(join(shots, 'r6-history.png'));
+  }
+
 
   for (const b of [kid, admin, ...phones]) {
     // A PC window that is reopened or revoked on purpose sees its old socket refused.

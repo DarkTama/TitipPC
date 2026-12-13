@@ -129,7 +129,7 @@ export async function init(ctx) {
       const box = document.createElement('div');
       box.className = 'fam-panel';
       root.append(box);
-      mountChildTime(box, { api, send: k.send, convId: askConv }).then((hd) => {
+      mountChildTime(box, { api, send: k.send, convId: askConv, me: () => (ctx.me && ctx.me()) || null }).then((hd) => {
         handle = hd;
         lastAt = Date.now();
       });

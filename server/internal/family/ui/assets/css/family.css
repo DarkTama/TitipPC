@@ -93,10 +93,17 @@ textarea { min-height: 96px; }
 
 /* The week: day, a label for today, then the plan; the columns line up on every row (CH-02). */
 .week { list-style: none; margin: 0; padding: 0; }
-.week li {
-  display: grid; grid-template-columns: minmax(96px, auto) 1fr; gap: var(--sp-1) var(--sp-3); align-items: baseline;
-  padding: var(--sp-2) 0; border-bottom: 1px solid var(--line);
+.week li { border-bottom: 1px solid var(--line); }
+/* Every day is a button (44 px): tap it to ask for a change of that day. */
+.week-btn {
+  display: grid; grid-template-columns: minmax(96px, auto) 1fr; gap: var(--sp-1) var(--sp-3); align-items: center;
+  width: 100%; min-height: var(--tap); padding: var(--sp-2) var(--sp-1); box-sizing: border-box;
+  border: 0; border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
+.week-btn:hover { background: var(--accent-soft); }
+.week-btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.day-pick { list-style: none; margin: 0; padding: 0; }
+.day-pick li { border-bottom: 1px solid var(--line); }
 .week .week-day { color: var(--fg-strong); font-variant-numeric: tabular-nums; }
 .week .week-plan { color: var(--fg); font-variant-numeric: tabular-nums; }
 .week li.today { font-weight: 600; }
@@ -140,3 +147,21 @@ textarea { min-height: 96px; }
 }
 .dash-link:hover { background-color: var(--surface); }
 .dash-link:focus-visible, .fam-dash-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+/* "Minta ubah jadwal": the day, the choice, the fields and the summary before Kirim. */
+.time-label { margin: var(--sp-3) 0 0; font-size: var(--fs-sm); }
+.time-label + .big-number { margin-top: var(--sp-1); }
+.ask-day { margin: 0; color: var(--fg-strong); font-weight: 600; }
+.ask-summary { margin: 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--accent-soft); color: var(--fg-strong); font-size: var(--fs-sm); min-height: var(--sp-5); }
+.ask-summary:empty { display: none; }
+.dayoff-note { margin: 0; color: var(--fg); line-height: 1.5; }
+.ask-group { display: grid; gap: var(--sp-1); }
+.ask-group > label { color: var(--fg-muted); font-size: var(--fs-sm); }
+.stepper { display: flex; align-items: center; gap: var(--sp-2); }
+.stepper .minutes-input { width: 96px; text-align: center; font-variant-numeric: tabular-nums; }
+.step-btn { width: var(--tap); min-width: var(--tap); padding: 0; font-size: var(--fs-xl); line-height: 1; }
+.time-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.field-error { margin: var(--sp-1) 0 0; color: var(--danger); font-size: var(--fs-sm); }
+.field-error[hidden] { display: none; }
+input[aria-invalid="true"] { border-color: var(--danger); }
+@media (prefers-reduced-motion: reduce) { .week-btn { transition: none; } }

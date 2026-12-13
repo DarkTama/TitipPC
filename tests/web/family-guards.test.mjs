@@ -29,7 +29,7 @@ test('every literal key the family JS uses exists in both languages', () => {
 
 test('the dynamic key families have members in both languages', () => {
   const need = [
-    'fam.ask.extra_time', 'fam.ask.schedule', 'fam.ask.day_off', 'fam.ask.turn',
+    'fam.ask.extra_time', 'fam.ask.schedule', 'fam.ask.turn',
     'fam.card.kind.extra_time', 'fam.card.kind.schedule', 'fam.card.kind.day_off', 'fam.card.kind.turn', 'fam.card.kind.link', 'fam.card.kind.unknown',
     'fam.dev.status.active', 'fam.dev.status.pending',
     'fam.kids.confirm.grant', 'fam.kids.confirm.take', 'fam.kids.confirm.lock',

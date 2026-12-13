@@ -105,7 +105,6 @@
   "chat.push.unsupported": "Browser ini tidak mendukung pemberitahuan.",
   "chat.read": "Dibaca",
   "chat.read_n": "Dibaca {n}/{m}",
-  "chat.reader_notice": "{admin} dapat membaca semua obrolan.",
   "chat.reply": "Balas",
   "chat.reply_cancel": "Batalkan balasan",
   "chat.revoked.lead": "HP ini sudah tidak terhubung. Hubungkan lagi dengan kode dari admin.",

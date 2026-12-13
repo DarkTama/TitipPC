@@ -4,6 +4,7 @@ using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
 using ParentalControl.Core.Vps;
 using ParentalControl.Service.Tunnel;
+using ParentalControl.Service.Web;
 
 namespace ParentalControl.Tests.Phase4;
 
@@ -46,6 +47,50 @@ internal static class QueueApplyChecks
             UserRepository.DeleteBySid(kakak.Sid);
             Phase4Host.Stop();
         }
+        ScheduleChangeWithoutReason();
         Console.WriteLine("✅ Queue Apply Passed.");
+    }
+
+    /// <summary>Round 6: a schedule change needs a day and hours, not a reason. Live and queued asks accept an empty or missing one.</summary>
+    private static void ScheduleChangeWithoutReason()
+    {
+        Phase4Host.Ensure();
+        var oldMax = SettingsRepository.GetMaxDailyRequests();
+        SettingsRepository.Set(SettingsRepository.KeyMaxDailyRequests, "9");
+        var kid = UserRepository.Upsert("S-1-5-21-999999999-999999999-999999999-8302", "NoReasonKid", true);
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var target = today.AddDays(3).ToString("yyyy-MM-dd");
+        try
+        {
+            Task<SubmitOutcome> Submit(string body, long? seq = null) =>
+                RequestSubmission.SubmitAsync(body, kid.Username, false, Phase4Host.Tracker, Phase4Host.Telegram, Phase4Host.Logger, seq);
+
+            var empty = Submit($$"""{"requestType":"schedule_change","minutes":150,"reason":"","targetDate":"{{target}}","requestedStart":"14:00","requestedEnd":"20:00"}""").GetAwaiter().GetResult();
+            Debug.Assert(empty.Created, "A schedule change with an empty reason is accepted: " + empty.Code);
+            var req = GraceRequestRepository.GetTodayRequest(kid.Id, today);
+            Debug.Assert(req != null && req.RequestType == "schedule_change" && req.Reason == RequestSubmission.NoReason
+                && req.TargetDate == DateOnly.Parse(target) && req.RequestedMinutes == 150, "It is stored with its day and hours, and a printable reason");
+            GraceRequestRepository.Resolve(req!.Id, "DECLINED");
+
+            var missing = Submit($$"""{"requestType":"schedule_change","minutes":90,"targetDate":"{{target}}","requestedStart":"15:00","requestedEnd":"20:00"}""").GetAwaiter().GetResult();
+            Debug.Assert(missing.Created, "A schedule change with no reason field is accepted: " + missing.Code);
+            GraceRequestRepository.Resolve(GraceRequestRepository.GetTodayRequest(kid.Id, today)!.Id, "DECLINED");
+
+            var queued = Submit($$"""{"requestType":"schedule_change","minutes":90,"reason":"   ","targetDate":"{{target}}"}""", 4242).GetAwaiter().GetResult();
+            Debug.Assert(queued.Created, "A queued one with a blank reason is accepted: " + queued.Code);
+            GraceRequestRepository.Resolve(GraceRequestRepository.GetTodayRequest(kid.Id, today)!.Id, "DECLINED");
+
+            var noDate = Submit("""{"requestType":"schedule_change","minutes":90,"reason":""}""").GetAwaiter().GetResult();
+            Debug.Assert(!noDate.Created && noDate.Code == ErrorCodes.RequestBadDate, "Without a day it is still refused, with the date code");
+
+            // an extension keeps its own rule: a reason is required
+            var ext = Submit("""{"requestType":"extension","minutes":15,"reason":""}""").GetAwaiter().GetResult();
+            Debug.Assert(!ext.Created && ext.Code == ErrorCodes.RequestMinutesExtension, "An extension still needs a reason");
+        }
+        finally
+        {
+            SettingsRepository.Set(SettingsRepository.KeyMaxDailyRequests, oldMax.ToString());
+            UserRepository.DeleteBySid(kid.Sid);
+        }
     }
 }

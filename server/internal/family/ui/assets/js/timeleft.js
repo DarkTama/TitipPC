@@ -35,7 +35,7 @@ export function remainingView({ remainingMin, asOf, nowSec, pcOnline, snapshotDa
   return { mode: 'countdown', seconds };
 }
 
-// countdownParts turns seconds into the parts for "{h} j {m} m" style text.
+// countdownParts turns seconds into the parts for "1 jam 05 menit" / "11 menit" style text.
 // The i18n key is fam.time.hm when there are hours, else fam.time.m.
 export function countdownParts(seconds) {
   const s = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -61,4 +61,17 @@ export function weekRows(week, todayDate) {
       end: d.end || '',
       isException: Boolean(d.isException),
     }));
+}
+
+// dayPlanText is how one day's plan reads: "90 menit · 15.00–20.00", with " · Khusus" for an exception.
+// A day with 0 minutes means no PC that day: it reads "Libur" (en "No PC") and shows no window,
+// because a window with no minutes in it says nothing true.
+// tr(key, vars) is the i18n function, fmt(hhmm) the clock formatter.
+export function dayPlanText(day, tr, fmt) {
+  const d = day || {};
+  const minutes = Number(d.minutes) || 0;
+  const base = minutes <= 0
+    ? tr('fam.r6.noPc')
+    : tr('fam.time.dayLine', { minutes, start: fmt(d.start), end: fmt(d.end) });
+  return d.isException ? base + ' · ' + tr('fam.time.exception') : base;
 }
