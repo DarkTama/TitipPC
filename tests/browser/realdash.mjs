@@ -45,6 +45,7 @@ export function realDashboardPages({ root, fakeRef, children = [] }) {
       try {
         if (path === '/api/admin/devices') return json(await rpc('devices.list', {}));
         if (path === '/api/admin/devices/approve') return json(await rpc('devices.approve', { id: body.id }));
+        if (path === '/api/admin/devices/revoke') return json(await rpc('devices.revoke', { id: body.id }));
         if (path === '/api/admin/devices/decline') return json(await rpc('devices.decline', { id: body.id, reason: body.reason || '' }));
       } catch (e) { return json({ code: 'vps.' + String(e.message || e) }, 502); }
       return json({ error: 'not_found' }, 404);

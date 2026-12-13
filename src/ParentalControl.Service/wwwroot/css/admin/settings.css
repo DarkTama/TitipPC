@@ -52,23 +52,36 @@
   .vps-actions .btn { flex: 1 1 auto; }
 }
 
-/* Groups: a heading button (name, one-line summary, chevron), then the hint and the cards. */
-.settings-block { display: flex; flex-direction: column; gap: 8px; min-width: 0; scroll-margin-top: calc(var(--header-h) + 64px); }
-.settings-block + .settings-block { margin-top: 12px; }
+/* Groups: ONE bordered panel per group. Heading button (name, one-line summary, chevron), a divider while open,
+   then the hint and the group's cards as lighter sub-cards. Panels are 32px apart, content is 16px apart. */
+.settings-panels { display: flex; flex-direction: column; gap: 32px; min-width: 0; margin-top: 16px; }
+.settings-end { height: 1px; }
+.settings-block {
+  display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-card); background-color: var(--surface);
+  scroll-margin-top: calc(var(--header-h) + 72px);
+}
 .group-title { margin: 0; font-size: 18px; }
 .group-toggle {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px;
-  padding: 8px 16px; box-sizing: border-box; text-align: left;
-  border: 1px solid var(--line-strong); border-radius: var(--radius-control);
-  background-color: var(--surface); color: var(--fg-strong); font: inherit; font-size: 18px; font-weight: 700;
+  padding: 12px 16px; box-sizing: border-box; text-align: left;
+  border: 0; border-radius: 0; background-color: transparent; color: var(--fg-strong);
+  font: inherit; font-size: 18px; font-weight: 700;
 }
+.settings-block[data-open="true"] > .group-title { border-bottom: 1px solid var(--line); }
 .group-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .group-name { overflow-wrap: anywhere; }
 .group-summary { color: var(--fg-muted); font-size: 14px; font-weight: 400; overflow-wrap: anywhere; }
 .group-toggle .icon { flex-shrink: 0; transform: rotate(-90deg); transition: transform 200ms var(--ease-out); } /* closed: points down */
 .group-toggle[aria-expanded="true"] .icon { transform: rotate(90deg); } /* open: points up */
-.group-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.group-hint { margin: 0 0 4px; }
+.group-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 16px; }
+.group-body[hidden] { display: none; }
+.group-hint { margin: 0; }
+.group-body > .stack { gap: 16px; }
+/* Sub-cards: no heavy border, one surface step above the panel; their titles are a step below the group title. */
+.group-body .card { border-color: transparent; border-radius: var(--radius-control); background-color: var(--raised); }
+.group-body .card .section-title { font-size: 16px; }
+.group-body .vps-lan { background-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .group-toggle .icon { transition: none; } }
 
 /* The row of pills under the title: always in reach, jumps to a group. */
@@ -83,6 +96,7 @@
   border: 1px solid var(--line-strong); border-radius: 22px;
   background-color: var(--surface); color: var(--fg-strong); font-size: 14px; font-weight: 600; white-space: nowrap;
 }
+.pill[aria-current="true"] { background-color: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 @media (min-width: 900px) { .settings-pills { margin: 0 -32px; padding: 8px 32px; } }
 .vps-lan { padding: 12px 12px; border: 1px dashed var(--line); border-radius: 12px; }
 
@@ -99,3 +113,4 @@
 .storage-bar > span { display: block; height: 100%; border-radius: 5px; background-color: var(--success); }
 .storage-amber > span { background-color: var(--warning); }
 .storage-red > span { background-color: var(--danger); }
+.group-toggle:focus-visible { outline-offset: -3px; } /* the panel clips an outside ring */

@@ -8,6 +8,7 @@ import { formatDate, formatDateTime } from '/assets/js/components/datetime.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { api } from '/assets/js/admin/api.js';
 import { applyOnline, confirmSheet, runAction, isBusy, toast } from '/assets/js/admin/ui.js';
+import { deviceAction, revokeDevice } from '/assets/js/admin/tabs/device-actions.js';
 
 // Unix seconds from the VPS.
 function when(seconds) {
@@ -53,22 +54,14 @@ function row(main, actions) {
 }
 
 function devicesCard() {
-  async function act(key, path, id, doneKey, refresh) {
-    await runAction({
-      key, failMessage: t('admin.vps.action_failed'), doneMessage: t(doneKey),
-      run: () => api(path, { body: { id } })
-    });
+  async function approve(device, refresh) {
+    await deviceAction('/api/admin/devices/approve', device, 'admin.devices.approved');
     refresh();
   }
 
   async function revoke(device, refresh) {
-    const pc = device.kind === 'pc';
-    const confirmed = await confirmSheet({
-      title: pc ? t('admin.devices.pc_revoke_title', { child: device.childName || t('admin.devices.unknown_child') }) : t('admin.devices.revoke_title', { device: device.name }),
-      body: pc ? t('admin.devices.pc_revoke_body') : t('admin.devices.revoke_body', { child: device.childName || t('admin.devices.unknown_child') }),
-      confirmLabel: pc ? t('admin.devices.pc_revoke') : t('admin.devices.revoke'), danger: true, needsPc: true
-    });
-    if (confirmed && !isBusy(`device:${device.id}`)) await act(`device:${device.id}`, '/api/admin/devices/revoke', device.id, pc ? 'admin.devices.pc_revoked' : 'admin.devices.revoked', refresh);
+    await revokeDevice(device);
+    refresh();
   }
 
   function render(list, refresh) {
@@ -94,7 +87,7 @@ function devicesCard() {
         ], [
           d.status === 'pending' ? el('button', {
             type: 'button', class: 'btn btn-small', 'data-needs-pc': true,
-            onClick: () => act(`device:${d.id}`, '/api/admin/devices/approve', d.id, 'admin.devices.approved', refresh)
+            onClick: () => approve(d, refresh)
           }, t('admin.devices.approve')) : null,
           el('button', {
             type: 'button', class: 'btn btn-small', 'data-needs-pc': true,

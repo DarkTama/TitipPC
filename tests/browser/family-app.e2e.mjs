@@ -304,6 +304,33 @@ try {
   check('dashboard Pengaturan: no permanent gold button, and Simpan hides until a field changes', dashFacts.gold === 0 && dashFacts.hiddenSave === true, JSON.stringify(dashFacts));
   await admin.evalJs(`document.querySelector('.pill[data-jump=telegram]').click()`);
   check('dashboard Pengaturan: a pill opens its closed group, and the choice is remembered on this device', await admin.until(`document.querySelector('#grp-telegram .group-toggle').getAttribute('aria-expanded') === 'true' && JSON.parse(localStorage.getItem('pc.settings.groups')).telegram === true`, 3000) === true);
+  // One group = one panel: the heading, the hint and every card are descendants of one bordered container.
+  const panels = JSON.parse(await admin.evalJs(`JSON.stringify([...document.querySelectorAll('.settings-block')].map(b => {
+    const cs = getComputedStyle(b); const open = b.querySelector('.group-toggle').getAttribute('aria-expanded') === 'true';
+    return { id: b.dataset.group, open, border: parseFloat(cs.borderTopWidth), radius: parseFloat(cs.borderTopLeftRadius),
+      toggleBorder: parseFloat(getComputedStyle(b.querySelector('.group-toggle')).borderTopWidth),
+      cards: b.querySelectorAll('.group-body .card').length, hintInside: Boolean(b.querySelector('.group-body .group-hint')),
+      closedHeight: open ? 0 : Math.round(b.getBoundingClientRect().height), bodyHidden: b.querySelector('.group-body').hidden };
+  }))`));
+  const strayCards = await admin.evalJs(`[...document.querySelectorAll('#view .card, #view .settings-pills ~ * > .card')].filter(c => !c.closest('.settings-block')).length`);
+  check('dashboard Pengaturan: each group is ONE bordered panel; no card sits outside a panel',
+    panels.length === 8 && panels.every((p) => p.border >= 1 && p.radius >= 12 && p.toggleBorder === 0 && (!p.open || p.hintInside)) && strayCards === 0, JSON.stringify(panels) + ' stray=' + strayCards);
+  check('dashboard Pengaturan: open groups hold their cards inside the panel; a closed panel is just the heading row',
+    panels.filter((p) => p.open && ['time', 'phones'].includes(p.id)).every((p) => p.cards >= 2)
+    && panels.filter((p) => !p.open).every((p) => p.bodyHidden && p.closedHeight <= 96), JSON.stringify(panels));
+  const order = await admin.evalJs(`[...document.querySelectorAll('#grp-phones .group-body .card')].map(c => c.getAttribute('aria-labelledby'))`);
+  check('dashboard Pengaturan: "HP & chat" lists the linked phones first', Array.isArray(order) && /devices/.test(order[0] || ''), JSON.stringify(order));
+  // Scroll-spy: the pill of the group at the top is gold with aria-current; clicking a pill and scrolling by hand both move it.
+  const activePill = () => admin.evalJs(`JSON.stringify([...document.querySelectorAll('.settings-pills .pill[aria-current="true"]')].map(p => p.dataset.jump))`);
+  await admin.evalJs(`document.querySelector('.pill[data-jump=time]').click()`);
+  check('dashboard Pengaturan: clicking a pill makes it the active one (aria-current, gold)',
+    await admin.until(`JSON.stringify([...document.querySelectorAll('.pill[aria-current="true"]')].map(p => p.dataset.jump)) === '["time"]'`, 3000) === true
+    && (await admin.evalJs(`(() => { const on = getComputedStyle(document.querySelector('.pill[aria-current="true"]')).backgroundColor; const off = getComputedStyle(document.querySelector('.pill:not([aria-current])')).backgroundColor; return on !== off; })()`)) === true, await activePill());
+  await sleep(1500); // the jump settles; from here the page decides
+  const scrollNote = await admin.evalJs(`(() => { const before = scrollY; window.scrollTo({ top: document.getElementById('grp-pin').getBoundingClientRect().top + window.scrollY - 80, behavior: 'instant' }); return before + '->' + scrollY + ' scrollingElement=' + document.scrollingElement.tagName + ' bodyOverflow=' + getComputedStyle(document.body).overflowY + ' htmlOverflow=' + getComputedStyle(document.documentElement).overflowY; })()`);
+  check('dashboard Pengaturan: after scrolling to another group, its pill is the only active one',
+    await admin.until(`JSON.stringify([...document.querySelectorAll('.pill[aria-current="true"]')].map(p => p.dataset.jump)) === '["pin"]'`, 4000) === true,
+    scrollNote + ' ' + await activePill() + ' ' + await admin.evalJs(`JSON.stringify({ y: scrollY, h: document.documentElement.scrollHeight, ih: innerHeight, pin: document.getElementById('grp-pin').getBoundingClientRect().top, pillsTop: document.querySelector('.settings-pills').getBoundingClientRect().bottom })`));
   const quiet = JSON.parse(await admin.evalJs(`(() => { const row = document.querySelector('.quiet-row'); const ins = [...row.querySelectorAll('input[type=time]')]; const r = ins.map(i => i.getBoundingClientRect()); return JSON.stringify({ n: ins.length, labels: ins.map(i => i.getAttribute('aria-label')), sameRow: Math.abs(r[0].top - r[1].top) < 2 && r[0].right <= r[1].left, name: row.querySelector('.field-label').textContent }); })()`));
   check('dashboard: the quiet-hours row has two labelled time inputs on one row', quiet.n === 2 && quiet.sameRow && quiet.labels.every((l) => /jam tenang/i.test(l)) && quiet.labels[0] !== quiet.labels[1], JSON.stringify(quiet));
   await admin.evalJs(`(() => { const row = document.querySelector('.quiet-row'); const [a, b] = row.querySelectorAll('input[type=time]'); a.value = '20:15'; b.value = '05:45'; a.dispatchEvent(new Event('input', { bubbles: true })); b.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('set-quiet-save').click(); })()`);
@@ -437,6 +464,19 @@ try {
       Boolean(await admin.until(`location.pathname === '/chat' && location.hash.startsWith('#/c/')`, 15000)), await admin.evalJs('location.href'));
     const adikConv = db.prepare(`SELECT c.id FROM chat_conv c JOIN chat_member m ON m.conv_id=c.id JOIN chat_person p ON p.id=m.person_id WHERE c.kind='direct' AND p.ref='S-ADIK'`).get()?.id;
     check('beranda: that conversation is the direct one with Adik', (await admin.evalJs('location.hash')) === '#/c/' + adikConv, `${await admin.evalJs('location.hash')} vs ${adikConv}`);
+    await phoneC.goto('about:blank', 300); // its phone is revoked below; its old socket would be refused (expected)
+    // Cabut on Beranda: the same confirm sheet and endpoint as Settings; the line refreshes afterwards.
+    await admin.goto('about:blank', 300);
+    await admin.goto(O + '/admin', 3500);
+    const cabutSel = `[...document.querySelectorAll('.child-card')].find(c => /Adik/.test(c.querySelector('.child-name').textContent))?.querySelector('.child-phone [data-revoke]')`;
+    check('beranda: an active phone has a red-outline "Cabut" button, 44 px high',
+      Boolean(await admin.until(`Boolean(${cabutSel})`, 12000)) && (await admin.evalJs(`(() => { const b = ${cabutSel}; const r = b.getBoundingClientRect(); return b.classList.contains('btn-danger-outline') && Math.round(r.height) >= 44 && !b.disabled; })()`)) === true);
+    await admin.evalJs(`${cabutSel}.click()`);
+    check('beranda: Cabut asks first (confirm sheet naming the phone)', Boolean(await admin.until(`/HP Lima/.test(document.querySelector('[role=dialog], dialog, .sheet')?.innerText || '')`, 4000)));
+    await press(admin, '/^Cabut$/');
+    check('beranda: confirming calls /api/admin/devices/revoke with that phone\'s id',
+      Boolean(await (async () => { for (let i = 0; i < 30; i++) { if (dash.state.calls.some((c) => c.path === '/api/admin/devices/revoke' && c.body.id === idLima)) return true; await sleep(200); } return false; })()));
+    check('beranda: the phone line refreshes (HP Lima is gone from Adik)', Boolean(await admin.until(`!${cabutSel} && ![...document.querySelectorAll('.child-card')].some(c => /Adik/.test(c.innerText) && /HP: HP Lima/.test(c.innerText))`, 12000)));
     dash.state.real = false;
   }
 

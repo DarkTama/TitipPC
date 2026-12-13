@@ -663,5 +663,7 @@
   "admin.settings.sum.loading": "Loading…",
   "admin.lock.logoff_confirm_btn": "Yes, force sign-out",
   "admin.home.lock_unavailable": "Lock is not available yet: the child's session has not been read. Wait a few seconds.",
-  "admin.editor.summary": "Until {to}, {minutes} minutes (from {from})"
+  "admin.editor.summary": "Until {to}, {minutes} minutes (from {from})",
+  "admin.r5a.revoke_offline_pc": "Revoke needs the PC: it is offline right now.",
+  "admin.r5a.revoke_offline_vps": "Revoke needs the VPS link: the VPS is offline right now."
 }

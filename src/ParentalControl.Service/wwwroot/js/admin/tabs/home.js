@@ -11,6 +11,7 @@ import { openSheet } from '/assets/js/components/sheet.js';
 import { api } from '/assets/js/admin/api.js';
 import { store } from '/assets/js/admin/store.js';
 import { applyOnline, isBusy, noChildren, runAction, skeleton } from '/assets/js/admin/ui.js';
+import { revokeDevice } from '/assets/js/admin/tabs/device-actions.js';
 import { openLockSheet } from '/assets/js/admin/tabs/lock-sheet.js';
 import { actionRows, sessionIdOf, chatHref, chatTarget, pendingPhones, phoneLine } from '/assets/js/admin/tabs/home-model.js';
 
@@ -185,7 +186,7 @@ function turnStrip(board, rows) {
 
 // What the VPS knows: whether it is paired and its device list. The server decides; nothing is kept here
 // beyond the last answer, which only shows until the next one.
-const vps = { enabled: false, devices: null, loadedAt: 0, loading: false };
+const vps = { enabled: false, connected: false, devices: null, loadedAt: 0, loading: false };
 const VPS_EVERY_MS = 8000;
 
 async function loadVps(onChange) {
@@ -197,6 +198,7 @@ async function loadVps(onChange) {
     let devices = enabled ? vps.devices : null;
     if (enabled && status.connected) devices = await api('/api/admin/devices');
     vps.enabled = enabled;
+    vps.connected = enabled && !!status.connected;
     vps.devices = Array.isArray(devices) ? devices : null;
   } catch (e) {
     // Offline or failed: the last list stays until a load works again.
@@ -274,11 +276,27 @@ function phoneRow(device, onDone) {
       }, t('admin.action.decline'))));
 }
 
+// "Cabut" for one active phone: the same confirm sheet and endpoint as Settings. It needs the PC (the
+// call goes through it) and the VPS link (the phone lives there); the reason shows as the tooltip and the
+// accessible description while it is disabled.
+function revokeButton(device) {
+  const reason = !store.online ? t('admin.r5a.revoke_offline_pc') : !vps.connected ? t('admin.r5a.revoke_offline_vps') : null;
+  return el('button', {
+    type: 'button', class: 'btn btn-small btn-danger-outline', 'data-needs-pc': true, 'data-focus': `revoke:${device.id}`,
+    'data-revoke': device.id, disabled: !!reason, title: reason, 'aria-label': `${t('admin.devices.revoke')}: ${device.name}`,
+    onClick: async () => { if (await revokeDevice(device)) await refreshPhones(); }
+  }, t('admin.devices.revoke'));
+}
+
 // The phone line of a child card: its phone, a request waiting (jumps to that row) or nothing yet.
 function phoneLineNode(child) {
   const line = phoneLine(child, vps.devices, vps.enabled);
   if (line.state === 'hidden') return null;
-  if (line.state === 'active') return el('div', { class: 'child-phone is-active' }, t('admin.home.phone_active', { device: line.device }));
+  if (line.state === 'active') {
+    return el('div', { class: 'child-phone is-active' },
+      el('span', { class: 'child-phone-text' }, t('admin.home.phone_active', { device: line.device })),
+      line.devices.map(revokeButton));
+  }
   if (line.state === 'pending') {
     return el('div', { class: 'child-phone is-pending' },
       // Plain text: the box above ("Perlu tindakan") has the action; a second look-alike link only confused.
@@ -512,7 +530,7 @@ function signatureOf({ children, requests, others, events, board, turns, wrapUp,
     ...turns.map(turn => `turn:${turn.id}`),
     ...others.flatMap(s => [`message:${s.username}`, `lock:${s.sessionId}`, `logoff:${s.sessionId}`])
   ];
-  return JSON.stringify([children, requests, others, events, board, turns, wrapUp, phones, phoneDevices, vpsEnabled,
+  return JSON.stringify([children, requests, others, events, board, turns, wrapUp, phones, phoneDevices, vpsEnabled, store.online, vps.connected,
     store.settings?.viaVps, store.settings?.chatEnabled, vpsOutage, keys.filter(isBusy)]);
 }
 

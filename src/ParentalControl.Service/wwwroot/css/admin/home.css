@@ -98,5 +98,7 @@
 
 /* Phone line on a child card */
 .child-phone { color: var(--fg); font-size: 14px; overflow-wrap: anywhere; }
+.child-phone.is-active { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.child-phone-text { flex: 1 1 160px; min-width: 0; }
 .child-phone.is-none { color: var(--fg-muted); }
 .link-btn { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration: underline; cursor: pointer; }
