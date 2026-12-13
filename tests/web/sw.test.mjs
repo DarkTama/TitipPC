@@ -210,3 +210,26 @@ test('a Mendesak push stays on screen until tapped; Penting and normal pushes do
   assert.equal(sw.shown[1].options.tag, 'conv-3');
   assert.equal(sw.shown[2].options.requireInteraction, undefined);
 });
+
+test('every push renotifies (a replaced notice still sounds) and vibrates per level', async () => {
+  const sw = await importWorker();
+  const send = async (payload) => {
+    const push = fire(sw, 'push', { data: { json: () => payload } });
+    await push.settled();
+    return sw.shown[sw.shown.length - 1].options;
+  };
+  const normal = await send({ title: 'A', body: 'x', tag: 'conv-3', url: '/' });
+  const important = await send({ title: 'A', body: 'x', tag: 'conv-3', url: '/', level: 'important' });
+  const urgent = await send({ title: 'A', body: 'x', tag: 'conv-3', url: '/', level: 'urgent', msgId: 4 });
+  const test = await send({ title: 'T', body: 'x', tag: 'pcchat-test', url: '/' });
+  const bare = await send({ title: 'B' });
+  for (const o of [normal, important, urgent, test, bare]) {
+    assert.equal(o.renotify, true);
+    assert.ok(o.tag);
+    assert.ok(Array.isArray(o.vibrate) && o.vibrate.length >= 3);
+  }
+  const total = (o) => o.vibrate.reduce((a, b) => a + b, 0);
+  assert.ok(total(normal) < total(important) && total(important) < total(urgent));
+  assert.equal(urgent.requireInteraction, true);
+  assert.equal(normal.requireInteraction, undefined);
+});

@@ -73,6 +73,12 @@ sw.addEventListener('fetch', (event) => {
   // 'network': no respondWith, so the browser goes to the network as usual.
 });
 
+function vibrateFor(level) {
+  if (level === 'urgent') return [400, 150, 400, 150, 400];
+  if (level === 'important') return [300, 120, 300];
+  return [150, 80, 150];
+}
+
 sw.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -88,6 +94,10 @@ sw.addEventListener('push', (event) => {
     badge: BRAND.icon192,
     data: { url: typeof data.url === 'string' && data.url ? data.url : '/' },
   };
+  // A tag replaces the notice of the same chat; without renotify that swap is silent, so every new message
+  // sounds and vibrates. Penting/Mendesak get a longer pattern.
+  options.renotify = true;
+  options.vibrate = vibrateFor(data.level);
   // Mendesak stays on screen until it is tapped (and is not replaced by the next message of the chat).
   if (data.level === 'urgent') {
     options.requireInteraction = true;

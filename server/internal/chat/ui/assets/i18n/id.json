@@ -127,5 +127,8 @@
   "chat.unread": "{n} belum dibaca",
   "chat.yesterday": "Kemarin",
   "chat.you": "Kamu",
-  "chat.done": "Selesai"
+  "chat.done": "Selesai",
+  "chat.r6.sound_title": "Suara pesan",
+  "chat.r6.sound_label": "Bunyikan suara untuk pesan baru",
+  "chat.r6.sound_hint": "Bunyi lembut saat pesan masuk di chat lain atau saat jendela ini di latar belakang. Pengaturan ini disimpan di perangkat ini."
 }

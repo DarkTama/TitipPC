@@ -2,9 +2,10 @@ import { el, clear } from '../dom.js';
 import { t } from '../i18n.js';
 import { BRAND } from '../brand.js';
 import { settingsSectionList } from '../registry.js';
-import { notificationsPlan, pushState, pushSupported, currentSubscription, enablePush, disablePush, testPush } from '../push.js';
+import { notificationsPlan, isPcSession, pushState, pushSupported, currentSubscription, enablePush, disablePush, testPush } from '../push.js';
 import { isStandalone, isIOSDevice } from '../install.js';
 import { openSheet, toast } from './sheet.js';
+import { soundOn, setSoundOn } from '../sound.js';
 
 const HIDE_KEY = 'pc.hidePreview';
 
@@ -124,6 +125,19 @@ export function openSettings(ctx) {
     } else {
       await buildPush();
     }
+
+    // Suara pesan: per device (localStorage). A PC session also tells the server, because the Agent that draws the
+    // cards in the corner of the screen cannot read this page's storage.
+    body.append(
+      section(
+        t('chat.r6.sound_title'),
+        el('label', { class: 'check' }, el('input', { type: 'checkbox', role: 'switch', id: 'msg-sound', checked: soundOn(win.localStorage), onchange: (e) => {
+          setSoundOn(win.localStorage, e.target.checked);
+          if (isPcSession(ctx.kindCtx && ctx.kindCtx.me && ctx.kindCtx.me())) ctx.api.sound(e.target.checked).catch(() => {});
+        } }), el('span', { text: t('chat.r6.sound_label') })),
+        el('p', { class: 'muted', text: t('chat.r6.sound_hint') }),
+      ),
+    );
 
     const inst = ctx.installNode ? ctx.installNode(true) : null;
     if (inst) body.append(section(t('chat.install.title'), inst));

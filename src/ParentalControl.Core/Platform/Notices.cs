@@ -5,6 +5,7 @@ namespace ParentalControl.Core.Platform;
 /// <summary>One quiet card for the corner of a child's screen. Names are the wire names of the agent status.</summary>
 /// <param name="kind">info (6 s), warning (10 s) or sticky (until closed).</param>
 /// <param name="action">"chat" opens the family chat (at convId when it has one); null does nothing.</param>
+/// <param name="mute">The person switched "Suara pesan" off: a chat card then stays silent.</param>
 public sealed record AgentNotice(
     string id,
     string kind,
@@ -13,7 +14,8 @@ public sealed record AgentNotice(
     string? action = null,
     long convId = 0,
     long msgId = 0,
-    string? sender = null);
+    string? sender = null,
+    bool mute = false);
 
 public static class NoticeKinds
 {
@@ -106,7 +108,7 @@ public static class AgentNoticeQueue
 }
 
 /// <summary>
-/// The one entry point for every popup the Service shows a child. It is always a quiet card (no focus, no sound, nothing on top of
+/// The one entry point for every popup the Service shows a child. It is always a quiet card (no focus, nothing on top of the work; it plays only a Windows sound, see NoticeRules.SoundFor, and nothing on top of
 /// the work). When the Agent is not up yet the notice is queued and the Agent is started in that session: the card shows when the
 /// Agent first polls (a notice nobody takes within <see cref="AgentNoticeQueue.Stale"/> is dropped).
 /// The Windows message box is the last resort for one case only: a notice the caller waits for (a logoff or lock follows) that the
@@ -155,6 +157,9 @@ public static class NoticeRouter
     }
 }
 
+/// <summary>The sound of a card: none, the soft notification sound, or the exclamation.</summary>
+public enum NoticeSound { None, Soft, Alert }
+
 /// <summary>What the Agent does with the cards, as plain functions so they can be checked without a screen.</summary>
 public static class NoticeRules
 {
@@ -170,6 +175,16 @@ public static class NoticeRules
         if (!(p.Equals("msedge", StringComparison.OrdinalIgnoreCase) || p.Equals("chrome", StringComparison.OrdinalIgnoreCase)
               || p.Equals("firefox", StringComparison.OrdinalIgnoreCase))) return false;
         return appNames.Any(n => !string.IsNullOrWhiteSpace(n) && windowTitle.Contains(n.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>
+    /// Which Windows sound a new card plays. Every card sounds: a soft one for chat and info cards, the exclamation for warnings and
+    /// sticky cards. A chat card is silent in chat quiet hours or when "Suara pesan" is off; a time warning (not chat) always sounds.
+    /// </summary>
+    public static NoticeSound SoundFor(string kind, bool isChat, bool quiet, bool soundOn)
+    {
+        if (isChat && (quiet || !soundOn)) return NoticeSound.None;
+        return kind is NoticeKinds.Warning or NoticeKinds.Sticky ? NoticeSound.Alert : NoticeSound.Soft;
     }
 
     /// <summary>The one line shown for a conversation: the message itself, or "3 pesan baru dari DarkTama" after a merge.</summary>

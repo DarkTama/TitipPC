@@ -127,5 +127,8 @@
   "chat.unread": "{n} unread",
   "chat.yesterday": "Yesterday",
   "chat.you": "You",
-  "chat.done": "Done"
+  "chat.done": "Done",
+  "chat.r6.sound_title": "Message sound",
+  "chat.r6.sound_label": "Play a sound for new messages",
+  "chat.r6.sound_hint": "A soft chime when a message arrives in another chat or while this window is in the background. This setting is kept on this device."
 }

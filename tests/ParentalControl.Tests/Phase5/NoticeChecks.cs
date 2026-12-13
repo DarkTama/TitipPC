@@ -31,6 +31,7 @@ internal static class NoticeChecks
             Queue();
             Merge();
             Foreground();
+            Sounds();
             Placement();
             ChatNotice();
         }
@@ -253,6 +254,32 @@ internal static class NoticeChecks
         Debug.Assert(stack.Remove("7") && stack.Hidden == 1 && !stack.Remove("7"), "Closing one brings an older one back");
     }
 
+    private static void PhoneRemaining()
+    {
+        var limit = new LimitConfig { DailyMinutes = 300, ScheduleStart = new TimeOnly(8, 0), ScheduleEnd = new TimeOnly(19, 19) };
+        var evening = new TimeSpan(18, 49, 57);
+        Debug.Assert(ParentalControl.Service.Chat.SnapshotBuilder.RemainingMinutes(4 * 60 + 26, limit, evening) == 29, "The phone shows the window-limited 29 min, like the widget");
+        Debug.Assert(ParentalControl.Service.Chat.SnapshotBuilder.RemainingMinutes(4 * 60 + 26, limit, evening) == EffectiveRemaining.Seconds(4 * 60 + 26, 0, limit, evening) / 60, "Same function as the widget");
+        Debug.Assert(ParentalControl.Service.Chat.SnapshotBuilder.RemainingMinutes(20, limit, new TimeSpan(10, 0, 0)) == 20, "The allowance runs out first: the allowance");
+        Debug.Assert(ParentalControl.Service.Chat.SnapshotBuilder.RemainingMinutes(120, limit, new TimeSpan(20, 0, 0)) == 0, "Outside the window: 0");
+        Debug.Assert(ParentalControl.Service.Chat.SnapshotBuilder.RemainingMinutes(120, null, evening) == 120, "No limit: the allowance");
+    }
+
+    private static void Sounds()
+    {
+        PhoneRemaining();
+        const string info = NoticeKinds.Info, warn = NoticeKinds.Warning, sticky = NoticeKinds.Sticky;
+        Debug.Assert(NoticeRules.SoundFor(info, isChat: true, quiet: false, soundOn: true) == NoticeSound.Soft, "A chat card plays the soft sound");
+        Debug.Assert(NoticeRules.SoundFor(info, true, quiet: true, soundOn: true) == NoticeSound.None, "No chat sound in quiet hours");
+        Debug.Assert(NoticeRules.SoundFor(info, true, false, soundOn: false) == NoticeSound.None, "Suara pesan off silences chat cards");
+        Debug.Assert(NoticeRules.SoundFor(info, true, true, false) == NoticeSound.None, "Quiet and off: silent");
+        Debug.Assert(NoticeRules.SoundFor(info, isChat: false, quiet: false, soundOn: true) == NoticeSound.Soft, "An info card of the system is soft");
+        Debug.Assert(NoticeRules.SoundFor(warn, false, false, true) == NoticeSound.Alert, "A time warning plays the exclamation");
+        Debug.Assert(NoticeRules.SoundFor(sticky, false, false, true) == NoticeSound.Alert, "A sticky card plays the exclamation");
+        Debug.Assert(NoticeRules.SoundFor(warn, false, quiet: true, soundOn: false) == NoticeSound.Alert, "Time warnings always sound: quiet hours and the chat setting do not apply");
+        Debug.Assert(NoticeRules.SoundFor(sticky, false, true, false) == NoticeSound.Alert, "Sticky cards always sound");
+    }
+
     private static void Foreground()
     {
         string[] names = ["Keluarga"];
@@ -297,6 +324,11 @@ internal static class NoticeChecks
 
         Debug.Assert(ChatNotices.Handle(Notice(kid.Sid), out var shown) && shown, "A notice for a signed-in child is shown");
         Debug.Assert(queued.Count == 1 && queued[0].Session == 4 && queued[0].Notice is { kind: "info", title: "Eka", text: "Halo", action: "chat", convId: 5, msgId: 11, sender: "Eka" }, "Info card with the chat action");
+
+        Debug.Assert(!queued[0].Notice.mute, "Sound is on unless the notice says mute");
+        ChatNotices.Handle(JsonSerializer.SerializeToElement(new { msgId = 21L, convId = 5L, from = "Eka", text = "Diam", sid = kid.Sid, mute = true }), out shown);
+        Debug.Assert(shown && queued.Count == 2 && queued[1].Notice.mute, "mute from the VPS reaches the card");
+        queued.RemoveAt(1);
 
         signedIn = null;
         ChatNotices.Handle(Notice(kid.Sid, 12), out shown);
