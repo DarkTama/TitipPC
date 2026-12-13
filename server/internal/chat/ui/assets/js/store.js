@@ -195,6 +195,29 @@ export function createStore({ outbox = null } = {}) {
       });
     },
 
+    // The admin cleared history: drop messages (what "all") or only their photos (what "photos")
+    // created before `before` (0: everything). The thread then shows the messages that are left,
+    // and "Foto sudah dihapus" in place of removed photos.
+    applyPurge(frame) {
+      const c = convs.get(frame.conv);
+      if (!c) return;
+      const hit = (m) => !frame.before || m.createdAt < frame.before;
+      if (frame.what === 'photos') {
+        for (const m of c.msgs) {
+          if (m.kind === 'image' && !m.deleted && m.imageId && hit(m)) {
+            m.imageId = '';
+            m.imageDeleted = true;
+          }
+        }
+      } else {
+        c.msgs = c.msgs.filter(m => !hit(m));
+        if (!c.msgs.length) c.more = false;
+        c.lastMsgId = c.msgs.length ? c.msgs[c.msgs.length - 1].id : c.lastMsgId;
+        if (c.myRead >= c.lastMsgId) c.unread = 0;
+      }
+      emit();
+    },
+
     applyCard(frame) {
       const c = convs.get(frame.conv);
       if (!c) return;

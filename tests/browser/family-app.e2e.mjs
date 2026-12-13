@@ -344,6 +344,47 @@ try {
   check('dashboard: history kept is labelled "Simpan riwayat chat selama"', JSON.parse(ret).label === 'Simpan riwayat chat selama', ret);
   await admin.evalJs(`(() => { const s = document.getElementById('set-retention'); s.value = '6'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); // a choice: saved at once, no button
   check('dashboard: saving how long history is kept round-trips through the VPS', await admin.until(`fetch('/api/chat/admin/settings').then(r => r.json()).then(j => j.retentionMonths === 6 ? 'yes' : '')`, 8000) === 'yes');
+  // ---- History & storage: photo retention, the storage bar, "Hapus sekarang", the placeholder ----
+  const kidId = db.prepare(`SELECT id FROM chat_person WHERE role='child' AND ref='S-KAKAK'`).get().id;
+  const photoId = randomBytes(16).toString('hex');
+  const oldAt = now() - 100 * 86400;
+  db.prepare(`INSERT INTO chat_image(id, conv_id, uploader_id, mime, bytes, thumb_bytes, w, h, created_at, attached_at) VALUES(?,?,?,?,?,?,?,?,?,?)`).run(photoId, direct, kidId, 'image/jpeg', 2048, 512, 8, 8, oldAt, oldAt);
+  db.prepare(`INSERT INTO chat_msg(conv_id, sender_id, kind, body, image_id, created_at) VALUES(?,?,?,?,?,?)`).run(direct, kidId, 'image', 'foto lama', photoId, oldAt);
+  await kid.goto('about:blank', 300);
+  await kid.goto(O + '/chat#/c/' + direct, 3000);
+  check('photo: the child sees the photo message before the clear', Boolean(await kid.until(`document.querySelector('.msg.kind-image') && document.body.innerText.includes('foto lama')`, 6000)));
+  await admin.goto('about:blank', 300);
+  await admin.goto(O + '/admin/dash#/pengaturan', 3500);
+  await admin.until(`Boolean(document.getElementById('set-photo-retention'))`, 8000);
+  await admin.evalJs(`document.querySelector('.pill[data-jump=history]').click()`);
+  const photoOpts = JSON.parse(await admin.evalJs(`JSON.stringify({ label: document.querySelector('label[for=set-photo-retention]')?.textContent, opts: [...document.getElementById('set-photo-retention').options].map(o => o.value) })`));
+  check('photo: "Simpan foto selama" offers every option while messages are kept 6 months', photoOpts.label === 'Simpan foto selama' && photoOpts.opts.join() === 'same,1w,2w,1m,3m', JSON.stringify(photoOpts));
+  await admin.evalJs(`(() => { const s = document.getElementById('set-retention'); s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  check('photo: with messages kept 1 month the 3-month photo option is hidden', await admin.until(`[...document.getElementById('set-photo-retention').options].map(o => o.value).join() === 'same,1w,2w,1m' ? 'yes' : ''`, 5000) === 'yes');
+  await admin.until(`fetch('/api/chat/admin/settings').then(r => r.json()).then(j => j.retentionMonths === 1 ? 'yes' : '')`, 8000);
+  await sleep(600); // the first save must finish: one save at a time
+  await admin.evalJs(`(() => { const s = document.getElementById('set-photo-retention'); s.value = '2w'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  check('photo: the preview says how many photos will go and how big', Boolean(await admin.until(`/^1 foto akan dihapus \\(/.test(document.querySelector('#set-photo-retention').closest('.settings-group').querySelector('[role=status]')?.textContent || '')`, 6000)));
+  check('photo: the choice is saved on the VPS and the summary names it', await admin.until(`fetch('/api/chat/admin/settings').then(r => r.json()).then(j => j.retentionMonths === 1 && j.photoRetention === '2w' ? 'yes' : '')`, 8000) === 'yes'
+    && Boolean(await admin.until(`/^Riwayat 1 bln · Foto 2 mgg · \\d+% terpakai$/.test(document.querySelector('#grp-history .group-summary')?.textContent || '')`, 5000)), await admin.evalJs(`document.querySelector('#grp-history .group-summary')?.textContent`));
+  const bar = JSON.parse(await admin.evalJs(`(() => { const b = document.querySelector('#grp-history .storage-bar'); const line = document.querySelector('#grp-history .storage-line')?.textContent || ''; return JSON.stringify({ role: b?.getAttribute('role'), label: b?.getAttribute('aria-label'), now: Number(b?.getAttribute('aria-valuenow')), line, fill: b?.firstChild.style.width }); })()`));
+  const barNums = /^Terpakai (\d+)% · (\d+)% kosong$/.exec(bar.line);
+  check('storage bar: a meter with a label, whose fill and text say the same used share', bar.role === 'meter' && Boolean(bar.label) && Boolean(barNums) && Number(barNums[1]) === bar.now && Number(barNums[1]) + Number(barNums[2]) === 100 && bar.fill === bar.now + '%', JSON.stringify(bar));
+  const clearUi = JSON.parse(await admin.evalJs(`JSON.stringify({ btn: document.getElementById('set-clear-go')?.className, h: document.getElementById('set-clear-go')?.getBoundingClientRect().height, where: [...document.getElementById('set-clear-where').options].map(o => o.textContent) })`));
+  check('clear: the card lists "Semua percakapan" and the conversations by the names the chat shows, with a red-outline 44 px button', clearUi.where[0] === 'Semua percakapan' && clearUi.where.some((n) => n.includes('Kakak')) && /btn-danger-outline/.test(clearUi.btn) && clearUi.h >= 44, JSON.stringify(clearUi));
+  await admin.evalJs(`(() => { const w = document.getElementById('set-clear-what'); w.value = 'photos'; w.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  check('clear: the preview shows the counts before anything happens', Boolean(await admin.until(`/^Akan dihapus: 1 foto \\(/.test(document.getElementById('set-clear-preview')?.textContent || '') && !document.getElementById('set-clear-go').disabled`, 6000)), await admin.evalJs(`document.getElementById('set-clear-preview')?.textContent + ' disabled=' + document.getElementById('set-clear-go').disabled`));
+  check('clear: nothing is deleted by previewing', db.prepare(`SELECT COUNT(*) n FROM chat_image WHERE id=?`).get(photoId).n === 1);
+  await admin.evalJs(`document.getElementById('set-clear-go').click()`);
+  check('clear: the confirm step repeats the counts and still nothing is deleted', Boolean(await admin.until(`/^Akan dihapus: 1 foto \\(/.test(document.getElementById('set-clear-confirm-counts')?.textContent || '')`, 5000))
+    && db.prepare(`SELECT COUNT(*) n FROM chat_image WHERE id=?`).get(photoId).n === 1);
+  await admin.evalJs(`document.getElementById('set-clear-confirm').click()`);
+  check('clear: photos only, everything: the photo is gone and the message stays', Boolean(await waitFor(() => db.prepare(`SELECT COUNT(*) n FROM chat_image WHERE id=?`).get(photoId).n === 0, 8000))
+    && db.prepare(`SELECT COUNT(*) n FROM chat_msg WHERE conv_id=? AND kind='image' AND body='foto lama' AND image_id IS NULL`).get(direct).n === 1);
+  check('clear: the open chat shows "Foto sudah dihapus" without a reload', Boolean(await kid.until(`[...document.querySelectorAll('.msg.kind-image [data-photo-deleted]')].some(n => n.textContent.includes('Foto sudah dihapus')) && document.body.innerText.includes('foto lama')`, 6000)));
+  check('clear: one "chat.clear" audit row with counts only', db.prepare(`SELECT detail FROM audit WHERE action='chat.clear'`).all().map((r) => r.detail).join('|') === `what=photos conv=0 range=all msgs=0 imgs=1 bytes=2560`, JSON.stringify(db.prepare(`SELECT detail FROM audit WHERE action='chat.clear'`).all()));
+  check('clear: a request for the removed photo is 404 or 410, never 500', [404, 410].includes(await kid.evalJs(`fetch('/api/chat/img/${photoId}').then(r => r.status)`)));
+  check('clear: a child cannot clear (403)', (await kid.evalJs(`fetch('/api/chat/admin/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: 'all', conv: 0, range: 'all' }) }).then(r => r.status)`)) === 403);
   check('dashboard: each setting has one control (no chat on/off, admin-name or device list twin in the chat app)', await admin.evalJs(`document.querySelectorAll('#set-admin-name').length === 1 && document.querySelectorAll('#set-chat-enabled-label').length === 1`) === true);
   lanMode.on = true; // the PC now says: not through the VPS
   await admin.goto('about:blank', 300);

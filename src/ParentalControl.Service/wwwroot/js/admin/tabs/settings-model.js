@@ -1,3 +1,5 @@
+import { historySummary } from './settings-chat-model.js';
+
 // The Settings page as data: which group each setting belongs to, in the order shown. No DOM, so a
 // node test can check that every setting sits in exactly one group (one control per setting).
 //
@@ -11,7 +13,7 @@ export const GROUPS = Object.freeze([
   { id: 'phones', title: 'admin.grp.phones.title', hint: 'admin.grp.phones.hint', items: ['devices', 'chatEnabled', 'link', 'vpsAlert'] },
   { id: 'quiet', title: 'admin.grp.quiet.title', hint: 'admin.grp.quiet.hint', items: ['quietHours'], vps: true },
   { id: 'pin', title: 'admin.grp.pin.title', hint: 'admin.grp.pin.hint', items: ['pin'], vps: true },
-  { id: 'history', title: 'admin.grp.history.title', hint: 'admin.grp.history.hint', items: ['retention', 'storage'], vps: true },
+  { id: 'history', title: 'admin.grp.history.title', hint: 'admin.grp.history.hint', items: ['retention', 'storage', 'clear'], vps: true },
   { id: 'telegram', title: 'admin.grp.telegram.title', hint: 'admin.grp.telegram.hint', items: ['telegram'] },
   { id: 'security', title: 'admin.grp.security.title', hint: 'admin.grp.security.hint', items: ['passkeys', 'signOut'] },
 ]);
@@ -105,10 +107,7 @@ export function groupSummary(id, { settings, dashLang, childLang, theme, vps = {
       parts.push(t('admin.settings.sum.pin', { n: vps.pinned ?? 0, total: vps.pinTotal }));
       break;
     case 'history':
-      if (vps.retentionMonths === undefined) return '';
-      parts.push(t('admin.settings.sum.retention', { n: vps.retentionMonths }));
-      if (vps.freePercent !== undefined) parts.push(t('admin.settings.sum.storage', { free: Math.round(vps.freePercent) }));
-      break;
+      return historySummary(vps, t); // "Riwayat 3 bln · Foto 1 bln · 36% terpakai", built in settings-chat-model.js
     case 'telegram': {
       if (!s) return t('admin.settings.sum.loading');
       if (s.telegramConfigured === false) return t('admin.settings.sum.telegram_unset');

@@ -135,3 +135,24 @@ test('card frame updates the card state on the message', () => {
   store.applyCard({ conv: 7, msgId: 6, card: { kind: 'extra_time', state: 'approved', payload: {} } });
   assert.equal(store.find(7, 6).card.state, 'approved');
 });
+
+test('a purge frame drops messages or only their photos, without a reload', () => {
+  const store = createStore();
+  store.applyReady({ me: { personId: 2, role: 'child', name: 'Ayu' }, convs: [{ id: 5, kind: 'group', title: '', members: [], unread: 0, lastMsgId: 4 }] });
+  store.applyMsgs(5, [
+    { id: 1, conv: 5, sender: 2, kind: 'image', body: 'old', imageId: 'a'.repeat(32), createdAt: 100 },
+    { id: 2, conv: 5, sender: 2, kind: 'text', body: 'hi', createdAt: 150 },
+    { id: 3, conv: 5, sender: 2, kind: 'image', body: 'new', imageId: 'b'.repeat(32), createdAt: 900 },
+  ]);
+  store.applyPurge({ t: 'purge', conv: 5, what: 'photos', before: 500 });
+  const th = store.thread(5);
+  assert.equal(th.length, 3);
+  assert.equal(th[0].imageDeleted, true);
+  assert.equal(th[0].imageId, '');
+  assert.equal(th[2].imageDeleted, undefined);
+  store.applyPurge({ t: 'purge', conv: 5, what: 'all', before: 500 });
+  assert.deepEqual(store.thread(5).map(m => m.id), [3]);
+  store.applyPurge({ t: 'purge', conv: 5, what: 'all', before: 0 });
+  assert.equal(store.thread(5).length, 0);
+  store.applyPurge({ t: 'purge', conv: 99, what: 'all', before: 0 }); // an unknown conversation is ignored
+});

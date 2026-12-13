@@ -46,6 +46,7 @@
   "chat.error.unsupported": "This kind of message is not supported yet.",
   "chat.image.alt": "Photo",
   "chat.image.failed": "The photo could not be prepared.",
+  "chat.image.deleted": "Photo deleted",
   "chat.image.gone": "Photo not available",
   "chat.image.label": "Photo",
   "chat.image.open": "Open photo",

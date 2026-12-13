@@ -1,0 +1,5 @@
+/* History & storage: the photo setting, the storage line and the "Hapus sekarang" card. Tokens only. */
+.storage-line { margin: 0; color: var(--fg-strong); font-size: 14px; font-weight: 600; }
+.hint-warning { color: var(--warning); }
+.clear-preview { margin: 0; color: var(--fg-strong); }
+.clear-confirm-counts { margin: 0; color: var(--fg-strong); font-size: 18px; font-weight: 700; }

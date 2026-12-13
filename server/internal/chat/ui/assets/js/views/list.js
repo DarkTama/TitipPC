@@ -9,7 +9,7 @@ function preview(conv, store) {
   const last = th[th.length - 1];
   if (!last) return '';
   if (last.deleted) return t('chat.deleted');
-  if (last.kind === 'image') return t('chat.image.label');
+  if (last.kind === 'image') return t(last.imageDeleted ? 'chat.image.deleted' : 'chat.image.label');
   if (last.kind === 'text') return last.body.slice(0, 80);
   return '';
 }
