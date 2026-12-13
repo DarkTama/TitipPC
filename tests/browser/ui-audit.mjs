@@ -6,15 +6,14 @@
 // console and CSP problems each page printed. Based on family-app.e2e.mjs (same server, fake PC, real
 // dashboard files). The "LAN" dashboard is the same files served by a plain local http server (no VPS, no CSP).
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { createServer as httpServer } from 'node:http';
-import { tmpdir } from 'node:os';
 import { join, dirname, normalize, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { launch, sleep, findBrowser } from './cdp.mjs';
+import { launch, sleep, findBrowser, makeDir, trackProc, stopProc, cleanup } from './cdp.mjs';
 import { connectFakePC } from './fakepc.mjs';
 import { realDashboardPages } from './realdash.mjs';
 
@@ -32,7 +31,7 @@ const H = (s) => createHash('sha256').update(s).digest('hex');
 const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const now = () => Math.floor(Date.now() / 1000);
 
-const work = mkdtempSync(join(tmpdir(), 'pc-audit-'));
+const work = makeDir('audit');
 const exe = join(work, process.platform === 'win32' ? 'pcserver.exe' : 'pcserver');
 const data = join(work, 'data');
 mkdirSync(data);
@@ -42,8 +41,9 @@ const O = `https://localhost:${port}`;
 const LAN = `http://127.0.0.1:${lanPort}`;
 let server = null;
 const startServer = () => {
-  server = spawn(exe, [], { cwd: work, stdio: 'ignore', env: { ...process.env, PCS_DOMAIN: 'localhost', PCS_ORIGIN: O, PCS_TLS_MODE: 'dev',
-    PCS_HTTPS_ADDR: `127.0.0.1:${port}`, PCS_HTTP_ADDR: `127.0.0.1:${httpPort}`, PCS_DATA_DIR: data, PCS_TZ: 'Asia/Jakarta' } });
+  stopProc(server);
+  server = trackProc(spawn(exe, [], { cwd: work, stdio: 'ignore', env: { ...process.env, PCS_DOMAIN: 'localhost', PCS_ORIGIN: O, PCS_TLS_MODE: 'dev',
+    PCS_HTTPS_ADDR: `127.0.0.1:${port}`, PCS_HTTP_ADDR: `127.0.0.1:${httpPort}`, PCS_DATA_DIR: data, PCS_TZ: 'Asia/Jakarta' } }));
 };
 const healthy = async () => { for (let i = 0; i < 100; i++) { try { if ((await fetch(O + '/healthz')).ok) return true; } catch { /* starting */ } await sleep(150); } return false; };
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
@@ -61,7 +61,7 @@ db.prepare(`INSERT INTO devices(device_id,pc_id,child_sid,key_hash,name,status,c
 db.prepare(`INSERT INTO devices(device_id,pc_id,child_sid,key_hash,name,status,created_at,kind) VALUES('dev-adik','pc1','S-ADIK',?,'HP Adik Baru','pending',?,'phone')`).run(H('ADIKTOKEN'), now() - 120);
 db.exec(`INSERT INTO server_kv(k,v) VALUES('language','id') ON CONFLICT(k) DO UPDATE SET v='id'`);
 db.exec(`INSERT INTO server_kv(k,v) VALUES('admin_name','Bunda Rina') ON CONFLICT(k) DO UPDATE SET v='Bunda Rina'`);
-server.kill(); await sleep(400); startServer();
+stopProc(server); await sleep(400); startServer();
 if (!(await healthy())) { console.error('FAIL: pcserver did not restart'); process.exit(1); }
 
 // ---- fake PC with the real dashboard files and richer canned answers ----
@@ -119,7 +119,7 @@ let fake;
 try {
   fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: kids, pages, handlers: { 'chat.alert': async () => ({}) } });
   dashRef.fake = fake; dash.state.real = true;
-} catch (e) { console.error('FAIL: fake PC did not connect: ' + e.message); server.kill(); process.exit(1); }
+} catch (e) { console.error('FAIL: fake PC did not connect: ' + e.message); stopProc(server); process.exit(1); }
 
 
 // What the PC tells the VPS: the child snapshot (Waktu tab) and a few request cards.
@@ -309,5 +309,7 @@ for (const vp of ['phone', 'desktop']) for (const theme of ['light', 'dark']) {
 console.log('MISS:\n' + MISS.join('\n'));
 writeFileSync(join(shots, '_log.txt'), log.join('\n') + '\n\nMISS:\n' + MISS.join('\n') + '\n');
 for (const b of [kid, admin, anon, pcb, stateB]) { try { await b.close?.(); } catch { /* ignore */ } }
-lanSrv.close(); fake.close(); server.kill();
+lanSrv.close(); fake.close(); stopProc(server);
+await sleep(500);
+cleanup();
 process.exit(0);

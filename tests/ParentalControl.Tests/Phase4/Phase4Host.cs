@@ -27,6 +27,7 @@ internal static class Phase4Host
         Port = ((IPEndPoint)probe.LocalEndpoint).Port;
         probe.Stop();
         Environment.SetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT", Port.ToString());
+        Environment.SetEnvironmentVariable("PARENTAL_CONTROL_WEB_LOOPBACK", "1");
 
         RequestSubmission.Connectivity = () => Task.FromResult(true);
         _tracker = new SessionTracker(Logger);

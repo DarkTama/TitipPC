@@ -20,8 +20,9 @@ internal static class Program
         }
 
         var output = Directory.CreateDirectory(args[0]).FullName;
-        var dataDir = Path.Combine(Path.GetTempPath(), "ParentalControlUiSmoke_" + Guid.NewGuid().ToString("N"));
+        var dataDir = TestTemp.NewDir("uismoke");
         Environment.SetEnvironmentVariable("PARENTAL_CONTROL_DATA_DIR", dataDir);
+        TestTemp.BeforeDelete = Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools;
         var current = "startup";
         try
         {
@@ -58,7 +59,7 @@ internal static class Program
         }
         finally
         {
-            try { if (Directory.Exists(dataDir)) Directory.Delete(dataDir, true); } catch { }
+            TestTemp.Delete(dataDir);
         }
     }
 

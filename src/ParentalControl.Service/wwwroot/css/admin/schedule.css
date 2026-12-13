@@ -61,6 +61,17 @@ html:has(body[data-route="schedule-editor"]) { scroll-padding: 72px 0 96px; }
 .sched-field { display: block; min-width: 0; }
 .sched-field .field { min-width: 0; padding-inline: 8px; }
 
+/* ═══ Tab, desktop: the main column on the left, the standard week on the right (DB-07) ═══ */
+.sched-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sched-side { display: none; }
+.sched-overview-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; }
+.sched-overview-row + .sched-overview-row { border-top: 1px solid var(--line); }
+@media (min-width: 1024px) {
+  .sched-view.sched-tab { max-width: none; }
+  .sched-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .sched-side { display: block; position: sticky; top: 24px; }
+}
+
 .sched-quick h3 { margin: 0 0 8px; }
 .sched-quick-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 /* A long label wraps instead of being cut (DB-06). */

@@ -26,6 +26,9 @@ public sealed class WebServerHost : BackgroundService
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string ProcessName, string WindowTitle, DateTime LastSeen)> _liveActivities = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CaptureCommandState> _captureStates = new(StringComparer.OrdinalIgnoreCase);
     public static event Action<ScreenCaptureRecord>? OnCaptureReceived;
+    public const string LoopbackEnv = "PARENTAL_CONTROL_WEB_LOOPBACK";
+    /// <summary>True when PARENTAL_CONTROL_WEB_LOOPBACK=1: listen on 127.0.0.1 only (tests and tools).</summary>
+    public static bool LoopbackOnly => Environment.GetEnvironmentVariable(LoopbackEnv) == "1";
     public WebServerHost(SessionTracker sessionTracker, TelegramBotService telegramBotService, Serilog.ILogger logger)
     {
         _sessionTracker = sessionTracker;
@@ -41,7 +44,10 @@ public sealed class WebServerHost : BackgroundService
 
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.ListenAnyIP(port);
+            // The installed service serves the LAN dashboard on every interface. Tests set the switch so a scratch host
+            // listens on loopback only (no Windows Firewall prompt per test exe).
+            if (LoopbackOnly) options.Listen(System.Net.IPAddress.Loopback, port);
+            else options.ListenAnyIP(port);
         });
 
         builder.Services.AddRouting();
@@ -1596,7 +1602,7 @@ public sealed class WebServerHost : BackgroundService
         app.MapLinkEndpoints();
         app.MapPcSessionEndpoints();
 
-        _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
+        _logger.Information("Starting embedded WebServer on http://{Host}:{Port}", LoopbackOnly ? "127.0.0.1" : "0.0.0.0", port);
         await app.RunAsync(stoppingToken);
     }
 
