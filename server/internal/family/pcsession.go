@@ -33,6 +33,7 @@ type pcSessionTokenRecord struct {
 	ChildSid  string `json:"childSid"`
 	ChildName string `json:"childName"`
 	To        string `json:"to"`
+	Conv      int64  `json:"conv,omitempty"`
 	ExpiresAt int64  `json:"expiresAt"`
 }
 
@@ -63,6 +64,10 @@ func (ps *pcSessionService) rpcSessionCreate(ctx context.Context, pcID string, r
 		return nil, errors.New("bad_args")
 	}
 
+	var conv int64
+	if to == "chat" && a.Conv > 0 {
+		conv = a.Conv
+	}
 	now := nowOf(ps.d).Unix()
 	exp := now + int64(pcSessionTokenTTL/time.Second)
 	tok := store.Token(20)
@@ -72,6 +77,7 @@ func (ps *pcSessionService) rpcSessionCreate(ctx context.Context, pcID string, r
 		ChildSid:  a.ChildSid,
 		ChildName: strings.TrimSpace(a.ChildName),
 		To:        to,
+		Conv:      conv,
 		ExpiresAt: exp,
 	}
 	val, _ := json.Marshal(rec)
@@ -237,6 +243,8 @@ func (ps *pcSessionService) handleRedeem(w http.ResponseWriter, r *http.Request)
 	target := "/chat"
 	if rec.To == "ask" {
 		target = "/chat#/ask"
+	} else if rec.Conv > 0 {
+		target = "/chat#/c/" + strconv.FormatInt(rec.Conv, 10)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":       true,

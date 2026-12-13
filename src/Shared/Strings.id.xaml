@@ -137,6 +137,10 @@
     <s:String x:Key="agent.tray.locked">Parental Control: sesi dikunci</s:String>
     <s:String x:Key="agent.tray.left_hm">Parental Control: sisa {0}j {1}m</s:String>
     <s:String x:Key="agent.tray.left_m">Parental Control: sisa {0}m</s:String>
+    <s:String x:Key="agent.notice.window">Pemberitahuan</s:String>
+    <s:String x:Key="agent.notice.close">Tutup</s:String>
+    <s:String x:Key="agent.notice.more">+{0} lagi</s:String>
+    <s:String x:Key="agent.notice.merged">{0} pesan baru dari {1}</s:String>
     <s:String x:Key="agent.prompt.title">Pesan penting dari {admin}</s:String>
     <s:String x:Key="agent.prompt.urgent">Pesan mendesak dari {admin}</s:String>
     <s:String x:Key="agent.prompt.send_answer">Kirim jawaban</s:String>

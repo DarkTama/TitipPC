@@ -863,6 +863,7 @@ GuardChecks4.Run();
 AllowanceChecks.Run();
 ChatBridgeChecks.Run();
 ChatAlertChecks.Run();
+NoticeChecks.Run();
 ParentalControl.Tests.Phase5.AdminNameChecks.Run();
 EnforcementChecks.Run();
 VpsMonitorChecks.Run();

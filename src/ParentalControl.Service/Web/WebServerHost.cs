@@ -244,6 +244,11 @@ public sealed class WebServerHost : BackgroundService
 
             var user = UserRepository.GetByUsername(username);
 
+            // The Agent says which session it runs in: that is how a popup knows a quiet card can reach it, and where its cards go.
+            var agentSession = int.TryParse(ctx.Request.Query["session"].ToString(), out var sessionNo) ? sessionNo : 0;
+            if (agentSession > 0) AgentPresence.Record(agentSession);
+            var notices = agentSession > 0 ? AgentNoticeQueue.Drain(agentSession) : new List<AgentNotice>();
+
             object? activePromptObj = null;
             var activePrompt = SessionPromptRepository.GetActivePrompt(username);
             if (activePrompt != null)
@@ -291,7 +296,8 @@ public sealed class WebServerHost : BackgroundService
                     isLocked = false,
                     language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
                     adminName = SettingsRepository.GetAdminName(),
-                    activePrompt = activePromptObj
+                    activePrompt = activePromptObj,
+                    notices
                 });
             }
 
@@ -386,7 +392,8 @@ public sealed class WebServerHost : BackgroundService
                 turn,
                 turnBoard,
                 vpsConnected = LinkEndpoints.Rpc() is { Connected: true },
-                link
+                link,
+                notices
             });
         });
 

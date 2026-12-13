@@ -108,7 +108,7 @@ const fakeChildren = [{ sid: 'S-KAKAK', name: 'Kakak' }, { sid: 'S-ADIK', name: 
 const dash = realDashboardPages({ root, fakeRef, children: fakeChildren }); // the real Beranda, served by the fake PC
 try {
   fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: fakeChildren, pages: { ...dash.pages, ...settingsDashPages() },
-    handlers: { 'chat.alert': async () => ({}) } }); // the real PC turns chat.alert into a popup; the fake only records it
+    handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}) } }); // the real PC turns these into popups and corner cards; the fake only records them
   fakeRef.fake = fake;
 } catch (e) { console.error('FAIL: fake PC did not connect: ' + e.message); stopProc(server); process.exit(1); }
 
@@ -396,7 +396,7 @@ try {
 
   await phoneB.goto('about:blank', 300); // its open app would see its socket refused below, which is expected
 
-  // ---- PC session: one session per child, notifications on by default ----
+  // ---- PC session: one session per child, no web push, new messages as chat.notice to the PC ----
   // fam.session.create is a tunnel op; the test seeds the same kv record it writes and opens the redeem URL.
   const pcToken = () => {
     const t = randomBytes(16).toString('hex');
@@ -408,50 +408,66 @@ try {
   const pushRows = () => db.prepare(`SELECT credential_id, endpoint FROM chat_push WHERE credential_id IN (SELECT device_id FROM devices WHERE kind='pc')`).all();
   const pcOpen = async (b) => { await b.goto(O + '/pc#' + pcToken(), 1500); await b.until(`location.pathname === '/chat'`, 8000); await sleep(800); };
 
-  const pc = await launch('pc', { persistent: true }); phones.push(pc); // push needs a real profile
-  await pc.send('Browser.grantPermissions', { origin: O, permissions: ['notifications'] });
+  const pc = await launch('pc'); phones.push(pc); // no push on a PC session, so no real profile or permissions are needed
   await pcOpen(pc);
   const pcMe = JSON.parse(await pc.evalJs(`fetch('/api/chat/me').then(r => r.text())`));
   check('pc: the redeem URL opens the chat as a PC session', pcMe.method === 'pc_session' && pcActive().length === 1, JSON.stringify(pcDevices()));
   const dev1 = pcActive()[0]?.device_id;
-  check('pc: with permission already granted, push is on without pressing anything', await waitFor(() => pushRows().some((r) => r.credential_id === dev1), 15000), JSON.stringify(pushRows()));
-  const sub1 = pushRows().find((r) => r.credential_id === dev1)?.endpoint;
+  await sleep(1500); // the old page subscribed by itself here
+  check('pc: no push subscription is made, even when the browser would allow it', pushRows().length === 0, JSON.stringify(pushRows()));
   await pcOpen(pc); // the cookie is still in the profile
   check('pc: reopening re-uses the session (same device, one active row)', pcActive().length === 1 && pcActive()[0].device_id === dev1 && pcDevices().length === 1, JSON.stringify(pcDevices()));
-  check('pc: the push subscription survives the reopen without asking again', pushRows().length === 1 && pushRows()[0].credential_id === dev1 && pushRows()[0].endpoint === sub1, JSON.stringify(pushRows()));
   await pc.send('Network.clearBrowserCookies');
   await pcOpen(pc); // a reopen that lost its cookie
   check('pc: a reopen without the cookie revokes the old PC session', pcActive().length === 1 && pcActive()[0].device_id !== dev1 && pcDevices().find((d) => d.device_id === dev1)?.status === 'revoked', JSON.stringify(pcDevices()));
-  check('pc: the new session re-registers the existing browser subscription', await waitFor(() => pushRows().length === 1 && pushRows()[0].credential_id === pcActive()[0]?.device_id, 15000), JSON.stringify(pushRows()));
-  // permission 'default': ask once, on the first gesture, and remember
-  const pc2 = await launch('pc2', { persistent: true }); phones.push(pc2); // an off-the-record context reports notifications 'denied'
-  await pc2.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { window.__asks = 0; const o = Notification.requestPermission.bind(Notification); Notification.requestPermission = (...a) => { window.__asks++; sessionStorage.setItem('asks', String(+sessionStorage.getItem('asks') + 1)); return o(...a); }; })()` });
-  await pc2.send('Browser.setPermission', { permission: { name: 'notifications' }, setting: 'prompt', origin: O }).catch(() => {});
-  await pcOpen(pc2);
-  const perm0 = await pc2.evalJs('Notification.permission');
-  const asks0 = Number(await pc2.evalJs(`sessionStorage.getItem('asks') || 0`));
-  check('pc: permission "default" is not asked on load (browsers need a gesture)', perm0 !== 'default' || asks0 === 0, `permission ${perm0}, asked ${asks0}`);
-  if (perm0 === 'default') {
-    await pc2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 200, y: 400, button: 'left', clickCount: 1 });
-    await pc2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 200, y: 400, button: 'left', clickCount: 1 });
-    await sleep(1500);
-    const asks1 = Number(await pc2.evalJs(`sessionStorage.getItem('asks') || 0`));
-    check('pc: the first gesture asks once', asks1 === 1, 'asked ' + asks1);
-    await pcOpen(pc2);
-    await pc2.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 200, y: 400, button: 'left', clickCount: 1 });
-    await pc2.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 200, y: 400, button: 'left', clickCount: 1 });
-    await sleep(1000);
-    check('pc: the answer is remembered, so a later open does not ask again', Number(await pc2.evalJs(`sessionStorage.getItem('asks') || 0`)) === asks1);
-  }
+  check('pc: still no push rows after the new session', pushRows().length === 0, JSON.stringify(pushRows()));
 
-  // permission 'denied': short steps, no dead button
-  const pc3 = await launch('pc3'); phones.push(pc3);
-  await pc3.send('Browser.setPermission', { permission: { name: 'notifications' }, setting: 'denied', origin: O });
-  await pcOpen(pc3);
-  await pc3.goto(O + '/chat#/settings', 2500);
-  check('pc: denied shows steps to unblock the site and no "turn on" button', Boolean(await pc3.until(`/izin situs|site permissions/i.test(document.body.innerText)`, 6000))
-    && !(await pc3.evalJs(`[...document.querySelectorAll('button')].some(b => /aktifkan pemberitahuan/i.test(b.textContent))`)),
-    await pc3.evalJs(`Notification.permission + ' | ' + location.href + ' | ' + document.body.innerText.slice(0, 300).replace(/\s+/g, ' ')`));
+  // the server refuses a push subscription from a PC session
+  const subRes = await pc.evalJs(`fetch('/api/chat/push/subscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: 'https://push.example/x', keys: { p256dh: 'k', auth: 'a' } }) }).then(r => r.status)`);
+  check('pc: the server refuses a push subscription from a PC session', subRes === 403 && pushRows().length === 0, String(subRes));
+
+  // settings sheet on a PC session: one line, no push controls, no unblock steps
+  await pc.goto(O + '/chat#/settings', 2500);
+  const sheetText = await pc.evalJs(`document.body.innerText`);
+  check('pc: the settings sheet shows the single line about the corner of the screen', /Pesan baru muncul di pojok layar PC ini\.|New messages appear in the corner of this PC's screen\./.test(sheetText), sheetText.slice(0, 200).replace(/\s+/g, ' '));
+  check('pc: the settings sheet has no push button and no unblock steps', !/aktifkan pemberitahuan|turn on notifications|izin situs|site permissions/i.test(sheetText)
+    && !(await pc.evalJs(`[...document.querySelectorAll('button')].some(b => /pemberitahuan|notification/i.test(b.textContent))`)));
+  await pc.goto(O + '/chat#/c/' + direct, 1500);
+
+  // chat.notice: a Biasa message to a child who has a PC session goes to the PC as a notice card
+  const kakakPerson = db.prepare(`SELECT id FROM chat_person WHERE role='child' AND ref='S-KAKAK'`).get().id;
+  db.prepare(`INSERT OR REPLACE INTO chat_person_pref(person_id, quiet_from, quiet_to) VALUES(?,?,?)`).run(kakakPerson, '00:00', '00:01'); // no quiet hours now
+  await kid.goto('about:blank', 300);
+  await pc.goto('about:blank', 500); // nobody is looking at the chat
+  const noticeText = 'Sudah makan belum? ' + randomBytes(2).toString('hex');
+  await admin.goto(O + '/chat#/c/' + direct, 2500);
+  await say(admin, noticeText);
+  const noticeCall = await fake.waitFor('chat.notice', (a) => a?.text === noticeText, 8000).catch((e) => e);
+  const dbMsg = db.prepare(`SELECT id, conv_id FROM chat_msg WHERE body=?`).get(noticeText);
+  check('notice: the fake PC received chat.notice with the message id, conversation, sender, text and recipient',
+    !(noticeCall instanceof Error) && noticeCall.args.msgId === dbMsg?.id && noticeCall.args.convId === direct && noticeCall.args.from === 'Bunda Rina'
+    && noticeCall.args.sid === 'S-KAKAK', JSON.stringify(noticeCall.args || noticeCall.message));
+  const longText = 'Panjang ' + 'x'.repeat(200);
+  await say(admin, longText);
+  const longCall = await fake.waitFor('chat.notice', (a) => String(a?.text).startsWith('Panjang '), 8000).catch((e) => e);
+  check('notice: a long message is cut to 80 characters', !(longCall instanceof Error) && [...longCall.args.text].length === 80 && longCall.args.text.endsWith('…'), JSON.stringify(longCall.args || longCall.message));
+  // a Mendesak keeps chat.alert and sends no notice
+  const noticesBefore = fake.calls.filter((c) => c.op === 'chat.notice').length;
+  await admin.evalJs(`document.querySelector('.level-btn[data-level=important]').click()`);
+  const pentingNotice = 'Penting tanpa notice ' + randomBytes(2).toString('hex');
+  await say(admin, pentingNotice);
+  await fake.waitFor('chat.alert', (a) => a?.text === pentingNotice, 6000).catch(() => null);
+  await sleep(1200);
+  check('notice: a Penting sends chat.alert and no chat.notice', fake.calls.filter((c) => c.op === 'chat.notice').length === noticesBefore
+    && fake.calls.some((c) => c.op === 'chat.alert' && c.args?.text === pentingNotice));
+  // the chat of the PC session open and visible: no notice (the child is looking at it)
+  await pc.goto(O + '/chat#/c/' + direct, 2500);
+  const noticesOpen = fake.calls.filter((c) => c.op === 'chat.notice').length;
+  const whileOpen = 'Sedang dibaca ' + randomBytes(2).toString('hex');
+  await say(admin, whileOpen);
+  await sleep(2500);
+  check('notice: no chat.notice while the chat window of that child is open and visible', fake.calls.filter((c) => c.op === 'chat.notice').length === noticesOpen);
+  await pc.goto('about:blank', 300);
 
   // ---- Beranda "Perlu tindakan" (round 2, worker H): the real dashboard files through the fake PC ----
   {

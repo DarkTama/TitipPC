@@ -294,14 +294,26 @@ func pushPayload(m PushMessage) []byte {
 
 // quiet reports whether the person is inside quiet hours now. The person's own
 // setting wins; the policy supplies the default.
-func (n *Notifier) quiet(person int64) bool {
+func (n *Notifier) quiet(person int64) bool { return n.c.InQuietHours(person) }
+
+// InQuietHours reports whether the person is inside quiet hours now (push and the PC corner notice use the same rule).
+func (c *Core) InQuietHours(person int64) bool {
 	var from, to sql.NullString
-	n.c.env.DB.QueryRow(`SELECT quiet_from, quiet_to FROM chat_person_pref WHERE person_id=?`, person).Scan(&from, &to)
+	c.env.DB.QueryRow(`SELECT quiet_from, quiet_to FROM chat_person_pref WHERE person_id=?`, person).Scan(&from, &to)
 	f, t := from.String, to.String
 	if f == "" || t == "" {
-		f, t = n.c.env.Policy.QuietHours(person)
+		f, t = c.env.Policy.QuietHours(person)
 	}
-	return inQuietHours(n.c.env.Now(), f, t)
+	return inQuietHours(c.env.Now(), f, t)
+}
+
+// IsUrgent is true for a message that is not an ordinary one (Penting, Mendesak, a card or an urgent flag).
+func IsUrgent(m Message) bool { return isUrgent(m) }
+
+// HasVisibleSocket is true when the person is looking at the chat right now.
+func (c *Core) HasVisibleSocket(person int64) bool {
+	h := c.Hub()
+	return h != nil && h.HasVisibleSocket(person)
 }
 
 func parseHM(s string) (int, bool) {
@@ -394,6 +406,11 @@ func (c *Core) pushSubscribe(w http.ResponseWriter, r *http.Request) {
 	}
 	p, ok := c.pushCaller(w, r, &in)
 	if !ok {
+		return
+	}
+	// The adapter may name credentials that never get web push.
+	if c.env.NoPush != nil && c.env.NoPush(p) {
+		http.Error(w, "push is not used here", http.StatusForbidden)
 		return
 	}
 	// The person and credential come from the session, never from the body.

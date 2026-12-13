@@ -19,7 +19,7 @@ import { CHAT_TAB, visibleTabs, tabForHash, pushTarget, badgeText, createChatGat
 import { createList } from './views/list.js';
 import { createThread } from './views/thread.js';
 import { openSettings } from './views/settings.js';
-import { startPcPush } from './push.js';
+import { dropPcPush } from './push.js';
 import { createInstallUi } from './views/banner.js';
 import { showLock } from './views/lock.js';
 import { openSheet, askSheet, toast } from './views/sheet.js';
@@ -578,7 +578,7 @@ renderInstall();
 if (tabList().length === 0) route(); // with tabs, wait for the role: it names them
 await refreshMe(); // conversations are visible before the socket is up
 route();
-startPcPush(window, api, store.me(), { isIOS: isIOSDevice(navigator), standalone: isStandalone(window) }); // a PC session turns notifications on by itself
+dropPcPush(window, store.me()); // a PC session has no web push: the Agent shows new messages in the corner of the screen
 await store.refreshLocals();
 gate.ensureStarted();
 startWorker();

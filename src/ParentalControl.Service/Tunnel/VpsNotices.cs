@@ -55,6 +55,7 @@ public static class VpsNotices
                         "A new admin session was opened through the VPS. If this was not you, disconnect the VPS on the PC."), logger);
                 return true;
             case ChatAlerts.OpAlert: return await ChatAlerts.HandleAlertAsync(a, logger);
+            case ChatNotices.OpNotice: return ChatNotices.Handle(a, out _);
             default:
                 return false;
         }
