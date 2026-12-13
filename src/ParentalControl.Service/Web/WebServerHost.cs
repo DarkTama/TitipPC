@@ -128,6 +128,8 @@ public sealed class WebServerHost : BackgroundService
         };
 
         ChatAlerts.WakeAgent = sessionId => _sessionTracker.EnsureAgentRunning(sessionId);
+        // A notice for a session whose Agent is not up yet starts it; the card shows when the Agent first polls.
+        NoticeRouter.StartAgent = sessionId => _sessionTracker.EnsureAgentRunning(sessionId);
         TelegramBotService.OnPromptDispatchRequested = (targetUsername, message, urgency, customOptions) =>
         {
             var user = UserRepository.GetByUsername(targetUsername)
@@ -313,23 +315,10 @@ public sealed class WebServerHost : BackgroundService
             var session = sessions.FirstOrDefault(s => s.UserSid == user.Sid);
             var isLocked = session?.IsLocked ?? false;
             var elapsedSec = session != null && !isLocked ? (int)(DateTime.Now - session.LastTick).TotalSeconds : 0;
-            var dailySec = Math.Max(0, (remMinutes * 60) - Math.Min(59, Math.Max(0, elapsedSec)));
+            var dailySec = EffectiveRemaining.AllowanceSeconds(remMinutes, elapsedSec);
 
-            var nowTime = DateTime.Now.TimeOfDay;
-            var curfewSec = int.MaxValue;
-            if (limit != null)
-            {
-                var startSpan = limit.ScheduleStart.ToTimeSpan();
-                var endSpan = limit.ScheduleEnd.ToTimeSpan();
-                if (nowTime < startSpan || nowTime >= endSpan)
-                {
-                    curfewSec = 0;
-                }
-                else
-                {
-                    curfewSec = Math.Max(0, (int)(endSpan - nowTime).TotalSeconds);
-                }
-            }
+            // The same calculation the sign-in card uses (EffectiveRemaining).
+            var curfewSec = EffectiveRemaining.WindowSeconds(limit, DateTime.Now.TimeOfDay);
 
             var remainingSeconds = Math.Min(dailySec, curfewSec);
             var isCurfewClamped = curfewSec < dailySec;

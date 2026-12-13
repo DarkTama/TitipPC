@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using ParentalControl.Core.Data;
+using ParentalControl.Core.Models;
 using ParentalControl.Core.Platform;
 using ParentalControl.Core.Vps;
 using ParentalControl.Service.Tunnel;
@@ -19,11 +20,14 @@ internal static class NoticeChecks
 
     public static void Run()
     {
-        var (oldUp, oldEnq, oldWait, oldHold, oldNative) = (NoticeRouter.AgentUp, NoticeRouter.Enqueue, NoticeRouter.WaitTaken, NoticeRouter.Hold, NoticeRouter.Native);
+        var (oldUp, oldEnq, oldWait, oldHold, oldNative, oldStart) = (NoticeRouter.AgentUp, NoticeRouter.Enqueue, NoticeRouter.WaitTaken, NoticeRouter.Hold, NoticeRouter.Native, NoticeRouter.StartAgent);
         var (oldSession, oldRpc) = (ChatAlerts.SessionOf, ChatAlerts.Rpc);
         try
         {
+            NoNativeOutsideRouter();
             Routing();
+            SignInCard();
+            TabHoverRules();
             Queue();
             Merge();
             Foreground();
@@ -32,7 +36,7 @@ internal static class NoticeChecks
         }
         finally
         {
-            (NoticeRouter.AgentUp, NoticeRouter.Enqueue, NoticeRouter.WaitTaken, NoticeRouter.Hold, NoticeRouter.Native) = (oldUp, oldEnq, oldWait, oldHold, oldNative);
+            (NoticeRouter.AgentUp, NoticeRouter.Enqueue, NoticeRouter.WaitTaken, NoticeRouter.Hold, NoticeRouter.Native, NoticeRouter.StartAgent) = (oldUp, oldEnq, oldWait, oldHold, oldNative, oldStart);
             (ChatAlerts.SessionOf, ChatAlerts.Rpc) = (oldSession, oldRpc);
             AgentNoticeQueue.Reset();
             AgentPresence.Reset();
@@ -80,11 +84,117 @@ internal static class NoticeChecks
         NotificationManager.SendMessage(3, "T", "Ditolak", isWarning: true, timeoutSeconds: 5, wait: true);
         Debug.Assert(native.Count == 1 && native[0].Wait && native[0].Text == "Ditolak" && holds.Count == 0, "wait + not picked up: native fallback");
 
-        // Agent not reachable: the old message box, same arguments.
+        // Agent not up yet, notice nobody waits for: queued, the Agent is started, never the message box.
+        var started = new List<int>();
+        NoticeRouter.StartAgent = started.Add;
         agentUp = false; taken = true;
-        queued.Clear(); native.Clear();
-        NotificationManager.SendMessage(9, "Judul", "Isi", isWarning: true, timeoutSeconds: 30);
-        Debug.Assert(queued.Count == 0 && native.Count == 1 && native[0] is { Session: 9, Title: "Judul", Text: "Isi", Warn: true, Timeout: 30, Wait: false }, "Unreachable agent: native fallback");
+        queued.Clear(); native.Clear(); holds.Clear();
+        Debug.Assert(NotificationManager.SendMessage(9, "Judul", "Isi", isWarning: true, timeoutSeconds: 30), "Not up: still reported as sent");
+        Debug.Assert(queued.Count == 1 && queued[0].Session == 9 && queued[0].Notice.kind == "warning" && started.SequenceEqual([9]) && native.Count == 0 && holds.Count == 0,
+            "Agent down: queued + Agent started, no message box, no hold");
+
+        // A reachable agent is not started again.
+        agentUp = true; started.Clear();
+        NotificationManager.SendMessage(9, "Judul", "Isi");
+        Debug.Assert(started.Count == 0, "Agent up: not started");
+
+        // Agent down + wait (a logoff follows): the Agent is started, the card is taken, the hold is kept, still no message box.
+        agentUp = false; taken = true; queued.Clear(); holds.Clear();
+        NotificationManager.SendMessage(9, "T", "Ditolak", isWarning: true, timeoutSeconds: 5, wait: true);
+        Debug.Assert(queued.Count == 1 && queued[0].Notice.kind == "sticky" && started.SequenceEqual([9]) && native.Count == 0 && holds.Count == 1 && holds[0] >= TimeSpan.FromSeconds(5),
+            "Agent down + wait: started, sticky card, hold kept, no message box");
+        Debug.Assert(NoticeRouter.PickupLimit == TimeSpan.FromSeconds(10), "A waiting notice gives the Agent 10 s to come");
+
+        // Agent down + wait and it never comes: the message box is the last resort (the notice is withdrawn from the queue by WaitTaken).
+        taken = false; started.Clear(); queued.Clear(); holds.Clear(); native.Clear();
+        NotificationManager.SendMessage(9, "Judul", "Isi", isWarning: true, timeoutSeconds: 5, wait: true);
+        Debug.Assert(started.Count == 1 && native.Count == 1 && native[0] is { Session: 9, Title: "Judul", Text: "Isi", Warn: true, Timeout: 5, Wait: true } && holds.Count == 0,
+            "Agent never came: native last resort, same arguments");
+    }
+
+    /// <summary>Nothing but the router's one fallback may use the Windows message box.</summary>
+    private static void NoNativeOutsideRouter()
+    {
+        var src = Path.Combine(ParentalControl.Tests.Phase2c.TestPaths.RepoRoot(), "src");
+        var sep = Path.DirectorySeparatorChar;
+        var files = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+            .Where(p => !p.Contains($"{sep}obj{sep}") && !p.Contains($"{sep}bin{sep}"))
+            .ToDictionary(p => p, p => File.ReadAllText(p));
+        List<string> Using(string word) => files.Where(f => f.Value.Contains(word)).Select(f => Path.GetFileName(f.Key)).Order().ToList();
+        var sendNative = Using("SendNative");
+        Debug.Assert(sendNative.SequenceEqual(["Notices.cs", "NotificationManager.cs"]), $"SendNative is used outside the router: {string.Join(", ", sendNative)}");
+        var routerSrc = files.Single(f => Path.GetFileName(f.Key) == "Notices.cs").Value;
+        Debug.Assert(System.Text.RegularExpressions.Regex.Matches(routerSrc, @"\bNative\(").Count == 1, "The router calls the message box in exactly one place");
+        var wts = Using("WTSSendMessageW");
+        Debug.Assert(wts.SequenceEqual(["NativeMethods.cs", "NotificationManager.cs"]), $"WTSSendMessageW is used outside SendNative: {string.Join(", ", wts)}");
+        var nm = files.Single(f => Path.GetFileName(f.Key) == "NotificationManager.cs").Value;
+        Debug.Assert(System.Text.RegularExpressions.Regex.Matches(nm, @"WTSSendMessageW\(").Count == 1, "Only SendNative calls WTSSendMessageW");
+    }
+
+    /// <summary>
+    /// Sign-in: the card is queued and the Agent started (never the message box), with the number the widget shows:
+    /// the smaller of the remaining allowance and the time to the end of the window.
+    /// </summary>
+    private static void SignInCard()
+    {
+        var events = new List<string>();
+        var queued = new List<AgentNotice>();
+        var native = 0;
+        var agentUp = false;
+        NoticeRouter.AgentUp = _ => agentUp;
+        NoticeRouter.Enqueue = (s, n) => { events.Add("enqueue"); queued.Add(n); };
+        NoticeRouter.StartAgent = s => { events.Add("start"); agentUp = true; }; // the Agent comes up and polls within seconds
+        NoticeRouter.WaitTaken = (_, _, _) => true;
+        NoticeRouter.Hold = _ => { };
+        NoticeRouter.Native = (_, _, _, _, _, _) => { native++; return true; };
+
+        var limit = new LimitConfig { DailyMinutes = 300, ScheduleStart = new TimeOnly(8, 0), ScheduleEnd = new TimeOnly(19, 19) };
+        var now = new DateTime(2026, 12, 13, 18, 49, 57);
+
+        // The owner's case: 4 h 26 min of allowance left, but the window ends in 29 min 3 s: the card says 29 minutes, not 4 h 26 min.
+        SettingsRepository.ApplyLanguagePreset("id");
+        var text = NotificationManager.SendSignInCard(4, "Dreitama", 4 * 60 + 26, limit, now);
+        Debug.Assert(text == "Halo, Dreitama · sisa 29 menit sampai 19.19", $"Window-limited card: {text}");
+        Debug.Assert(events.SequenceEqual(["enqueue", "start"]) && native == 0, "Card queued, then the Agent started, no message box");
+        Debug.Assert(queued is [{ kind: "info", title: "", text: "Halo, Dreitama · sisa 29 menit sampai 19.19" }], "One info card without title");
+        Debug.Assert(EffectiveRemaining.Seconds(4 * 60 + 26, 0, limit, now.TimeOfDay) / 60 == 29, "Same number as the widget (EffectiveRemaining)");
+
+        // The allowance runs out first: that moment is the end shown.
+        SettingsRepository.ApplyLanguagePreset("en");
+        queued.Clear();
+        text = NotificationManager.SendSignInCard(4, "Dreitama", 20, limit, new DateTime(2026, 12, 13, 10, 0, 0));
+        Debug.Assert(text == "Hi, Dreitama · 20 min left, until 10:20" && queued.Count == 1, $"Allowance-limited card: {text}");
+
+        // Unlimited child (no limit): no card at all. Used-up or outside the window: no card (sign-in is denied before).
+        queued.Clear();
+        Debug.Assert(NotificationManager.SendSignInCard(4, "Dreitama", 0, null, now) == null && NotificationManager.SendSignInCard(4, "Dreitama", 0, limit, now) == null && queued.Count == 0, "No card without a limit or time");
+        SettingsRepository.ApplyLanguagePreset("id");
+    }
+
+    /// <summary>Controls.xaml: a chosen tab or chip never takes the hover look, and hover never hides the chosen state.</summary>
+    private static void TabHoverRules()
+    {
+        System.Xml.Linq.XNamespace p = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+        System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var doc = System.Xml.Linq.XDocument.Load(Path.Combine(ParentalControl.Tests.Phase2c.TestPaths.RepoRoot(), "src/Shared/Controls.xaml"));
+
+        var tab = doc.Descendants(p + "Style").Single(s => (string?)s.Attribute("TargetType") == "TabItem" && s.Attribute(x + "Key") == null);
+        var tabTriggers = tab.Descendants(p + "ControlTemplate.Triggers").Single().Elements().ToList();
+        var hover = tabTriggers.Single(t => t.Descendants(p + "Setter").Any(s => (string?)s.Attribute("TargetName") == "Face" && ((string?)s.Attribute("Value"))!.Contains("--raised")));
+        Debug.Assert(hover.Name == p + "MultiTrigger", "TabItem hover must be a MultiTrigger");
+        var conds = hover.Descendants(p + "Condition").ToDictionary(c => (string)c.Attribute("Property")!, c => (string)c.Attribute("Value")!);
+        Debug.Assert(conds.GetValueOrDefault("IsMouseOver") == "True" && conds.GetValueOrDefault("IsSelected") == "False", "TabItem hover applies only while IsSelected=False");
+        Debug.Assert(tabTriggers.Any(t => t.Name == p + "Trigger" && (string?)t.Attribute("Property") == "IsSelected" && (string?)t.Attribute("Value") == "True"), "TabItem keeps its selected trigger");
+
+        var chip = doc.Descendants(p + "Style").Single(s => (string?)s.Attribute(x + "Key") == "Chip");
+        var chipTriggers = chip.Element(p + "Style.Triggers")!.Elements().ToList();
+        var chipHover = chipTriggers.FindIndex(t => t.Descendants(p + "Condition").Any(c => (string?)c.Attribute("Property") == "IsMouseOver") || (string?)t.Attribute("Property") == "IsMouseOver");
+        var chipChecked = chipTriggers.FindIndex(t => (string?)t.Attribute("Property") == "IsChecked" && (string?)t.Attribute("Value") == "True");
+        Debug.Assert(chipHover >= 0 && chipChecked > chipHover, "Chip: the checked trigger comes after the hover trigger");
+
+        var item = doc.Descendants(p + "Style").Single(s => (string?)s.Attribute("TargetType") == "ComboBoxItem");
+        var itemTriggers = item.Descendants(p + "ControlTemplate.Triggers").Single().Elements().Select(t => (string?)t.Attribute("Property")).ToList();
+        Debug.Assert(itemTriggers.IndexOf("IsSelected") > itemTriggers.IndexOf("IsHighlighted"), "ComboBoxItem: the chosen item's fill comes after the highlight");
     }
 
     private static void Queue()

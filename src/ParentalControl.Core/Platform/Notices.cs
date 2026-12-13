@@ -106,19 +106,24 @@ public static class AgentNoticeQueue
 }
 
 /// <summary>
-/// The one entry point for every popup the Service shows a child. When the Agent runs in the session it gets a quiet card
-/// (no focus, no sound, nothing on top of the work); only when it cannot be reached does the old Windows message box appear.
+/// The one entry point for every popup the Service shows a child. It is always a quiet card (no focus, no sound, nothing on top of
+/// the work). When the Agent is not up yet the notice is queued and the Agent is started in that session: the card shows when the
+/// Agent first polls (a notice nobody takes within <see cref="AgentNoticeQueue.Stale"/> is dropped).
+/// The Windows message box is the last resort for one case only: a notice the caller waits for (a logoff or lock follows) that the
+/// Agent did not take within <see cref="PickupLimit"/>.
 /// </summary>
 public static class NoticeRouter
 {
-    /// <summary>How long a "wait" notice may wait for the Agent's next poll before the message box is used instead.</summary>
-    public static TimeSpan PickupLimit = TimeSpan.FromSeconds(8);
+    /// <summary>How long a "wait" notice may wait for the Agent (to start and poll) before the message box is used instead.</summary>
+    public static TimeSpan PickupLimit = TimeSpan.FromSeconds(10);
     /// <summary>The card of a "wait" notice stays up this long before the caller goes on (a logoff, a lock).</summary>
     public static int MinHoldSeconds = 4;
 
     // Seams for the checks.
     public static Func<int, bool> AgentUp = AgentPresence.IsUp;
     public static Action<int, AgentNotice> Enqueue = AgentNoticeQueue.Enqueue;
+    /// <summary>Starts the Agent in the session unless it already runs (the Service sets this to SessionTracker.EnsureAgentRunning).</summary>
+    public static Action<int> StartAgent = _ => { };
     public static Func<int, string, TimeSpan, bool> WaitTaken = AgentNoticeQueue.WaitTaken;
     public static Action<TimeSpan> Hold = Thread.Sleep;
     public static Func<int, string, string, bool, int, bool, bool> Native = NotificationManager.SendNative;
@@ -131,21 +136,21 @@ public static class NoticeRouter
     {
         try
         {
-            if (AgentUp(sessionId))
+            var id = Guid.NewGuid().ToString("N");
+            var kind = wait || sticky ? NoticeKinds.Sticky : isWarning ? NoticeKinds.Warning : NoticeKinds.Info;
+            Enqueue(sessionId, new AgentNotice(id, kind, title ?? "", message ?? ""));
+            if (!AgentUp(sessionId)) StartAgent(sessionId);
+            if (!wait) return true;
+            if (WaitTaken(sessionId, id, PickupLimit))
             {
-                var id = Guid.NewGuid().ToString("N");
-                var kind = wait || sticky ? NoticeKinds.Sticky : isWarning ? NoticeKinds.Warning : NoticeKinds.Info;
-                Enqueue(sessionId, new AgentNotice(id, kind, title ?? "", message ?? ""));
-                if (!wait) return true;
-                if (WaitTaken(sessionId, id, PickupLimit))
-                {
-                    Hold(TimeSpan.FromSeconds(Math.Max(MinHoldSeconds, timeoutSeconds)));
-                    return true;
-                }
-                // The Agent did not come for it in time: the message box is the sure way to be seen before the logoff.
+                Hold(TimeSpan.FromSeconds(Math.Max(MinHoldSeconds, timeoutSeconds)));
+                return true;
             }
+            // The Agent did not come for it in time (the notice is withdrawn): the message box is the sure way to be seen before the logoff.
         }
-        catch { /* fall through to the message box */ }
+        catch when (wait) { /* fall through to the message box */ }
+        catch { return false; }
+        // The only call of the message box in the Service (a check fails on any other).
         return Native(sessionId, title ?? "", message ?? "", isWarning, timeoutSeconds, wait);
     }
 }

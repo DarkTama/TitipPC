@@ -30,12 +30,12 @@ internal static class MessageChecks
 
         // Popup titles, logon banner and lock countdown follow the child language
         Debug.Assert(PopupText.Language() == "en", "Preset is read");
-        var start = new TimeOnly(8, 0);
         var end = new TimeOnly(17, 30);
-        var bannerEn = PopupText.LogonBanner("en", "Ari", 90, start, end);
-        var bannerId = PopupText.LogonBanner("id", "Ari", 90, start, end);
-        Debug.Assert(bannerEn.Contains("Hello, Ari!") && bannerEn.Contains("1 h 30 min") && bannerEn.Contains("08:00 – 17:30"), "English banner");
-        Debug.Assert(bannerId.Contains("Halo, Ari!") && bannerId.Contains("1 jam 30 menit"), "Indonesian banner");
+        Debug.Assert(PopupText.SignInCard("en", "Ari", 90 * 60, end) == "Hi, Ari · 1 h 30 min left, until 17:30", "English sign-in card");
+        Debug.Assert(PopupText.SignInCard("id", "Ari", 90 * 60, end) == "Halo, Ari · sisa 1 jam 30 menit sampai 17.30", "Indonesian sign-in card");
+        Debug.Assert(PopupText.SignInCard("id", "Ari", 29 * 60 + 3, new TimeOnly(19, 19)) == "Halo, Ari · sisa 29 menit sampai 19.19", "Minutes only");
+        Debug.Assert(PopupText.SignInCard("en", "Ari", 3600, end) == "Hi, Ari · 1 h left, until 17:30", "Whole hours");
+        Debug.Assert(PopupText.SignInCard("en", "Ari", 40, end) == "Hi, Ari · under 1 min left, until 17:30", "Under a minute");
         Debug.Assert(PopupText.LockCountdown("en", "Break", 15) == "Break\n\n(The screen will lock automatically in 15 seconds)", "English countdown");
         Debug.Assert(PopupText.LockCountdown("id", "Rehat", 15) == "Rehat\n\n(Layar akan otomatis dikunci dalam 15 detik)", "Indonesian countdown");
         foreach (var title in Enum.GetValues<PopupTitle>())

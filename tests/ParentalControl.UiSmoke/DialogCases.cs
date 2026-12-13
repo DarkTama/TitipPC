@@ -2,6 +2,7 @@ using System.Windows;
 using ParentalControl.Agent;
 using ParentalControl.Core.Platform;
 
+
 namespace ParentalControl.UiSmoke;
 
 internal static class DialogCases
@@ -79,6 +80,11 @@ internal static class DialogCases
         yield return ("notice-info", () => Notices(new AgentNotice("n1", "info", "Waktu layar", "Permintaan tambahan waktu disetujui: +30 menit.")));
         yield return ("notice-warning", () => Notices(new AgentNotice("n2", "warning", "Sisa waktu", "Sisa waktu layar harian Anda tinggal 15 menit lagi.")));
         yield return ("notice-sticky", () => Notices(new AgentNotice("n3", "sticky", "Sisa waktu", "Sisa waktu layar tinggal 1 menit. Simpan pekerjaanmu sekarang.")));
+        // The sign-in card: one title-less info card, text in the child's language (the case runs once per language).
+        yield return ("notice-signin", () => Notices(new AgentNotice("si", "info", "",
+            PopupText.SignInCard(Program.Lang, "Dreitama", 29 * 60 + 3, new TimeOnly(19, 19)))));
+        yield return ("notice-signin-long", () => Notices(new AgentNotice("si2", "info", "",
+            PopupText.SignInCard(Program.Lang, "NamaAnakYangSangatPanjangSekaliTanpaSpasi", 4 * 3600 + 26 * 60, new TimeOnly(23, 59)))));
         yield return ("notice-chat", () => Notices(new AgentNotice("n4", "info", "Bunda Sari", "Halo, sudah makan? 📷 Foto", "chat", 7, 70, "Bunda Sari")));
         yield return ("notice-chat-merged", () =>
         {

@@ -28,6 +28,7 @@ public static class ThemeManager
         _isLight = Resolve();
         SharedDictionaries.Put(app, "Tokens.", TokensName(_isLight));
         SharedDictionaries.Put(app, "Controls", "Controls");
+        HoverSync.Register(); // stale hover: Mouse.Synchronize on tab change, window activation and mouse leave
         foreach (var window in Windows) ApplyTitleBar(window);
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
     }
