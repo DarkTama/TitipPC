@@ -663,5 +663,7 @@
   "admin.settings.sum.loading": "Memuat…",
   "admin.lock.logoff_confirm_btn": "Ya, logout paksa",
   "admin.home.lock_unavailable": "Kunci belum bisa dipakai: sesi anak belum terbaca. Tunggu beberapa detik.",
-  "admin.editor.summary": "Sampai {to}, {minutes} menit (mulai {from})"
+  "admin.editor.summary": "Sampai {to}, {minutes} menit (mulai {from})",
+  "admin.r5a.revoke_offline_pc": "Cabut butuh PC: PC sedang offline.",
+  "admin.r5a.revoke_offline_vps": "Cabut butuh tautan VPS: VPS sedang offline."
 }

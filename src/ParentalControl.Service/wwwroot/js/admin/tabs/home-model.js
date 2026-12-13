@@ -26,6 +26,12 @@ export function sessionIdOf(session) {
   return Number.isInteger(id) && id >= 0 ? id : null;
 }
 
+// activePhones: every active phone of a child, newest first, as { id, name, kind, childName } (what Revoke needs).
+export function activePhones(phones) {
+  return phones.filter(d => d.status === 'active').sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+    .map(d => ({ id: d.id, name: d.name, kind: 'phone', childName: d.childName }));
+}
+
 // phoneLine: the line on a child card. 'hidden' while the VPS is not paired or the list is unknown.
 // pending wins over active, because the admin has something to do.
 export function phoneLine(child, devices, vpsEnabled) {
@@ -34,7 +40,7 @@ export function phoneLine(child, devices, vpsEnabled) {
   const pending = pendingPhones(mine).at(-1);
   if (pending) return { state: 'pending', deviceId: pending.id, device: pending.name };
   const active = mine.filter(d => d.status === 'active').sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))[0];
-  if (active) return { state: 'active', device: active.name };
+  if (active) return { state: 'active', device: active.name, devices: activePhones(mine) };
   return { state: 'none' };
 }
 

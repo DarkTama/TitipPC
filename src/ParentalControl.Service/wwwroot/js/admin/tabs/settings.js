@@ -16,6 +16,7 @@ import { runAction, isBusy, toast, confirmSheet, changeLanguage, skeleton, saveW
 import { getTheme, setTheme } from '/assets/js/theme.js';
 import { messagesSection } from '/assets/js/admin/tabs/settings-messages.js';
 import { vpsSection } from '/assets/js/admin/tabs/settings-vps.js';
+import { pickActive } from '/assets/js/admin/tabs/settings-spy.js';
 import { GROUPS, vpsGroupMode, groupSummary, groupIsOpen, parseGroupState, GROUP_STATE_KEY } from '/assets/js/admin/tabs/settings-model.js';
 import { quietCard, pinCard, retentionCard, storageCard, lanNotice, lanText } from '/assets/js/admin/tabs/settings-chat.js';
 
@@ -634,10 +635,11 @@ function groupBlock(group, children, { open, onToggle }) {
   const body = el('div', { class: 'group-body', id: bodyId, hidden: !open },
     el('p', { class: 'hint group-hint' }, t(group.hint)),
     el('div', { class: 'stack' }, children));
-  const root = el('section', { class: 'settings-block', 'aria-labelledby': titleId, id: `grp-${group.id}`, 'data-group': group.id },
+  const root = el('section', { class: 'settings-block', 'aria-labelledby': titleId, id: `grp-${group.id}`, 'data-group': group.id, 'data-open': String(open) },
     el('h3', { class: 'group-title', id: titleId }, toggle), body);
   function setOpen(next) {
     toggle.setAttribute('aria-expanded', String(next));
+    root.dataset.open = String(next);
     body.hidden = !next;
     onToggle(group.id, next);
   }
@@ -648,8 +650,14 @@ function groupBlock(group, children, { open, onToggle }) {
   };
 }
 
-// The sticky row of pills that jump to a group (and open it when it is closed).
+// The sticky row of pills that jump to a group (and open it when it is closed). The pill of the group being
+// read is marked (aria-current="true", gold): `spy` follows the page with an IntersectionObserver.
 function pillRow(blocks) {
+  // A clicked pill stays active while the page scrolls to its group, and after: the last groups may never reach
+  // the reading line. It lets go once the page has settled and the reader moves on (scrolls more than 40px).
+  let forced = null;
+  let settledY = null;
+  let settleTimer = 0;
   const row = el('nav', { class: 'settings-pills', 'aria-label': t('admin.settings.jump') },
     GROUPS.map(g => el('button', {
       type: 'button', class: 'pill', 'data-jump': g.id,
@@ -657,17 +665,84 @@ function pillRow(blocks) {
         const block = blocks.get(g.id);
         if (!block) return;
         if (!block.isOpen()) block.setOpen(true);
+        forced = g.id;
+        settledY = null;
+        clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => { settledY = window.scrollY; }, 1000);
+        mark(g.id);
         block.root.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
         block.toggle.focus({ preventScroll: true });
       }
     }, t(g.title))));
-  return row;
+
+  let current = null;
+  function mark(id) {
+    if (id === current) return;
+    current = id;
+    for (const pill of row.children) {
+      const on = pill.dataset.jump === id;
+      if (on) pill.setAttribute('aria-current', 'true'); else pill.removeAttribute('aria-current');
+      if (on) pill.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }
+  }
+
+  // Reads the group tops only when the observer says a group crossed the reading line, never on every scroll.
+  const sentinel = el('div', { class: 'settings-end', 'aria-hidden': 'true' });
+  // The line the reader is "at": under the sticky header and the pill row.
+  const readingLine = () => (parseFloat(getComputedStyle(row).top) || 0) + row.offsetHeight + 8;
+  function recompute() {
+    if (!row.isConnected) return;
+    const offset = readingLine();
+    const sections = GROUPS.map(g => blocks.get(g.id)).filter(Boolean)
+      .map(b => ({ id: b.root.dataset.group, top: b.root.getBoundingClientRect().top }));
+    const atEnd = window.scrollY > 0 && sentinel.getBoundingClientRect().top <= window.innerHeight;
+    if (forced) {
+      const arrived = sections.find(x => x.id === forced)?.top <= offset + 1;
+      if (arrived && settledY === null) settledY = window.scrollY;
+      if (settledY !== null && Math.abs(window.scrollY - settledY) > 40) forced = null;
+    }
+    mark(forced ?? pickActive(sections, offset, atEnd));
+  }
+  let observer = null; // the groups, watched through a thin band at the reading line
+  let endObserver = null; // the end of the page, watched through the whole viewport
+  let resizeTimer = 0;
+  const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(observe, 150); };
+  function observe() {
+    if (typeof IntersectionObserver === 'undefined') return;
+    observer?.disconnect();
+    endObserver?.disconnect();
+    const line = Math.round(readingLine());
+    const below = Math.max(0, window.innerHeight - line - 1);
+    observer = new IntersectionObserver(recompute, { rootMargin: `-${line}px 0px -${below}px 0px` });
+    endObserver = new IntersectionObserver(recompute);
+    for (const g of GROUPS) {
+      const b = blocks.get(g.id);
+      if (b) observer.observe(b.root);
+    }
+    endObserver.observe(sentinel);
+    if (!listening) {
+      listening = true;
+      window.addEventListener('resize', onResize);
+    }
+    recompute();
+  }
+  let listening = false;
+  function stop() {
+    observer?.disconnect();
+    endObserver?.disconnect();
+    clearTimeout(resizeTimer);
+    clearTimeout(settleTimer);
+    window.removeEventListener('resize', onResize);
+    observer = endObserver = null;
+    listening = false;
+  }
+  return { row, sentinel, observe, stop };
 }
 
 export function mount(root) {
   const title = el('h2', { class: 'view-title' }, t('admin.nav.settings'));
   const device = deviceSection();
-  const serverSlot = el('div', { class: 'stack' }, skeleton(2));
+  const serverSlot = el('div', { class: 'settings-panels' }, skeleton(2));
   const vps = vpsSection();
   // The VPS component draws devices and passkeys together, after its status answer. Devices stay in
   // "HP & chat"; the passkeys card moves on to "Keamanan".
@@ -700,8 +775,8 @@ export function mount(root) {
   const watch = new MutationObserver(movePasskeys);
   watch.observe(vps.root, { childList: true });
   watch.observe(passkeysSlot, { childList: true, subtree: true });
-  const pills = pillRow(blocks);
-  root.replaceChildren(title, pills, serverSlot);
+  const spy = pillRow(blocks);
+  root.replaceChildren(title, spy.row, serverSlot, spy.sentinel);
   // Language and theme are this device's own and must work before (or without) the PC answering.
   const first = makeBlock(GROUPS[0], [device.languages, device.theme]);
   blocks.set(GROUPS[0].id, first);
@@ -739,6 +814,7 @@ export function mount(root) {
       return block.root;
     });
     serverSlot.replaceChildren(...built);
+    spy.observe();
     summarize();
     if (mode === 'live') cards.refresh();
   }
@@ -755,7 +831,7 @@ export function mount(root) {
   update();
 
   return {
-    unmount: () => { unsubscribe(); watch.disconnect(); vps.unmount(); },
+    unmount: () => { unsubscribe(); watch.disconnect(); spy.stop(); vps.unmount(); },
     // Unsaved warning and request edits are asked about before the view goes; a discard lets it go.
     canLeave: async () => {
       if (!server?.limitsDirty()) return true;

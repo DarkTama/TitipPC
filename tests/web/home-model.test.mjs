@@ -35,7 +35,7 @@ test('phone line: hidden, none, pending and active', () => {
   assert.equal(phoneLine(child, null, true).state, 'hidden');
   assert.equal(phoneLine({}, devices, true).state, 'none');
   assert.equal(phoneLine(child, devices, true).state, 'none');
-  assert.deepEqual(phoneLine(child, [...devices, phone('a1', 'S1', 'active', 10)], true), { state: 'active', device: 'HP a1' });
+  assert.deepEqual(phoneLine(child, [...devices, phone('a1', 'S1', 'active', 10)], true), { state: 'active', device: 'HP a1', devices: [{ id: 'a1', name: 'HP a1', kind: 'phone', childName: 'S1' }] });
   assert.deepEqual(phoneLine(child, [phone('a1', 'S1', 'active'), phone('p1', 'S1', 'pending')], true), { state: 'pending', deviceId: 'p1', device: 'HP p1' });
 });
 

@@ -8,7 +8,7 @@
 export const GROUPS = Object.freeze([
   { id: 'general', title: 'admin.grp.general.title', hint: 'admin.grp.general.hint', items: ['languages', 'theme', 'adminName', 'updates'] },
   { id: 'time', title: 'admin.grp.time.title', hint: 'admin.grp.time.hint', items: ['limits', 'messages'] },
-  { id: 'phones', title: 'admin.grp.phones.title', hint: 'admin.grp.phones.hint', items: ['chatEnabled', 'link', 'devices', 'vpsAlert'] },
+  { id: 'phones', title: 'admin.grp.phones.title', hint: 'admin.grp.phones.hint', items: ['devices', 'chatEnabled', 'link', 'vpsAlert'] },
   { id: 'quiet', title: 'admin.grp.quiet.title', hint: 'admin.grp.quiet.hint', items: ['quietHours'], vps: true },
   { id: 'pin', title: 'admin.grp.pin.title', hint: 'admin.grp.pin.hint', items: ['pin'], vps: true },
   { id: 'history', title: 'admin.grp.history.title', hint: 'admin.grp.history.hint', items: ['retention', 'storage'], vps: true },
