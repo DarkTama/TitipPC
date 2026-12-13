@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -338,5 +339,166 @@ func TestTurnAskRefusedWhenPCOff(t *testing.T) {
 	w := fr.do(a, "POST", "/api/fam/ask", `{"clientId":"turn-off-1","kind":"turn"}`)
 	if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"turn.pc_off"`) {
 		t.Fatalf("expected 503 turn.pc_off, got %d %s", w.Code, w.Body)
+	}
+}
+
+// ---- Round 6 D: one schedule-change flow -------------------------------------------------
+
+func TestScheduleAndDayOffCarryTargetDateWithAndWithoutReasonOnline(t *testing.T) {
+	fr, _, a, _ := readyFam(t)
+	var got []map[string]any
+	fr.tun.forwardFn = func(_ context.Context, r app.Req) (app.Res, error) {
+		var m map[string]any
+		json.Unmarshal(r.Body, &m)
+		got = append(got, m)
+		return app.Res{Status: 200, Body: []byte(`{"success":true}`)}, nil
+	}
+	bodies := []string{
+		`{"clientId":"r6-s-1","kind":"schedule","minutes":150,"targetDate":"2026-12-14","start":"14:00","end":"20:00"}`,
+		`{"clientId":"r6-s-2","kind":"schedule","minutes":150,"targetDate":"2026-12-15","start":"14:00","end":"20:00","reason":"les"}`,
+		`{"clientId":"r6-d-1","kind":"day_off","targetDate":"2026-12-16"}`,
+		`{"clientId":"r6-d-2","kind":"day_off","targetDate":"2026-12-17","reason":"sakit"}`,
+	}
+	for _, b := range bodies {
+		if w := fr.do(a, "POST", "/api/fam/ask", b); w.Code != 200 {
+			t.Fatalf("%s: %d %s", b, w.Code, w.Body)
+		}
+	}
+	dates := []string{"2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"}
+	if len(got) != 4 {
+		t.Fatalf("PC got %d requests", len(got))
+	}
+	for i, m := range got {
+		if m["requestType"] != "schedule_change" || m["targetDate"] != dates[i] {
+			t.Fatalf("request %d lost its date or type: %+v", i, m)
+		}
+	}
+	if got[0]["reason"] != "" || got[1]["reason"] != "les" || got[2]["reason"] != "Libur" || got[3]["reason"] != "sakit" {
+		t.Fatalf("reasons: %v %v %v %v", got[0]["reason"], got[1]["reason"], got[2]["reason"], got[3]["reason"])
+	}
+	if got[0]["requestedStart"] != "14:00" || got[0]["requestedEnd"] != "20:00" || int(got[0]["minutes"].(float64)) != 150 {
+		t.Fatalf("hours lost: %+v", got[0])
+	}
+}
+
+func TestScheduleAndDayOffOfflineWithAndWithoutReasonAreQueuedWithDate(t *testing.T) {
+	fr, _, a, _ := readyFam(t)
+	fr.tun.online.Store(false)
+	var seq atomic.Int64
+	var payloads []map[string]any
+	fr.tun.enqueueFn = func(_ context.Context, _, _ string, payload json.RawMessage) (int64, error) {
+		var m map[string]any
+		json.Unmarshal(payload, &m)
+		payloads = append(payloads, m)
+		return seq.Add(1), nil
+	}
+	// the queue holds one open item per kind, so each ask here is a fresh case after the PC took the last one
+	cases := []struct{ body, date, reason string }{
+		{`{"clientId":"r6-o-1","kind":"schedule","minutes":150,"targetDate":"2026-12-14","start":"14:00","end":"20:00"}`, "2026-12-14", ""},
+		{`{"clientId":"r6-o-2","kind":"schedule","minutes":90,"targetDate":"2026-12-15","start":"15:00","end":"20:00","reason":"les"}`, "2026-12-15", "les"},
+		{`{"clientId":"r6-o-3","kind":"day_off","targetDate":"2026-12-16"}`, "2026-12-16", "Libur"},
+		{`{"clientId":"r6-o-4","kind":"day_off","targetDate":"2026-12-17","reason":"sakit"}`, "2026-12-17", "sakit"},
+	}
+	for i, c := range cases {
+		w := fr.do(a, "POST", "/api/fam/ask", c.body)
+		if w.Code != http.StatusAccepted {
+			t.Fatalf("case %d queued: %d %s", i, w.Code, w.Body)
+		}
+		p := payloads[i]
+		if p["targetDate"] != c.date || p["reason"] != c.reason || p["requestType"] != "schedule_change" {
+			t.Fatalf("case %d payload: %+v", i, p)
+		}
+		var card string
+		fr.db.QueryRow(`SELECT payload FROM fam_card WHERE queue_seq=?`, i+1).Scan(&card)
+		if !strings.Contains(card, c.date) {
+			t.Fatalf("case %d: the card does not carry the date: %s", i, card)
+		}
+	}
+	var kinds []string
+	rows, _ := fr.db.Query(`SELECT kind FROM fam_card ORDER BY id`)
+	for rows.Next() {
+		var k string
+		rows.Scan(&k)
+		kinds = append(kinds, k)
+	}
+	rows.Close()
+	if strings.Join(kinds, ",") != "schedule,schedule,day_off,day_off" {
+		t.Fatalf("cards keep what was asked: %v", kinds)
+	}
+}
+
+func TestScheduleChangeWithoutDateIsRefused(t *testing.T) {
+	fr, _, a, _ := readyFam(t)
+	for _, online := range []bool{true, false} {
+		fr.tun.online.Store(online)
+		for i, k := range []string{"schedule", "day_off"} {
+			b := fmt.Sprintf(`{"clientId":"r6-nd-%v-%d","kind":"%s","minutes":90,"start":"15:00","end":"20:00"}`, online, i, k)
+			w := fr.do(a, "POST", "/api/fam/ask", b)
+			if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"request.bad_date"`) {
+				t.Fatalf("online=%v %s: %d %s", online, k, w.Code, w.Body)
+			}
+		}
+	}
+}
+
+func TestLiveDayOffCardStaysDayOffWhenThePCUpsertsASchedule(t *testing.T) {
+	fr, _, a, _ := readyFam(t)
+	fr.tun.forwardFn = func(_ context.Context, _ app.Req) (app.Res, error) {
+		return app.Res{Status: 200, Body: []byte(`{"success":true}`)}, nil
+	}
+	if w := fr.do(a, "POST", "/api/fam/ask", `{"clientId":"r6-live-1","kind":"day_off","targetDate":"2026-12-18"}`); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	svc := fr.svc
+	for _, c := range []struct{ ref, date, want string }{{"req-71", "2026-12-18", "day_off"}, {"req-72", "2026-12-19", "schedule"}} {
+		v, err := svc.upsertCard(context.Background(), CardUpsertArgs{RefKind: "grace", RefID: c.ref, ChildSid: sidA, Kind: "schedule", State: "pending",
+			Payload: map[string]any{"minutes": 480, "targetDate": c.date}})
+		if err != nil || v.Kind != c.want {
+			t.Fatalf("%s: kind %q err %v, want %q", c.ref, v.Kind, err, c.want)
+		}
+	}
+}
+
+func TestTurnAskFromAPCSessionIsForbidden(t *testing.T) {
+	fr, _, _, _ := readyFam(t)
+	pc := cred{device: fr.device("pc-a", sidA, KindPC, "active", fr.now.Load()+12*3600)}
+	var forwarded atomic.Int64
+	fr.tun.forwardFn = func(_ context.Context, _ app.Req) (app.Res, error) {
+		forwarded.Add(1)
+		return app.Res{Status: 200, Body: []byte(`{"success":true}`)}, nil
+	}
+	w := fr.do(pc, "POST", "/api/fam/ask", `{"clientId":"r6-turn-pc-1","kind":"turn"}`)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"turn.not_for_pc"`) || forwarded.Load() != 0 {
+		t.Fatalf("expected 403 turn.not_for_pc and no forward, got %d %s (forwarded %d)", w.Code, w.Body, forwarded.Load())
+	}
+	// the same session may still change the schedule
+	w = fr.do(pc, "POST", "/api/fam/ask", `{"clientId":"r6-turn-pc-2","kind":"day_off","targetDate":"2026-12-18"}`)
+	if w.Code != 200 {
+		t.Fatalf("schedule change from a PC session: %d %s", w.Code, w.Body)
+	}
+}
+
+func TestSnapshotCarriesTheDayOffTemplateForTheAskSheet(t *testing.T) {
+	fr, _, a, _ := readyFam(t)
+	fr.exec(`INSERT OR REPLACE INTO server_kv(k, v) VALUES('dayoff_template', '{"minutes":360,"start":"08:30","end":"21:00"}')`)
+	w := fr.do(a, "GET", "/api/fam/snapshot", "")
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"dayoffTemplate":{"minutes":360,"start":"08:30","end":"21:00"}`) {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+}
+
+func TestReaderNoticeKeyIsGone(t *testing.T) {
+	for _, f := range []string{"id", "en"} {
+		raw, err := os.ReadFile("../chat/ui/assets/i18n/" + f + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(raw), "reader_notice") {
+			t.Fatalf("%s.json still has chat.reader_notice", f)
+		}
+	}
+	js, _ := os.ReadFile("../chat/ui/assets/js/views/thread.js")
+	if strings.Contains(string(js), "reader_notice") || strings.Contains(string(js), "thread-notice") {
+		t.Fatal("thread.js still builds the reader notice")
 	}
 }

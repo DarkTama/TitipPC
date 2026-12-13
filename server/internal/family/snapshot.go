@@ -55,6 +55,11 @@ type familyService struct {
 
 	askMu    sync.Mutex
 	askLocks *askInFlight
+
+	// dayOffHints remembers a day-off ask sent live to the PC. The PC only knows a schedule change, so
+	// the card it upserts comes back as "schedule"; the hint keeps it a "Libur" card in the chat.
+	dayOffMu    sync.Mutex
+	dayOffHints map[string]time.Time
 }
 
 func newFamilyService(d app.Deps, core *chat.Core, p *persons) *familyService {
@@ -244,6 +249,8 @@ func (f *familyService) handleGetSnapshot(w http.ResponseWriter, r *http.Request
 		"asOf":      asOf,
 		"asOfLabel": asOfLabel,
 		"pcOnline":  f.pcOnline(),
+		// what a day-off ask gives, so the ask sheet can show it before the child sends
+		"dayoffTemplate": f.dayOffTemplate(ctx),
 	})
 }
 

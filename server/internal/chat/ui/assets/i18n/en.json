@@ -105,7 +105,6 @@
   "chat.push.unsupported": "This browser does not support notifications.",
   "chat.read": "Read",
   "chat.read_n": "Read {n}/{m}",
-  "chat.reader_notice": "{admin} can read all chats.",
   "chat.reply": "Reply",
   "chat.reply_cancel": "Cancel reply",
   "chat.revoked.lead": "This phone is no longer linked. Link it again with a code from the admin.",

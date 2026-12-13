@@ -17,11 +17,11 @@ test('an extension ask carries the client id, kind and minutes', () => {
 });
 
 test('a schedule ask needs minutes and a start before the end', () => {
-  const ok = buildAsk('schedule', { minutes: 120, start: '09:00', end: '17:00' }, CID);
+  const ok = buildAsk('schedule', { minutes: 120, start: '09:00', end: '17:00', targetDate: '2026-12-14' }, CID);
   assert.equal(ok.ok, true);
   assert.equal(ok.body.start, '09:00');
-  assert.equal(buildAsk('schedule', { minutes: 120, start: '17:00', end: '09:00' }, CID).key, 'fam.err.timeWindow');
-  assert.equal(buildAsk('schedule', { minutes: 0, start: '08:00', end: '09:00' }, CID).key, 'fam.err.minutesRange');
+  assert.equal(buildAsk('schedule', { minutes: 120, start: '17:00', end: '09:00', targetDate: '2026-12-14' }, CID).key, 'fam.err.timeWindow');
+  assert.equal(buildAsk('schedule', { minutes: 0, start: '08:00', end: '09:00', targetDate: '2026-12-14' }, CID).key, 'fam.err.minutesRange');
 });
 
 test('a day off ask needs a real date', () => {

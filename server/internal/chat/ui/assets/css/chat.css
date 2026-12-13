@@ -151,7 +151,6 @@ button, input, textarea { font-family: inherit; }
 .thread-heading { min-width: 0; }
 .thread-title { margin: 0; font-size: var(--fs-lg); color: var(--fg-strong); overflow-wrap: anywhere; }
 .thread-sub { margin: 0; font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.thread-notice { flex: none; margin: var(--sp-2) var(--sp-3) 0; }
 .thread-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-1); overscroll-behavior: contain; }
 .thread-empty { text-align: center; padding: var(--sp-5); }
 .older { align-self: center; margin: var(--sp-1) 0 var(--sp-2); }

@@ -83,6 +83,43 @@ func validClientID(s string) bool {
 	return true
 }
 
+const dayOffHintTTL = 5 * time.Minute
+
+func (f *familyService) noteDayOffAsk(childSid, date string) {
+	f.dayOffMu.Lock()
+	defer f.dayOffMu.Unlock()
+	if f.dayOffHints == nil {
+		f.dayOffHints = map[string]time.Time{}
+	}
+	now := f.now()
+	for k, at := range f.dayOffHints {
+		if now.Sub(at) > dayOffHintTTL {
+			delete(f.dayOffHints, k)
+		}
+	}
+	f.dayOffHints[childSid+"|"+date] = now
+}
+
+func (f *familyService) takeDayOffHint(childSid, date string) bool {
+	f.dayOffMu.Lock()
+	defer f.dayOffMu.Unlock()
+	k := childSid + "|" + date
+	at, ok := f.dayOffHints[k]
+	if !ok {
+		return false
+	}
+	delete(f.dayOffHints, k)
+	return f.now().Sub(at) <= dayOffHintTTL
+}
+
+func validAskDate(s string) bool {
+	if len(s) != 10 {
+		return false
+	}
+	_, err := time.Parse("2006-01-02", s)
+	return err == nil
+}
+
 func validHHMM(s string) bool {
 	if len(s) != 5 || s[2] != ':' {
 		return false
@@ -115,6 +152,19 @@ func (f *familyService) handleAsk(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeFamErr(w, http.StatusBadRequest, "bad_kind")
 		return
+	}
+
+	// The child on a PC session is the one using the PC; a turn is for the other children waiting.
+	if req.Kind == "turn" && p.Method == "pc_session" {
+		writeFamErr(w, http.StatusForbidden, "turn.not_for_pc")
+		return
+	}
+	if req.Kind == "schedule" || req.Kind == "day_off" {
+		// every schedule change names its day
+		if !validAskDate(req.TargetDate) {
+			writeFamErr(w, http.StatusBadRequest, "request.bad_date")
+			return
+		}
 	}
 
 	ctx := r.Context()
@@ -194,7 +244,7 @@ func (f *familyService) forwardAskOnline(ctx context.Context, deviceID, childSid
 		pcPayload = map[string]any{
 			"requestType": tunnel.KindScheduleChange,
 			"minutes":     req.Minutes,
-			"reason":      req.Reason,
+			"reason":      cleanLine(req.Reason, 200), // optional: the PC accepts an empty one
 			"targetDate":  req.TargetDate,
 		}
 		if req.Start != "" {
@@ -209,6 +259,7 @@ func (f *familyService) forwardAskOnline(ctx context.Context, deviceID, childSid
 		if reason == "" {
 			reason = "Libur"
 		}
+		f.noteDayOffAsk(childSid, req.TargetDate)
 		pcPath = "/api/request"
 		pcPayload = map[string]any{
 			"requestType":    tunnel.KindScheduleChange,
@@ -274,8 +325,8 @@ func (f *familyService) enqueueAskOffline(ctx context.Context, personID int64, d
 		}
 
 	case "schedule":
-		reason := cleanLine(req.Reason, 200)
-		if req.Minutes <= 0 || req.Minutes > 480 || reason == "" {
+		reason := cleanLine(req.Reason, 200) // optional
+		if req.Minutes <= 0 || req.Minutes > 480 {
 			return http.StatusBadRequest, mustJSON(map[string]string{"code": "request.minutes_schedule"})
 		}
 		if _, err := time.Parse("2006-01-02", req.TargetDate); err != nil {

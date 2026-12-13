@@ -19,7 +19,7 @@ import { CHAT_TAB, visibleTabs, tabForHash, pushTarget, badgeText, createChatGat
 import { createList } from './views/list.js';
 import { createThread } from './views/thread.js';
 import { openSettings } from './views/settings.js';
-import { dropPcPush } from './push.js';
+import { dropPcPush, isPcSession } from './push.js';
 import { createInstallUi } from './views/banner.js';
 import { showLock } from './views/lock.js';
 import { openSheet, askSheet, toast } from './views/sheet.js';
@@ -106,7 +106,8 @@ async function lockDown(reason) {
 }
 
 const prompt = captureInstallPrompt(window, { onInstalled: () => renderInstall() });
-const installEnv = { standalone: isStandalone(window), isIOS: isIOSDevice(navigator), prompt, linked: true };
+// No install offer until we know who is signed in: a PC session (the Agent's own window) never gets one.
+const installEnv = { standalone: isStandalone(window), isIOS: isIOSDevice(navigator), prompt, linked: true, hidden: () => !store.me() || isPcSession(store.me()) };
 const installUi = createInstallUi(installEnv, { dismissed: () => sessionDismissed, dismiss: () => {
   sessionDismissed = true;
   try { localStorage.setItem(INSTALL_SEEN, '1'); } catch { /* this visit only */ }
@@ -577,6 +578,7 @@ async function startWorker() {
 renderInstall();
 if (tabList().length === 0) route(); // with tabs, wait for the role: it names them
 await refreshMe(); // conversations are visible before the socket is up
+renderInstall(); // now that we know whether this is a PC session
 route();
 dropPcPush(window, store.me()); // a PC session has no web push: the Agent shows new messages in the corner of the screen
 await store.refreshLocals();

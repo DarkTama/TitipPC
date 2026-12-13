@@ -83,7 +83,8 @@ export function cardDetail(card) {
     start: isTime(p.start) ? p.start : null,
     end: isTime(p.end) ? p.end : null,
     targetDate: typeof p.targetDate === 'string' ? p.targetDate : null,
-    reason: typeof p.reason === 'string' ? p.reason : '',
+    // the PC stores "-" for a schedule change asked without a reason: nothing to show
+    reason: typeof p.reason === 'string' && p.reason.trim() !== '-' ? p.reason : '',
     declineReason: typeof p.declineReason === 'string' ? p.declineReason : '',
     childName: typeof p.childName === 'string' ? p.childName : '',
     deviceName: typeof p.deviceName === 'string' ? p.deviceName : '',

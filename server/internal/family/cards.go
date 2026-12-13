@@ -215,6 +215,11 @@ func (f *familyService) upsertCard(ctx context.Context, args CardUpsertArgs) (Ca
 		return f.updateExistingCardLocked(ctx, existing, args)
 	}
 
+	if args.Kind == "schedule" {
+		if d, _ := args.Payload["targetDate"].(string); d != "" && f.takeDayOffHint(args.ChildSid, d) {
+			args.Kind = "day_off"
+		}
+	}
 	childPersonID, _, err := f.childPersonBySid(ctx, args.ChildSid)
 	if err != nil {
 		return CardView{}, errors.New("unknown_child")

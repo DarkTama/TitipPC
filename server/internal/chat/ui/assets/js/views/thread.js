@@ -14,9 +14,17 @@ import { formatDay, formatTime } from '../datefmt.js';
 
 const currentLang = () => document.documentElement.lang || 'id';
 
+// Who a viewer may see in a conversation. An observer (the admin reading a chat they are not in) is
+// hidden from everyone else: a child never sees the admin listed in a sibling chat. The admin sees all.
+export function visibleMembers(conv, me) {
+  const all = conv.members || [];
+  if (me && me.role === 'admin') return all;
+  return all.filter((m) => m.mode !== 'observer' || (me && m.personId === me.personId));
+}
+
 export function convTitle(conv, me) {
   if (conv.title) return conv.title;
-  const others = (conv.members || []).filter((m) => !me || m.personId !== me.personId);
+  const others = visibleMembers(conv, me).filter((m) => !me || m.personId !== me.personId);
   const names = others.map((m) => m.name).filter(Boolean);
   return names.join(', ') || t('chat.conv_untitled');
 }
@@ -34,19 +42,13 @@ export function memberBadge(conv, personId) {
 // A direct chat is named after the other person, so it carries that person's badge too.
 export function titleBadge(conv, me) {
   if (conv.title || conv.kind !== 'direct') return null;
-  const other = (conv.members || []).find((m) => !me || m.personId !== me.personId);
+  const other = visibleMembers(conv, me).find((m) => !me || m.personId !== me.personId);
   return other ? nameBadge(other) : null;
 }
 
 // A name with its badge, as DOM children.
 export function nameNodes(name, label) {
   return label ? [name, el('span', { class: 'name-badge', text: label })] : [name];
-}
-
-// The fixed line for the viewer who is not the one reading everything.
-export function showsReaderNotice(conv, me) {
-  if (!me || me.role === CHAT.observerNoticeRole) return false;
-  return (conv.members || []).some((m) => m.role === CHAT.observerNoticeRole);
 }
 
 function timeLabel(sec, tz) {
@@ -65,10 +67,9 @@ export function createThread(ctx) {
   const sub = el('p', { class: 'thread-sub muted' });
   const back = iconButton('back', t('chat.back'), () => ctx.navigate('#/chat'), { class: 'icon-btn thread-back' });
   const head = el('header', { class: 'thread-head' }, back, el('div', { class: 'thread-heading' }, title, sub));
-  const notice = el('p', { class: 'notice thread-notice', hidden: true, text: t('chat.reader_notice') });
   const scroller = el('div', { class: 'thread-scroll', tabindex: '0', role: 'log', 'aria-live': 'polite' });
   const empty = el('p', { class: 'thread-empty muted', hidden: true, text: t('chat.empty') });
-  const root = el('section', { class: 'thread', hidden: true }, head, notice, scroller, empty, composer.root);
+  const root = el('section', { class: 'thread', hidden: true }, head, scroller, empty, composer.root);
 
   let convId = 0;
   let stick = true;
@@ -274,8 +275,7 @@ export function createThread(ctx) {
     }
     empty.hidden = items.length > 0 || conv.more !== false || !conv.loaded;
     title.replaceChildren(...nameNodes(convTitle(conv, me), titleBadge(conv, me)));
-    sub.textContent = (conv.members || []).filter((m) => m.mode !== 'observer').map((m) => { const b = nameBadge(m); return b ? `${m.name} (${b})` : m.name; }).join(', ');
-    notice.hidden = !showsReaderNotice(conv, me);
+    sub.textContent = visibleMembers(conv, me).filter((m) => m.mode !== 'observer').map((m) => { const b = nameBadge(m); return b ? `${m.name} (${b})` : m.name; }).join(', ');
     const last = items[items.length - 1];
     if (stick || nearBottom || (last && last.msg && last.msg.local)) scroller.scrollTop = scroller.scrollHeight;
     else scroller.scrollTop = scroller.scrollHeight - fromBottom;

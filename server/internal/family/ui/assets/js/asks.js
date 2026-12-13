@@ -2,6 +2,7 @@
 // and the mapping from a server error code to a message. Pure, so node tests load it.
 
 import { isTime, timeToMinutes } from './cards.js';
+import { weekRows } from './timeleft.js';
 
 export const ASK_KINDS = Object.freeze(['extra_time', 'schedule', 'day_off', 'turn']);
 export const MAX_ASK_MINUTES = 480;
@@ -44,11 +45,16 @@ export function buildAsk(kind, form = {}, clientId) {
     return { ok: true, body };
   }
   if (kind === 'schedule') {
+    if (!isDate(form.targetDate)) return { ok: false, key: 'fam.err.date' };
     const m = Number(form.minutes);
     if (!Number.isInteger(m) || m < 1 || m > MAX_ASK_MINUTES) return { ok: false, key: 'fam.err.minutesRange' };
     if (!isTime(form.start) || !isTime(form.end) || timeToMinutes(form.start) >= timeToMinutes(form.end)) {
       return { ok: false, key: 'fam.err.timeWindow' };
     }
+    if (m > timeToMinutes(form.end) - timeToMinutes(form.start)) {
+      return { ok: false, key: 'fam.r6.errFit', vars: { minutes: m } };
+    }
+    body.targetDate = form.targetDate;
     body.minutes = m;
     body.start = form.start;
     body.end = form.end;
@@ -63,12 +69,92 @@ export function buildAsk(kind, form = {}, clientId) {
   return { ok: true, body };
 }
 
+// ---- the one "ask to change the schedule" flow ---------------------------------------------
+
+export const MIN_SCHEDULE_MINUTES = 15;
+export const MINUTES_STEP = 15;
+
+// Menu entries of the Waktu tab, in order. "Minta ubah jadwal" covers both day_off and schedule on the wire.
+// A PC session is the child using the PC right now: no turn (they are the one on it) and no extra
+// time (the widget on the PC has that button).
+export function askMenuFor(me) {
+  const pc = isPcSessionMe(me);
+  return pc ? ['schedule'] : ['schedule', 'extra_time', 'turn'];
+}
+
+export function isPcSessionMe(me) {
+  return Boolean(me && (me.method === 'pc_session' || me.pcSession === true));
+}
+
+// stepMinutes moves the minutes field by one step and keeps it inside 15..480.
+// A value that is not a number counts as the lower bound.
+export function stepMinutes(value, delta) {
+  const n = Number(value);
+  const base = Number.isFinite(n) && String(value).trim() !== '' ? Math.round(n) : MIN_SCHEDULE_MINUTES;
+  return Math.min(MAX_ASK_MINUTES, Math.max(MIN_SCHEDULE_MINUTES, base + delta));
+}
+
+// scheduleErrors checks the "Atur jam" fields. Each problem is { key, vars } or null:
+//   minutes: not a whole number in 15..480, or more than the window can hold
+//   window:  a start that is not before the end
+export function scheduleErrors({ minutes, start, end } = {}) {
+  const out = { minutes: null, window: null };
+  const m = Number(minutes);
+  const okMinutes = String(minutes ?? '').trim() !== '' && Number.isInteger(m);
+  if (!okMinutes || m < MIN_SCHEDULE_MINUTES || m > MAX_ASK_MINUTES) {
+    out.minutes = { key: 'fam.r6.errMinutes', vars: { min: MIN_SCHEDULE_MINUTES, max: MAX_ASK_MINUTES } };
+  }
+  const hasWindow = isTime(start) && isTime(end);
+  if (!hasWindow || timeToMinutes(start) >= timeToMinutes(end)) {
+    out.window = { key: 'fam.err.timeWindow' };
+  } else if (!out.minutes && m > timeToMinutes(end) - timeToMinutes(start)) {
+    out.minutes = { key: 'fam.r6.errFit', vars: { minutes: m } };
+  }
+  return out;
+}
+
+// scheduleDefaults prefills "Atur jam" with the plan of the chosen day. A day with no PC has no plan to
+// copy, so it starts from one hour inside the day-off window (or 15.00–20.00 without a template).
+export function scheduleDefaults(day, template) {
+  const minutes = Number(day && day.minutes) || 0;
+  if (minutes > 0 && isTime(day.start) && isTime(day.end)) {
+    return { minutes: Math.min(MAX_ASK_MINUTES, Math.max(MIN_SCHEDULE_MINUTES, minutes)), start: day.start, end: day.end };
+  }
+  const start = template && isTime(template.start) ? template.start : '15:00';
+  const end = template && isTime(template.end) ? template.end : '20:00';
+  const room = Math.max(MIN_SCHEDULE_MINUTES, timeToMinutes(end) - timeToMinutes(start));
+  return { minutes: Math.min(60, room), start, end };
+}
+
+// changeSummary: the one line above Kirim, e.g. "90 menit → 150 menit · 15.00–20.00 → 14.00–20.00".
+// tr(key, vars) is the i18n function and fmt(hhmm) the clock formatter, passed in so this stays pure.
+export function changeSummary(day, next, tr, fmt) {
+  const was = Number(day && day.minutes) || 0;
+  if (was <= 0) {
+    return tr('fam.r6.sumFromOff', { minutes: next.minutes, start: fmt(next.start), end: fmt(next.end) });
+  }
+  return tr('fam.r6.sumChange', {
+    from: was, to: next.minutes,
+    fromStart: fmt(day.start), fromEnd: fmt(day.end), toStart: fmt(next.start), toEnd: fmt(next.end),
+  });
+}
+
+// sameAsPlan: nothing to ask when the fields still equal the day's plan.
+export function sameAsPlan(day, next) {
+  return Number(day && day.minutes) === Number(next.minutes) && day.start === next.start && day.end === next.end;
+}
+
+// pickableDays: today and the next six days, each with its plan, from the child's week.
+export function pickableDays(week, todayDate) {
+  return weekRows(week, todayDate).filter((d) => d.date >= todayDate).slice(0, 7);
+}
+
 // Error codes the server and the PC send. Anything else shows the generic line.
 const KNOWN_CODES = Object.freeze([
   'bad_request', 'bad_body', 'bad_kind', 'bad_client_id', 'bad_child', 'bad_action', 'bad_minutes',
   'bad_text', 'bad_time', 'bad_pin', 'forbidden', 'not_found', 'unknown_child', 'not_signed_in',
   'pc_offline', 'pc_timeout', 'pc_error', 'bad_gateway', 'server', 'card_queued', 'already_resolved',
-  'turn.pc_off', 'unsupported_card_kind', 'unsupported_card',
+  'turn.pc_off', 'turn.not_for_pc', 'unsupported_card_kind', 'unsupported_card',
   'request.pending', 'request.limit_reached', 'request.disabled', 'request.minutes_extension',
   'request.minutes_schedule', 'request.bad_date', 'request.not_allowed',
   'vps.offline', 'locked', 'bad_person', 'bad_quiet_hours', 'bad_retention_months', 'bad_admin_name',
