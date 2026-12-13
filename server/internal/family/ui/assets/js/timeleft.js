@@ -64,7 +64,7 @@ export function weekRows(week, todayDate) {
 }
 
 // dayPlanText is how one day's plan reads: "90 menit · 15.00–20.00", with " · Khusus" for an exception.
-// A day with 0 minutes means no PC that day: it reads "Libur" (en "No PC") and shows no window,
+// A day with 0 minutes means no PC that day: it reads "Tidak ada PC" (en "No PC"; "Libur" is only the request that lifts the limits) and shows no window,
 // because a window with no minutes in it says nothing true.
 // tr(key, vars) is the i18n function, fmt(hhmm) the clock formatter.
 export function dayPlanText(day, tr, fmt) {

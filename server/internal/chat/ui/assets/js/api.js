@@ -100,6 +100,7 @@ export function createApi({ fetchFn, hooks = {} } = {}) {
     pushUnsubscribe: (endpoint) => request('DELETE', '/api/chat/push/subscribe', { body: { endpoint } }),
     pushPrefs: (hidePreview) => request('POST', '/api/chat/push/prefs', { body: { hidePreview } }),
     pushTest: (endpoint, title, body) => request('POST', '/api/chat/push/test', { body: { endpoint, title, body } }),
+    sound: (on) => request('POST', '/api/chat/sound', { body: { on } }),
     pinUnlock: (pin) => request('POST', '/api/chat/pin/unlock', { body: { pin } }),
   };
 }

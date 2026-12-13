@@ -23,6 +23,8 @@ type NoticeArgs struct {
 	From   string `json:"from"`
 	Text   string `json:"text"`
 	Sid    string `json:"sid"`
+	// Mute: the person switched "Suara pesan" off, so the card must stay silent. Absent = may sound.
+	Mute bool `json:"mute,omitempty"`
 }
 
 // NoticeText is the short text of a notice: the message cut to NoticeTextMax characters, "📷 Foto" for an image.
@@ -50,8 +52,13 @@ func (f *familyService) onNoticeMessage(m chat.Message) {
 	go f.dispatchNotice(m)
 }
 
+type noticeTarget struct {
+	sid  string
+	mute bool
+}
+
 // noticeSids returns, for each recipient who is not the sender, the sids of their active PC session devices.
-func (f *familyService) noticeSids(m chat.Message) []string {
+func (f *familyService) noticeSids(m chat.Message) []noticeTarget {
 	rows, err := f.d.DB.Query(`SELECT DISTINCT d.child_sid, m.person_id FROM chat_member m
 		JOIN chat_person p ON p.id=m.person_id
 		JOIN devices d ON d.kind=? AND d.status='active' AND (d.expires_at IS NULL OR d.expires_at>?)
@@ -73,12 +80,12 @@ func (f *familyService) noticeSids(m chat.Message) []string {
 		}
 	}
 	rows.Close()
-	var out []string
+	var out []noticeTarget
 	for _, p := range list {
 		if f.core.HasVisibleSocket(p.person) || f.core.InQuietHours(p.person) {
 			continue
 		}
-		out = append(out, p.sid)
+		out = append(out, noticeTarget{p.sid, !f.core.MessageSound(p.person)})
 	}
 	return out
 }
@@ -95,7 +102,7 @@ func (f *familyService) dispatchNotice(m chat.Message) {
 	f.d.DB.QueryRow(`SELECT display_name FROM chat_person WHERE id=?`, m.SenderID).Scan(&from)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	for _, sid := range sids {
-		_ = f.d.Tunnel.Notify(ctx, "chat.notice", NoticeArgs{MsgID: m.ID, ConvID: m.ConvID, From: from, Text: NoticeText(m), Sid: sid})
+	for _, tg := range sids {
+		_ = f.d.Tunnel.Notify(ctx, "chat.notice", NoticeArgs{MsgID: m.ID, ConvID: m.ConvID, From: from, Text: NoticeText(m), Sid: tg.sid, Mute: tg.mute})
 	}
 }

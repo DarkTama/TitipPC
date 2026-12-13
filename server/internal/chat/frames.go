@@ -62,6 +62,9 @@ type msgFrame struct {
 	T    string  `json:"t"`
 	Conv int64   `json:"conv"`
 	M    MsgView `json:"m"`
+	// Quiet: the recipient is inside quiet hours and the message is an ordinary one, so the page must not chime
+	// (the same rule that holds push back).
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 type readFrame struct {

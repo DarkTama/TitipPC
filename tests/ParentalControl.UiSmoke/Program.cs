@@ -19,6 +19,7 @@ internal static class Program
             return 1;
         }
 
+        ParentalControl.Agent.NoticeSounds.Enabled = false; // a smoke run is silent
         var output = Directory.CreateDirectory(args[0]).FullName;
         var dataDir = TestTemp.NewDir("uismoke");
         Environment.SetEnvironmentVariable("PARENTAL_CONTROL_DATA_DIR", dataDir);

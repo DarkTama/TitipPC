@@ -42,9 +42,19 @@ public static class SnapshotBuilder
 
         var week = Enumerable.Range(0, WeekDays).Select(i => Day(user, today.AddDays(i))).ToList();
         var picked = ChildStatus.PickSession(sessions, s => s.IsLocked);
-        return new SnapshotChild(user.Sid, user.Username, status.RemainingMinutes, status.UsedMinutes, status.TotalAllowed,
+        return new SnapshotChild(user.Sid, user.Username, RemainingMinutes(status.RemainingMinutes, limit, now.TimeOfDay), status.UsedMinutes, status.TotalAllowed,
             week[0], week, picked != null, picked?.IsLocked ?? false,
             SettingsRepository.GetLinkMode(user.Sid).ToString().ToLowerInvariant(), capped);
+    }
+
+    /// <summary>
+    /// "Sisa waktu hari ini" on the phone: the same number as the PC widget and the sign-in card (<see cref="EffectiveRemaining"/>), the
+    /// smaller of what is left of the allowance and the time until today's window ends.
+    /// </summary>
+    public static int RemainingMinutes(int allowanceMinutes, LimitConfig? limit, TimeSpan timeOfDay)
+    {
+        var seconds = EffectiveRemaining.Seconds(allowanceMinutes, 0, limit, timeOfDay);
+        return seconds == int.MaxValue ? allowanceMinutes : seconds / 60;
     }
 
     private static SnapshotDay Day(User user, DateOnly date)

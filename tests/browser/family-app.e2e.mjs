@@ -195,6 +195,81 @@ try {
     check('push opt-in: the button turns into "test" and "turn off" (needs the internet)', false, sub);
   }
 
+  // ---- round 6 F: sounds. "Seen" = visible AND focused; the in-page chime; the "Suara pesan" switch ----
+  await admin.goto(O + '/chat#/c/' + direct, 3000);
+  await kid.goto('about:blank', 300);
+  await kid.goto(O + '/chat#/c/' + direct, 3500);
+  const frameSent = (b, since, re) => b.events.slice(since).some((ev) => ev.method === 'Network.webSocketFrameSent' && re.test(ev.params.response.payloadData));
+  const blurPage = (b) => b.evalJs(`(() => { document.hasFocus = () => false; window.dispatchEvent(new Event('blur')); return 1; })()`);
+  const focusPage = (b) => b.evalJs(`(() => { delete document.hasFocus; window.dispatchEvent(new Event('focus')); return 1; })()`);
+  const mk = admin.mark();
+  await blurPage(admin);
+  await sleep(600);
+  check('seen: a window that lost the focus reports visible:false on the socket', frameSent(admin, mk, /"t":"focus".*"visible":false/));
+  const mk2 = admin.mark();
+  await focusPage(admin);
+  await sleep(600);
+  check('seen: it reports visible:true again when the focus returns', frameSent(admin, mk2, /"t":"focus".*"visible":true/));
+  if (switched) {
+    const noteBodies = () => admin.evalJs(`navigator.serviceWorker.getRegistration().then(r => r.getNotifications()).then(n => JSON.stringify(n.map(x => x.body)))`).then(JSON.parse);
+    const seenMsg = 'fokus ' + randomBytes(3).toString('hex');
+    check('push: the child could send the message', await say(kid, seenMsg));
+    await sleep(14000); // the push window folds messages for 10 s
+    check('push: a visible AND focused page gets no push', !(await noteBodies()).includes(seenMsg), JSON.stringify(await noteBodies()));
+    await blurPage(admin);
+    const behindMsg = 'di belakang ' + randomBytes(3).toString('hex');
+    await sleep(500);
+    await say(kid, behindMsg);
+    check('push: a visible but unfocused page (window behind other apps) gets the push', Boolean(await admin.until(`navigator.serviceWorker.getRegistration().then(r => r.getNotifications()).then(n => n.some(x => x.body === ${JSON.stringify(behindMsg)}))`, 30000, 1000)), JSON.stringify(await noteBodies()));
+    await focusPage(admin);
+  } else {
+    check('push: focused page gets none, unfocused page gets one (needs the internet and push opt-in)', false, 'push opt-in did not work above');
+  }
+
+  // The chime: the real page code runs; only the WebAudio entry point is replaced by a counter (the sound itself cannot be heard here).
+  await kid.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__osc = 0; window.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; } resume() { return Promise.resolve(); } createOscillator() { window.__osc++; return { frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; } createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } };` });
+  await kid.goto('about:blank', 300); // a new document, so the stub is installed before the page runs
+  await kid.goto(O + '/chat#/c/' + direct, 3500);
+  const osc = () => kid.evalJs('window.__osc');
+  check('chime: the fake WebAudio entry point is in place', (await osc()) === 0, String(await osc()));
+  await say(admin, 'chime a ' + randomBytes(2).toString('hex'));
+  await sleep(1500);
+  check('chime: no sound for a message in the open conversation of a focused window', (await osc()) === 0, String(await osc()));
+  await kid.evalJs(`location.hash = '#/chat'`);
+  await sleep(800);
+  await say(admin, 'chime b ' + randomBytes(2).toString('hex'));
+  check('chime: one chime for a message in a conversation that is not open', Boolean(await kid.until('window.__osc === 1', 5000, 250)), String(await osc()));
+  await kid.evalJs(`location.hash = '#/c/${direct}'`);
+  await sleep(800);
+  await say(kid, 'chime own ' + randomBytes(2).toString('hex'));
+  await sleep(1500);
+  check('chime: no sound for one\'s own message', (await osc()) === 1, String(await osc()));
+  await blurPage(kid);
+  await sleep(400);
+  await say(admin, 'chime c ' + randomBytes(2).toString('hex'));
+  check('chime: the open conversation chimes when the window is not focused', Boolean(await kid.until('window.__osc === 2', 5000, 250)), String(await osc()));
+  await focusPage(kid);
+
+  // The switch in the chat settings sheet: there, off by saying so, remembered per device.
+  await kid.evalJs(`location.hash = '#/settings'`);
+  await kid.until(`Boolean(document.getElementById('msg-sound'))`, 5000, 250);
+  const sw = () => kid.evalJs(`(() => { const i = document.getElementById('msg-sound'); return i ? JSON.stringify({ on: i.checked, role: i.getAttribute('role'), label: i.closest('label').textContent.trim(), title: [...document.querySelectorAll('.set-title')].map(x => x.textContent).join('|') }) : 'null'; })()`).then(JSON.parse);
+  const sw0 = await sw();
+  check('"Suara pesan" switch exists in the settings sheet, on by default', sw0 && sw0.on === true && sw0.role === 'switch' && /Suara pesan/.test(sw0.title), JSON.stringify(sw0));
+  if (shots) await kid.shot(join(shots, 'sound-settings.png'));
+  await kid.evalJs(`document.getElementById('msg-sound').click()`);
+  check('the switch is remembered on this device (localStorage)', (await kid.evalJs(`localStorage.getItem('pc.msgSound')`)) === '0');
+  await kid.goto(O + '/chat#/settings', 3500);
+  check('and still off after a reload', (await sw())?.on === false, JSON.stringify(await sw()));
+  await kid.goto(O + '/chat#/c/' + direct, 3500);
+  const oscOff = await osc();
+  await blurPage(kid);
+  await say(admin, 'chime off ' + randomBytes(2).toString('hex'));
+  await sleep(2500);
+  check('chime: nothing plays while "Suara pesan" is off', (await osc()) === oscOff, `${oscOff} -> ${await osc()}`);
+  await focusPage(kid);
+  await kid.evalJs(`localStorage.removeItem('pc.msgSound')`);
+
   // ---- phone link flow ----
   // The link flow uses Adik: approving a phone replaces the child's old one, and the chat checks below need Kakak's.
   const token = (sid = 'S-ADIK') => {
@@ -560,7 +635,7 @@ try {
     check('waktu: the big number has a label and a unit ("Sisa waktu hari ini" / "11 menit")', head.label === 'Sisa waktu hari ini' && /^(10|11) menit$/.test(head.big || ''), JSON.stringify(head));
     const rows = await kid.evalJs(`JSON.stringify([...document.querySelectorAll('.week li')].map(li => ({ tag: li.firstElementChild.tagName, h: Math.round(li.firstElementChild.getBoundingClientRect().height), text: li.innerText.replace(/\\s+/g, ' ') })))`).then(JSON.parse);
     check('waktu: every day of "Minggu ini" is a button, at least 44 px tall', rows.length === 7 && rows.every((r) => r.tag === 'BUTTON' && r.h >= 44), JSON.stringify(rows));
-    check('waktu: a 0-minute exception day reads "Libur · Khusus" with no time window', /Libur · Khusus/.test(rows[2].text) && !/\d\.\d\d/.test(rows[2].text), rows[2].text);
+    check('waktu: a 0-minute exception day reads "Tidak ada PC · Khusus" with no time window', /Tidak ada PC · Khusus/.test(rows[2].text) && !/\d\.\d\d/.test(rows[2].text), rows[2].text);
     check('waktu: no button says "Minta libur" or "Ubah jadwal" any more; the menu has the three asks', await kid.evalJs(`JSON.stringify([...document.querySelectorAll('.ask-host')].length ? [...document.querySelectorAll('.time-view .actions button')].map(b => b.textContent.trim()) : [])`) === JSON.stringify(['Minta ubah jadwal', 'Minta tambahan waktu', 'Minta giliran']));
     check('phone: the install banner is still offered', await kid.evalJs(`Boolean(document.querySelector('.install-banner'))`) === true);
 
@@ -599,7 +674,7 @@ try {
     await press(kid, /^Minta ubah jadwal$/);
     await sleep(500);
     const pick = await kid.evalJs(`JSON.stringify([...document.querySelectorAll('.day-pick li')].map(li => li.innerText.replace(/\\s+/g, ' ')))`).then(JSON.parse);
-    check('day picker: today and the next 6 days, each with its current plan', pick.length === 7 && (await kid.evalJs(`document.querySelector('.day-pick .week-day').dataset.today`)) === 'Hari ini' && pick[1].includes('90 menit · 15.00–20.00') && /^.*Libur · Khusus$/.test(pick[2]), JSON.stringify(pick));
+    check('day picker: today and the next 6 days, each with its current plan', pick.length === 7 && (await kid.evalJs(`document.querySelector('.day-pick .week-day').dataset.today`)) === 'Hari ini' && pick[1].includes('90 menit · 15.00–20.00') && /^.*Tidak ada PC · Khusus$/.test(pick[2]), JSON.stringify(pick));
     await kid.evalJs(`document.querySelectorAll('.day-pick .week-btn')[3].click(); 1`);
     await sleep(500);
     await clickSel(kid, '[data-mode=dayoff]');

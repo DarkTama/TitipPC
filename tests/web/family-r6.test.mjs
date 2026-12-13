@@ -114,9 +114,9 @@ test('the time left reads with a unit, never a bare "m"', () => {
   assert.equal(FAM.en['fam.r6.remainingLabel'], 'Time left today');
 });
 
-test('a 0-minute day reads Libur / No PC with no window; an exception says Khusus', () => {
-  assert.equal(dayPlanText({ minutes: 0, start: '15:00', end: '20:00', isException: true }, tr('id'), fmt), 'Libur · Khusus');
-  assert.equal(dayPlanText({ minutes: 0, start: '15:00', end: '20:00' }, tr('id'), fmt), 'Libur');
+test('a 0-minute day reads Tidak ada PC / No PC ("Libur" is the request, not this) with no window; an exception says Khusus', () => {
+  assert.equal(dayPlanText({ minutes: 0, start: '15:00', end: '20:00', isException: true }, tr('id'), fmt), 'Tidak ada PC · Khusus');
+  assert.equal(dayPlanText({ minutes: 0, start: '15:00', end: '20:00' }, tr('id'), fmt), 'Tidak ada PC');
   assert.equal(dayPlanText({ minutes: 0 }, tr('en'), fmt), 'No PC');
   assert.equal(dayPlanText({ minutes: 90, start: '15:00', end: '20:00', isException: true }, tr('id'), fmt), '90 menit · 15.00–20.00 · Khusus');
   assert.equal(dayPlanText({ minutes: 90, start: '15:00', end: '20:00' }, tr('en'), fmt), '90 menit · 15.00–20.00'.replace('menit', 'min'));

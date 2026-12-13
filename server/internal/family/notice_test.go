@@ -141,3 +141,32 @@ func TestPCSessionCannotSubscribeToPush(t *testing.T) {
 		t.Fatalf("a PC session subscribed: %d", w.Code)
 	}
 }
+
+func TestNoticeIsMutedWhenThePCSessionTurnedMessageSoundOff(t *testing.T) {
+	fr, adm, _, _ := readyFam(t)
+	fr.noQuiet(sidA)
+	pc := cred{device: fr.device("pc-a", sidA, KindPC, "active", fr.now.Load()+3600)}
+	conv := fr.directOf(sidA)
+
+	fr.sendText(adm, conv, "adm-sound-001", "satu", "text")
+	if got := fr.waitNotices(1)[0]; got.Mute {
+		t.Fatalf("default must be sound on: %+v", got)
+	}
+	if w := fr.do(pc, "POST", "/api/chat/sound", `{"on":false}`); w.Code != 204 {
+		t.Fatalf("sound pref: %d %s", w.Code, w.Body.String())
+	}
+	fr.sendText(adm, conv, "adm-sound-002", "dua", "text")
+	if got := fr.waitNotices(2)[1]; !got.Mute {
+		t.Fatalf("sound off must mute the card: %+v", got)
+	}
+	if w := fr.do(pc, "POST", "/api/chat/sound", `{"on":true}`); w.Code != 204 {
+		t.Fatalf("sound pref on: %d", w.Code)
+	}
+	fr.sendText(adm, conv, "adm-sound-003", "tiga", "text")
+	if got := fr.waitNotices(3)[2]; got.Mute {
+		t.Fatalf("sound on again: %+v", got)
+	}
+	if w := fr.do(pc, "POST", "/api/chat/sound", `{}`); w.Code != 400 {
+		t.Fatalf("missing flag: %d", w.Code)
+	}
+}

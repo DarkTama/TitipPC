@@ -31,13 +31,16 @@ public static class ChatNotices
         if (text.Length > TextMax) text = text[..TextMax];
         if (from.Length > 60) from = from[..60];
 
-        NoticeRouter.Enqueue(session, new AgentNotice(Guid.NewGuid().ToString("N"), NoticeKinds.Info, from, text, ActionChat, convId, msgId, from));
+        NoticeRouter.Enqueue(session, new AgentNotice(Guid.NewGuid().ToString("N"), NoticeKinds.Info, from, text, ActionChat, convId, msgId, from, Bool(a, "mute")));
         shown = true;
         return true;
     }
 
     private static string Str(JsonElement a, string name) =>
         a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    private static bool Bool(JsonElement a, string name) =>
+        a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
     private static long Long(JsonElement a, string name) =>
         a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : 0;

@@ -921,3 +921,27 @@ func TestMeCarriesChildRefForTheAdminOnly(t *testing.T) {
 		t.Fatalf("the child's own list must not carry the SID: %q", got)
 	}
 }
+
+type allQuietPolicy struct{ DefaultPolicy }
+
+func (allQuietPolicy) QuietHours(int64) (string, string) { return "21:30", "06:30" }
+
+// The page decides whether to chime from the frame: quiet hours (same rule as push) mark the msg frame.
+func TestMsgFrameCarriesQuietFlag(t *testing.T) {
+	r := newHubRig(t, func(e *Env) { e.Policy = allQuietPolicy{} })
+	ws, _ := r.dialAs(r.a.ID, "cred-a")
+	post := func(id string) map[string]any {
+		if w := r.restDo(r.admin.ID, "POST", "/api/chat/msgs", fmt.Sprintf(`{"conv":%d,"clientId":%q,"body":"hai"}`, r.dirA, id)); w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+		return ws.read()
+	}
+	r.now.Store(time.Date(2026, 12, 12, 22, 0, 0, 0, time.UTC).Unix())
+	if f := post("client-quiet1"); f["t"] != "msg" || f["quiet"] != true {
+		t.Fatalf("night frame: %v", f)
+	}
+	r.now.Store(time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC).Unix())
+	if f := post("client-quiet2"); f["t"] != "msg" || f["quiet"] != nil {
+		t.Fatalf("day frame: %v", f)
+	}
+}

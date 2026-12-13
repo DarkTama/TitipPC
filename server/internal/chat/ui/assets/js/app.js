@@ -20,6 +20,7 @@ import { createList } from './views/list.js';
 import { createThread } from './views/thread.js';
 import { openSettings } from './views/settings.js';
 import { dropPcPush, isPcSession } from './push.js';
+import { isSeen, soundOn, chimeForMessage, chimeForSync, createChime, unlockOnGesture } from './sound.js';
 import { createInstallUi } from './views/banner.js';
 import { showLock } from './views/lock.js';
 import { openSheet, askSheet, toast } from './views/sheet.js';
@@ -347,6 +348,8 @@ async function flush() {
 
 async function syncAll() {
   if (!gate.enabled()) return;
+  // What a catch-up brings in (messages no live frame delivered) makes at most one chime for the whole sync.
+  const before = new Map(store.convList().map((c) => [c.id, c.lastMsgId]));
   for (const c of store.convList()) {
     try {
       if (c.loaded || c.id === thread.current()) await syncAfter(api, store, c.id);
@@ -354,12 +357,39 @@ async function syncAll() {
       /* the next trigger tries again */
     }
   }
+  chimeAfterSync(before);
   markRead();
 }
 
+function chimeAfterSync(before) {
+  const me = store.me();
+  if (!me) return;
+  let foreign = 0;
+  let other = false; // something arrived in a conversation that is not the open one
+  for (const c of store.convList()) {
+    const had = before.has(c.id) ? before.get(c.id) : c.lastMsgId; // a conversation that is new here stays quiet
+    const n = c.msgs.filter((m) => m.id > had && m.sender !== me.personId && !m.deleted).length;
+    foreign += n;
+    if (n > 0 && c.id !== thread.current()) other = true;
+  }
+  maybeChime(chimeForSync({ foreign, convOpenOnly: !other, seen: isSeen(document), lastQuiet, enabled: true }));
+}
+
+// ---- the chime (sound.js): "Suara pesan" ----
+
+const chime = createChime(window);
+unlockOnGesture(document, chime);
+let lastQuiet = null; // the server's quiet-hours flag on the last live message (null: none seen yet)
+const pcSession = () => isPcSession(store.me());
+// A PC session has the Agent's cards in the corner of the screen (they sound themselves): no chime from the page there.
+function maybeChime(on) {
+  if (on && !pcSession() && soundOn(localStorage)) chime.play();
+}
+
+// Read markers and the "seen" report use one rule: the page is shown and has the focus.
 function markRead() {
   const id = thread.current();
-  if (!id || document.visibilityState !== 'visible') return;
+  if (!id || !isSeen(document)) return;
   const upTo = store.markRead(id);
   if (upTo) {
     if (!(socket && socket.send({ t: 'read', conv: id, upTo }))) api.read(id, upTo).catch(() => {});
@@ -367,7 +397,7 @@ function markRead() {
 }
 
 function sendFocus() {
-  if (socket) socket.send({ t: 'focus', visible: document.visibilityState === 'visible' });
+  if (socket) socket.send({ t: 'focus', visible: isSeen(document) });
 }
 
 async function refreshMe() {
@@ -389,10 +419,17 @@ function onFrame(f) {
       syncAll().then(flush);
       route();
       break;
-    case 'msg':
+    case 'msg': {
+      const c = store.conv(f.conv);
+      const me = store.me();
+      if (f.m && !(c && c.msgs.some((m) => m.id === f.m.id))) {
+        lastQuiet = Boolean(f.quiet);
+        maybeChime(chimeForMessage({ own: Boolean(me) && f.m.sender === me.personId, deleted: Boolean(f.m.deleted), convOpen: thread.current() === f.conv, seen: isSeen(document), quiet: lastQuiet, enabled: true }));
+      }
       store.applyMsg(f.conv, f.m);
       markRead();
       break;
+    }
     case 'read':
       store.applyRead(f);
       break;
@@ -534,6 +571,12 @@ store.subscribe(() => {
   }
 });
 
+// Focus changes alone (another window comes in front) must be reported too, and reading resumes at once.
+window.addEventListener('focus', () => {
+  sendFocus();
+  markRead();
+});
+window.addEventListener('blur', sendFocus);
 document.addEventListener('visibilitychange', () => {
   sendFocus();
   if (document.visibilityState === 'visible') {

@@ -306,6 +306,7 @@ func (h *Hub) onMessage(m Message) {
 		person int64
 		role   string
 	}
+	urgent := isUrgent(m)
 	rendered := make(map[viewKey][]byte, len(people))
 	for _, cl := range targets {
 		k := viewKey{cl.principal.PersonID, cl.principal.Role}
@@ -313,9 +314,10 @@ func (h *Hub) onMessage(m Message) {
 		if !ok {
 			var err error
 			b, err = json.Marshal(msgFrame{
-				T:    frameMsg,
-				Conv: m.ConvID,
-				M:    h.core.View(cl.principal, m),
+				T:     frameMsg,
+				Conv:  m.ConvID,
+				M:     h.core.View(cl.principal, m),
+				Quiet: !urgent && h.core.InQuietHours(cl.principal.PersonID),
 			})
 			if err != nil {
 				continue
