@@ -161,7 +161,7 @@ func TestHelloCreatesPersonsAndConversations(t *testing.T) {
 	if n := r.count(`SELECT COUNT(*) FROM chat_person WHERE role='child' AND disabled_at IS NULL`); n != 2 {
 		t.Fatalf("%d child persons", n)
 	}
-	if n := r.count(`SELECT COUNT(*) FROM chat_conv WHERE kind='direct'`); n != 2 {
+	if n := r.count(`SELECT COUNT(*) FROM chat_conv WHERE kind='direct'`); n != 3 { // two with the admin, one between the children
 		t.Fatalf("%d direct chats", n)
 	}
 	if n := r.count(`SELECT COUNT(*) FROM chat_conv WHERE key='family'`); n != 1 {
@@ -171,13 +171,13 @@ func TestHelloCreatesPersonsAndConversations(t *testing.T) {
 		t.Fatalf("%d group members", n)
 	}
 	r.hello() // a second hello changes nothing
-	if n := r.count(`SELECT COUNT(*) FROM chat_conv`); n != 3 {
+	if n := r.count(`SELECT COUNT(*) FROM chat_conv`); n != 4 {
 		t.Fatalf("hello is not idempotent: %d conversations", n)
 	}
 	// a message, then Budi disappears from the PC
 	adm := cred{admin: "admin-session-secret"}
 	var directB int64
-	r.db.QueryRow(`SELECT id FROM chat_conv WHERE key LIKE 'direct:%' AND id IN (SELECT conv_id FROM chat_member WHERE person_id=?)`, r.person(RoleChild, sidB)).Scan(&directB)
+	r.db.QueryRow(`SELECT id FROM chat_conv WHERE key LIKE 'direct:%' AND id IN (SELECT conv_id FROM chat_member WHERE person_id=?) AND id IN (SELECT conv_id FROM chat_member WHERE person_id=? AND mode='participant')`, r.person(RoleChild, sidB), r.person(RoleAdmin, "")).Scan(&directB)
 	if w := r.do(adm, "POST", "/api/chat/msgs", fmt.Sprintf(`{"conv":%d,"clientId":"client-0001","body":"history"}`, directB)); w.Code != 200 {
 		t.Fatalf("send: %d %s", w.Code, w.Body)
 	}

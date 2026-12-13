@@ -176,7 +176,8 @@ export function queuedAnswer(resp) {
 // directConvId finds the child's chat with the admin, where an ask's pending card sits.
 // 0 when the chat list has none yet.
 export function directConvId(convs) {
-  const c = (convs || []).find((x) => x && x.kind === 'direct');
+  // A child also has private chats with the other children; the one that counts has the admin as a participant.
+  const c = (convs || []).find((x) => x && x.kind === 'direct' && (x.members || []).some((m) => m.role === 'admin' && m.mode === 'participant'));
   return c ? c.id : 0;
 }
 

@@ -613,6 +613,95 @@ try {
     dash.state.real = false;
   }
 
+  // ---- Round 6 G: Aktivitas in two panels (the real dashboard files through the fake PC) ----
+  {
+    const desk = await launch('desk', { mobile: false }); phones.push(desk);
+    await desk.cookie(O, '__Host-pc_admin', 'ADMINTOKEN');
+    dash.state.real = true;
+    const resize = (w, h) => desk.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    const open = async (w, h, eventTotal = 3) => {
+      dash.state.eventTotal = eventTotal;
+      await resize(w, h);
+      await desk.goto('about:blank', 300);
+      await desk.goto(O + '/admin#/aktivitas', 3000);
+      await desk.until(`document.querySelectorAll('.act-pane-events .act-event').length > 0 && document.querySelectorAll('.act-pane-apps .act-app').length > 0`, 12000);
+      await sleep(300);
+    };
+    const rects = () => desk.evalJs(`(() => { const r = (s) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, h: b.height, w: b.width }; };
+      return JSON.stringify({ apps: r('.act-pane-apps'), events: r('.act-pane-events'), card: r('.act-events-card'), scroll: r('.act-events-scroll'), title: r('.act-events-card .act-card-title'), foot: r('.act-events-card .act-events-foot'),
+        doc: document.documentElement.scrollHeight, vw: innerWidth, vh: innerHeight }); })()`).then(JSON.parse);
+    const setTheme = (mode) => desk.evalJs(`document.documentElement.dataset.theme = ${JSON.stringify(mode)}; 1`);
+    for (const [w, h] of [[1366, 768], [1920, 1080]]) {
+      await open(w, h);
+      const small = await rects();
+      check(`aktivitas ${w}: the apps and the events sit side by side, apps on the left`, small.apps && small.events && small.apps.r <= small.events.l + 1 && Math.abs(small.apps.t - small.events.t) < 8, JSON.stringify([small.apps, small.events]));
+      check(`aktivitas ${w}: the content uses the wide screen (more than 1180 px of it)`, small.events.r - small.apps.l > 1180 || w < 1500, JSON.stringify([small.apps.l, small.events.r]));
+      // The top block (filters, totals, timeline) comes first; scrolled to the panels, the events card fills the viewport.
+      await desk.evalJs(`window.scrollTo(0, document.querySelector('.act-panes').getBoundingClientRect().top + scrollY - 12); 1`);
+      const fit = await rects();
+      check(`aktivitas ${w}: the events card is as tall as the viewport (and sits inside it once the panels are in view)`, fit.card.h >= fit.vh - 96 && fit.card.t >= 0 && fit.card.b <= fit.vh, JSON.stringify([fit.card, fit.vh]));
+      const facts = JSON.parse(await desk.evalJs(`JSON.stringify({
+        order: Boolean(document.querySelector('.act-pane-apps').compareDocumentPosition(document.querySelector('.act-pane-events')) & Node.DOCUMENT_POSITION_FOLLOWING),
+        tabindex: document.querySelector('.act-events-scroll').getAttribute('tabindex'), role: document.querySelector('.act-events-scroll').getAttribute('role'),
+        label: document.querySelector('.act-events-scroll').getAttribute('aria-label'),
+        panel: [...document.querySelectorAll('.act-pane-title')].map(e => e.textContent),
+        names: [...document.querySelectorAll('.act-pane-apps .act-app-name')].map(e => e.textContent),
+        procs: [...document.querySelectorAll('.act-pane-apps .act-app-proc')].map(e => e.textContent),
+        shownToday: document.querySelectorAll('.act-pane-apps > .stack .act-apps li').length,
+        allBtn: [...document.querySelectorAll('.act-pane-apps button')].map(b => b.textContent.trim()),
+        events: document.querySelector('.act-events').innerText
+      })`));
+      check(`aktivitas ${w}: left before right in the DOM; the scroll area is focusable and labelled; panel titles Aplikasi / Kejadian`,
+        facts.order && facts.tabindex === '0' && facts.role === 'region' && facts.label && facts.panel.join() === 'Aplikasi,Kejadian', JSON.stringify(facts));
+      check(`aktivitas ${w}: today's apps show the top 8, then "Tampilkan semua (11)"`, facts.shownToday === 8 && facts.allBtn.includes('Tampilkan semua (11)'), JSON.stringify([facts.shownToday, facts.allBtn]));
+      check(`aktivitas ${w}: friendly names (Roblox, Microsoft Edge once, Chat Keluarga), process names as small text, no raw "msedge" name`,
+        facts.names.includes('Roblox') && facts.names.filter((n) => n === 'Microsoft Edge').length === 1 && !facts.names.includes('msedge') && !facts.names.includes('RobloxPlayerBeta')
+        && facts.procs.includes('RobloxPlayerBeta') && facts.procs.includes('msedge'), JSON.stringify([facts.names, facts.procs]));
+      check(`aktivitas ${w}: the sign-in events are in Indonesian with the number, never "Remaining: 4h 26m"`, /Sisa waktu 29m/.test(facts.events) && /Sisa waktu 4j 26m/.test(facts.events) && !/Remaining/i.test(facts.events), facts.events);
+      await desk.evalJs(`[...document.querySelectorAll('.act-pane-apps button')].find(b => /Tampilkan semua/.test(b.textContent)).click(); 1`);
+      check(`aktivitas ${w}: "Tampilkan semua" reveals every app`, Boolean(await desk.until(`document.querySelectorAll('.act-pane-apps > .stack .act-apps li').length === 11`, 3000)));
+      // 200 events: the list scrolls inside its card and the page does not grow.
+      await open(w, h, 300);
+      await desk.evalJs(`[...document.querySelectorAll('.act-events-card button')].find(b => /Tampilkan lebih banyak/.test(b.textContent))?.click(); 1`);
+      await desk.until(`document.querySelectorAll('.act-event').length === 200`, 6000);
+      const big = await rects();
+      const scr = JSON.parse(await desk.evalJs(`(() => { const s = document.querySelector('.act-events-scroll'); const before = scrollY; s.scrollTop = 600; return JSON.stringify({ n: document.querySelectorAll('.act-event').length, scrollable: s.scrollHeight > s.clientHeight + 200, overflow: getComputedStyle(s).overflowY, top: s.scrollTop, pageMoved: scrollY !== before }); })()`));
+      await desk.evalJs(`window.scrollTo(0, document.querySelector('.act-panes').getBoundingClientRect().top + scrollY - 12); 1`);
+      const after = await rects();
+      check(`aktivitas ${w}: 200 events scroll inside their card (the card is the scroll area)`, scr.n === 200 && scr.scrollable && scr.overflow === 'auto' && scr.top > 0 && !scr.pageMoved, JSON.stringify(scr));
+      check(`aktivitas ${w}: the page is no taller with 200 events than with 3`, Math.abs(big.doc - small.doc) <= 2, `3 events ${small.doc}px, 200 events ${big.doc}px`);
+      check(`aktivitas ${w}: the card title stays on top and "Tampilkan lebih banyak" at the bottom while the list is scrolled`, after.title.t >= 0 && after.title.b < after.vh / 3 && after.foot && after.foot.b <= after.vh && after.foot.t > after.vh / 2, JSON.stringify([after.title, after.foot]));
+      if (shots) {
+        for (const mode of ['dark', 'light']) {
+          await open(w, h, 300);
+          await setTheme(mode); // after the page loaded: a navigation drops it
+          await desk.evalJs(`window.scrollTo(0, 0); 1`);
+          await desk.evalJs(`[...document.querySelectorAll('.act-events-card button')].find(b => /Tampilkan lebih banyak/.test(b.textContent))?.click(); document.querySelector('.act-events-scroll').scrollTop = 200; 1`);
+          await sleep(400);
+          await desk.shot(join(shots, `r6-aktivitas-${w}-${mode}-top.png`));
+          await desk.evalJs(`window.scrollTo(0, document.querySelector('.act-panes').getBoundingClientRect().top + scrollY - 12); 1`);
+          await sleep(300);
+          await desk.shot(join(shots, `r6-aktivitas-${w}-${mode}-panels.png`));
+        }
+        await setTheme('dark');
+      }
+      await setTheme('dark');
+    }
+    // Below 1200 px nothing changes: one column, apps above events, no inner scroll area.
+    await open(1000, 800, 200);
+    const narrow = await rects();
+    const narrowFacts = JSON.parse(await desk.evalJs(`(() => { const s = document.querySelector('.act-events-scroll'); return JSON.stringify({ tabindex: s.getAttribute('tabindex'), overflow: getComputedStyle(s).overflowY, titleShown: getComputedStyle(document.querySelector('.act-pane-title')).display }); })()`));
+    check('aktivitas 1000: one column, apps above the events, the list is not an inner scroll area', narrow.apps.b <= narrow.events.t + 1 && narrowFacts.tabindex === null && narrowFacts.overflow === 'visible' && narrowFacts.titleShown === 'none', JSON.stringify([narrow.apps, narrow.events, narrowFacts]));
+    // Frequently used apps (one child): top 8 and its own name rule.
+    await open(1366, 768);
+    await desk.evalJs(`[...document.querySelectorAll('.act-filters .chip')].find(b => b.textContent.trim() === 'Kakak').click(); 1`);
+    await desk.until(`document.querySelectorAll('.act-pane-apps .act-apps').length >= 2`, 8000);
+    const freq = JSON.parse(await desk.evalJs(`(() => { const lists = [...document.querySelectorAll('.act-pane-apps .act-apps')]; const f = lists[lists.length - 1]; return JSON.stringify({ rows: f.querySelectorAll('li').length, btn: [...document.querySelectorAll('.act-pane-apps button')].map(b => b.textContent.trim()).filter(t => /Tampilkan semua/.test(t)), names: [...f.querySelectorAll('.act-app-name')].map(e => e.textContent) }); })()`));
+    check('aktivitas: "Aplikasi sering dipakai" shows the top 8 with a "Tampilkan semua" button, one row per app', freq.rows === 8 && freq.btn.length >= 1 && freq.names.filter((n) => n === 'Microsoft Edge').length <= 1, JSON.stringify(freq));
+    dash.state.eventTotal = 3;
+    dash.state.real = false;
+  }
+
   // ---- Round 6 D: one "Minta ubah jadwal" flow, the PC-session menu, sheets close on a route change ----
   {
     const tzDay = (d) => new Date(Date.now() + 7 * 3600e3 + d * 86400e3).toISOString().slice(0, 10); // PCS_TZ Asia/Jakarta
@@ -719,12 +808,13 @@ try {
     await pc.evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
 
     // nobody tells a child that the admin reads: every conversation, titles and member lists
-    // A conversation between the two children that the admin only reads (observer): the shape a private
-    // Kakak-Adik chat would have. (Today the only chats are Admin-child and the family group, where the admin takes part.)
+    // The private chat between the two children is real now: the VPS makes it when the PC says hello, with the admin as an observer.
     const pid = (sid) => db.prepare(`SELECT id FROM chat_person WHERE role='child' AND ref=?`).get(sid).id;
     const adminPid = db.prepare(`SELECT id FROM chat_person WHERE role='admin' AND ref IS NULL`).get().id;
-    const sibId = Number(db.prepare(`INSERT INTO chat_conv(kind, title, key, created_at) VALUES('group', '', 'r6-sibling', ?)`).run(now()).lastInsertRowid);
-    for (const [p, mode] of [[pid('S-KAKAK'), 'participant'], [pid('S-ADIK'), 'participant'], [adminPid, 'observer']]) db.prepare(`INSERT INTO chat_member(conv_id, person_id, mode) VALUES(?,?,?)`).run(sibId, p, mode);
+    const sibId = db.prepare(`SELECT c.id FROM chat_conv c WHERE c.kind='direct'
+      AND EXISTS (SELECT 1 FROM chat_member WHERE conv_id=c.id AND person_id=?) AND EXISTS (SELECT 1 FROM chat_member WHERE conv_id=c.id AND person_id=?)`).get(pid('S-KAKAK'), pid('S-ADIK'))?.id;
+    check('pair chat: the VPS made a private Kakak-Adik chat, the admin is an observer in it', Boolean(sibId)
+      && db.prepare(`SELECT mode FROM chat_member WHERE conv_id=? AND person_id=?`).get(sibId, adminPid)?.mode === 'observer', String(sibId));
     const meConvs = await kid.evalJs(`fetch('/api/chat/me').then(r => r.json()).then(j => JSON.stringify(j.convs.map(c => ({ id: c.id, kind: c.kind, members: (c.members || []).map(m => m.name + ':' + m.mode) }))))`).then(JSON.parse);
     let readerText = false;
     const titles = {};
@@ -742,9 +832,46 @@ try {
     const listNames = await kid.evalJs(`JSON.stringify([...document.querySelectorAll('.conv-name')].map(e => e.innerText))`).then(JSON.parse);
     check('no conversation says the admin can read all chats (child, every conversation and the list)', meConvs.length >= 3 && !readerText && !/dapat membaca semua|can read all/i.test(listText), JSON.stringify(meConvs));
     check('a child never sees the admin (observer) in a sibling conversation: title, header and list', titles[sibId] === 'Adik | Adik, Kakak' && listNames.includes('Adik'), JSON.stringify({ titles, listNames }));
+    check('family group: a child sees it titled "Keluarga", not a list of names', /^Keluarga \|/.test(titles[meConvs.find((c) => c.kind === 'group')?.id] || '') && listNames.includes('Keluarga'), JSON.stringify({ titles, listNames }));
+    check('pair chat: the child receives no admin among the members of the private chat (API)', !meConvs.find((c) => c.id === sibId).members.some((m) => /Bunda Rina/.test(m)), JSON.stringify(meConvs.find((c) => c.id === sibId)));
     await admin.goto(O + '/chat#/c/' + sibId, 2200);
     const adminHead = await admin.evalJs(`document.querySelector('.thread-title')?.innerText`);
     check('the admin still sees the other children in that conversation, and no reader notice', /Kakak/.test(adminHead) && /Adik/.test(adminHead) && !/dapat membaca semua|can read all/i.test(await admin.evalJs(`document.body.innerText`)), adminHead);
+    // Kakak writes to Adik in their private chat; Adik receives it live; the admin reads along but cannot answer.
+    {
+      // Adik's phone from the link flow was replaced by later ones; give Adik a fresh phone for this part.
+      db.prepare(`UPDATE devices SET status='revoked' WHERE child_sid='S-ADIK' AND status='active' AND kind='phone'`).run();
+      db.prepare(`INSERT INTO devices(device_id,pc_id,child_sid,key_hash,name,status,created_at,kind) VALUES('dev-adik-pair','pc1','S-ADIK',?,'HP Adik','active',?,'phone')`).run(H('ADIKTOKEN'), now());
+      const adik = await launch('adik'); phones.push(adik);
+      await adik.cookie(O, '__Host-pc_device', 'ADIKTOKEN');
+      await adik.goto(O + '/chat#/c/' + sibId, 3500);
+      await admin.goto('about:blank', 300);
+      await admin.goto(O + '/chat#/c/' + sibId, 3500);
+      await kid.goto('about:blank', 300);
+      await kid.goto(O + '/chat#/c/' + sibId, 3000);
+      const hello = 'halo dik ' + randomBytes(3).toString('hex');
+      await say(kid, hello);
+      check('pair chat: Adik receives the message of Kakak live in their private chat', Boolean(await adik.until(`document.body.innerText.includes(${JSON.stringify(hello)})`, 8000)));
+      const adikView = JSON.parse(await adik.evalJs(`JSON.stringify({ title: document.querySelector('.thread-title')?.innerText, sub: document.querySelector('.thread-sub')?.innerText, text: document.body.innerText })`));
+      check('pair chat: Adik sees "Kakak" in the header and no admin anywhere in the conversation', adikView.title === 'Kakak' && !/Bunda Rina/.test(adikView.sub + adikView.text) && !/dapat membaca semua|can read all/i.test(adikView.text), JSON.stringify({ t: adikView.title, s: adikView.sub }));
+      check('pair chat: the admin reads the message of Kakak live', Boolean(await admin.until(`document.body.innerText.includes(${JSON.stringify(hello)})`, 8000)));
+      const adminView = JSON.parse(await admin.evalJs(`JSON.stringify({ title: document.querySelector('.thread-title')?.innerText, sub: document.querySelector('.thread-sub')?.innerText, composerShown: Boolean(document.querySelector('.composer') && !document.querySelector('.composer').hidden && document.querySelector('.composer').getBoundingClientRect().height > 0) })`));
+      check('pair chat: the admin sees "Kakak ↔ Adik" (either order), a read-only line, and no composer', /^(Kakak ↔ Adik|Adik ↔ Kakak)$/.test(adminView.title) && /dibaca/i.test(adminView.sub) && !adminView.composerShown, JSON.stringify(adminView));
+      const adminPost = await admin.evalJs(`fetch('/api/chat/msgs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: ${sibId}, clientId: 'adm-pair-e2e-1', kind: 'text', body: 'x' }) }).then(r => r.status)`);
+      check('pair chat: the server refuses a post from the admin (observer)', adminPost === 403, String(adminPost));
+      await admin.goto('about:blank', 300);
+      await admin.goto(O + '/chat#/chat', 3000);
+      const adminList = JSON.parse(await admin.evalJs(`JSON.stringify({ rows: [...document.querySelectorAll('.conv-list > li')].map(li => li.querySelector('.conv-name')?.innerText || li.innerText), badges: [...document.querySelectorAll('.conv .badge')].length })`));
+      const pairRow = adminList.rows.findIndex((r) => /^(Kakak ↔ Adik|Adik ↔ Kakak)$/.test(r));
+      const ownRows = adminList.rows.map((r, i) => (/^(Kakak|Adik)$/.test(r) ? i : -1)).filter((i) => i >= 0);
+      check('pair chat: the admin list puts the chat of the children in its own section after their own chats', pairRow > 0 && ownRows.every((i) => i < pairRow) && adminList.rows.some((r) => /antar anak/i.test(r)), JSON.stringify(adminList.rows));
+      const obsUnread = await admin.evalJs(`fetch('/api/chat/me').then(r => r.json()).then(j => j.convs.find(c => c.id === ${sibId}).unread)`);
+      check('pair chat: the observed chat does not count toward the unread count of the admin', obsUnread === 0, String(obsUnread));
+      await adik.goto('about:blank', 300);
+      await adik.goto(O + '/chat#/chat', 3000);
+      const adikList = JSON.parse(await adik.evalJs(`JSON.stringify([...document.querySelectorAll('.conv-name')].map(e => e.innerText))`));
+      check('pair chat: the list of Adik shows "Kakak" for the private chat', adikList.includes('Kakak') && adikList.includes('Keluarga'), JSON.stringify(adikList));
+    }
     if (shots) { await kid.goto(O + '/chat', 2500); await clickRow(kid, 1); await sleep(500); await kid.shot(join(shots, 'r6-ask-sheet.png')); await kid.evalJs(`location.hash = '#/chat'; 1`); }
   }
 

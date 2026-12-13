@@ -73,3 +73,27 @@
 .act-event-text { color: var(--fg); font-size: 14px; overflow-wrap: anywhere; }
 .act-event-detail { color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
 .act-events-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+
+/* The process name under the app's display name: small secondary text. */
+.act-app-proc { min-width: 0; overflow: hidden; color: var(--fg-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ═══ Two panels from 1200 px (TWO_PANEL_MIN in activity-model.js): apps on the left, events on the right ═══ */
+.act-panes { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.act-pane { min-width: 0; }
+.act-pane-title { display: none; }
+.act-events-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 1200px) {
+  /* The content column uses the whole width of a wide screen, like the schedule tab. */
+  .app-content:has(.act-view) { max-width: none; }
+  .act-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .act-pane-title { display: block; margin: 0; color: var(--fg-strong); font-size: 18px; font-weight: 600; }
+  /* The timeline fills the full-width card instead of huddling at its left edge. */
+  .act-col, .act-hours span { max-width: none; }
+  .act-pane-events {
+    position: sticky; top: 24px; display: flex; flex-direction: column; gap: 12px;
+    height: calc(100vh - 48px); height: calc(100dvh - 48px);
+  }
+  .act-events-slot, .act-events-card { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .act-events-scroll { flex: 1; min-height: 0; padding-right: 8px; overflow-y: auto; overscroll-behavior: contain; }
+  .act-events-foot { flex-shrink: 0; }
+}

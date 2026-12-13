@@ -297,6 +297,18 @@ public static class DatabaseManager
             }
         }
 
+        // Migration: app_usage keeps the app's display name (FileDescription / ProductName of the exe), next to the process name.
+        using (var checkDisplay = connection.CreateCommand())
+        {
+            checkDisplay.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_usage') WHERE name = 'display_name';";
+            if (Convert.ToInt32(checkDisplay.ExecuteScalar()) == 0)
+            {
+                using var alter = connection.CreateCommand();
+                alter.CommandText = "ALTER TABLE app_usage ADD COLUMN display_name TEXT NOT NULL DEFAULT '';";
+                alter.ExecuteNonQuery();
+            }
+        }
+
         // Migration: prompts that came from the family chat (a Penting or Mendesak message) remember which chat message
         // they answer, when they stop being worth showing, and whether the VPS was told that the popup is up.
         var promptColumns = new[]

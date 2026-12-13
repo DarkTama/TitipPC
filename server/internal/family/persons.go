@@ -59,7 +59,7 @@ func (p *persons) onHello(ctx context.Context, _ string, _ func(any) error) { p.
 
 type childRow struct{ sid, name string }
 
-// syncAll makes a person, a direct chat with the admin and a place in the
+// syncAll makes a person, a direct chat with the admin, a private chat with every other child and a place in the
 // family group for every child in the table; a child that is in no PC's list
 // any more is disabled and their chats become read-only.
 func (p *persons) syncAll(ctx context.Context) {
@@ -80,7 +80,7 @@ func (p *persons) syncAll(ctx context.Context) {
 
 	now := p.now().Unix()
 	live := map[string]bool{}
-	var members []int64
+	var members, kidIDs []int64
 	if adminID > 0 {
 		members = append(members, adminID)
 	}
@@ -92,6 +92,7 @@ func (p *persons) syncAll(ctx context.Context) {
 			continue
 		}
 		members = append(members, person.ID)
+		kidIDs = append(kidIDs, person.ID)
 		// A child who came back opens their chats again.
 		_, _ = p.db.ExecContext(ctx, `UPDATE chat_member SET closed_at=NULL WHERE person_id=? AND closed_at IS NOT NULL`, person.ID)
 		if adminID > 0 {
@@ -100,6 +101,7 @@ func (p *persons) syncAll(ctx context.Context) {
 			}
 		}
 	}
+	p.ensurePairChats(ctx, kidIDs)
 	if len(members) > 0 {
 		if _, err := p.core.EnsureGroup(ctx, "family", "", members); err != nil {
 			p.log("chat: ensure family group", err)
@@ -107,6 +109,19 @@ func (p *persons) syncAll(ctx context.Context) {
 	}
 	p.closeGone(ctx, live, now)
 	p.observeAll(ctx, adminID)
+}
+
+// ensurePairChats makes one private direct chat for every pair of children. The policy adds the admin to each as an
+// observer when it is created (OnConversationCreated), so the admin reads these chats but never posts in them, and
+// observeAll covers a chat made before the admin enrolled. A child who joins later gets theirs on the next sync.
+func (p *persons) ensurePairChats(ctx context.Context, kids []int64) {
+	for i := 0; i < len(kids); i++ {
+		for j := i + 1; j < len(kids); j++ {
+			if _, err := p.core.EnsureDirect(ctx, kids[i], kids[j]); err != nil {
+				p.log("chat: ensure child pair chat", err)
+			}
+		}
+	}
 }
 
 // closeGone disables children no PC lists and closes their memberships.

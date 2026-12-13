@@ -9,10 +9,11 @@ import { formatDuration, skeleton, noChildren, applyOnline } from '/assets/js/ad
 import { formatTime } from '/assets/js/components/datetime.js';
 import { dateLabel } from '/assets/js/components/date-label.js';
 import { EVENT_KEYS } from '/assets/js/admin/tabs/home.js';
+import {
+  TWO_PANEL_MIN, layoutFor, topRows, appLabel, processNote, groupApps, loginRemainingSeconds
+} from '/assets/js/admin/activity-model.js';
 
 const POLL_MS = 10000;
-const TOP_APPS = 8;
-const APPS_LIMIT = 15;
 const EVENT_PAGE = 100;
 
 function localDate(d) {
@@ -54,50 +55,48 @@ function timelineCard(hours) {
     readout);
 }
 
-// Groups usage rows by process name; the title with the most minutes is shown as the second line.
-function groupApps(apps, showUser) {
-  const groups = new Map();
-  for (const a of apps) {
-    const name = a.processName || '';
-    let g = groups.get(name);
-    if (!g) {
-      g = { name, minutes: 0, titles: new Map(), users: new Map() };
-      groups.set(name, g);
-    }
-    g.minutes += a.minutes;
-    if (a.windowTitle) g.titles.set(a.windowTitle, (g.titles.get(a.windowTitle) ?? 0) + a.minutes);
-    g.users.set(a.username, (g.users.get(a.username) ?? 0) + a.minutes);
-  }
-  const best = map => [...map.entries()].sort((x, y) => y[1] - x[1])[0]?.[0];
-  const sorted = [...groups.values()].sort((x, y) => y.minutes - x.minutes).map(g => ({
-    name: g.name,
-    minutes: g.minutes,
-    meta: [showUser ? best(g.users) : null, best(g.titles)].filter(Boolean).join(' · ') || null
-  }));
-  const top = sorted.slice(0, TOP_APPS);
-  const rest = sorted.slice(TOP_APPS);
-  if (rest.length) {
-    top.push({ name: t('admin.act.other'), minutes: rest.reduce((sum, r) => sum + r.minutes, 0), meta: null });
-  }
-  return top;
+// "Show all (N)" under a list that was cut to the top rows.
+function showAllButton(total, onClick) {
+  return el('div', { class: 'act-events-foot' },
+    el('button', { type: 'button', class: 'btn btn-small', 'data-needs-pc': true, onClick },
+      t('admin.apps.show_all', { n: total })));
 }
 
-function appsCard(apps, showUser) {
-  const rows = groupApps(apps, showUser);
-  // The bars share one scale: the largest row, which can be the "Lainnya" group.
+// Today's apps (or the chosen range): grouped by display name, top rows first, the rest behind "Tampilkan semua".
+function appsCard(apps, showUser, expanded, onExpand) {
+  const rows = groupApps(apps, { showUser, chatName: t('admin.r6g.family_chat') });
+  const { shown, canExpand } = topRows(rows, expanded);
+  // The bars share one scale: the largest row.
   const max = Math.max(1, ...rows.map(r => r.minutes));
   return el('section', { class: 'card' },
     el('h3', { class: 'act-card-title' }, t('admin.act.top_apps')),
-    el('ol', { class: 'act-apps' }, rows.map(r => {
+    el('ol', { class: 'act-apps' }, shown.map(r => {
       const fill = el('span', { class: 'act-app-fill' });
       fill.style.width = `${(r.minutes / max) * 100}%`;
       return el('li', { class: 'act-app' },
         el('div', { class: 'act-app-head' },
           el('span', { class: 'act-app-name' }, r.name),
           el('span', { class: 'act-app-min' }, formatDuration(r.minutes))),
+        r.process ? el('span', { class: 'act-app-proc' }, r.process) : null,
         r.meta ? el('span', { class: 'act-app-meta' }, r.meta) : null,
         el('span', { class: 'act-app-track' }, fill));
-    })));
+    })),
+    canExpand ? showAllButton(rows.length, onExpand) : null);
+}
+
+// Ranked rows of one app under two process names become one row (the server already merges; this keeps older answers right).
+function mergeRanked(rows, chatName, minutesOf) {
+  const by = new Map();
+  for (const a of rows) {
+    const label = appLabel(a, chatName);
+    const key = label.toLowerCase();
+    const prev = by.get(key);
+    if (!prev) { by.set(key, { ...a, label }); continue; }
+    prev.minutes7 += a.minutes7;
+    prev.minutes30 += a.minutes30;
+    if (a.lastUsed > prev.lastUsed) prev.lastUsed = a.lastUsed;
+  }
+  return [...by.values()];
 }
 
 // Frequently used apps of one child. `data` is null when no single child is picked; the card then only says so.
@@ -111,8 +110,9 @@ function frequentAppsCard({ data, period, expanded, onPeriod, onExpand, quietWhe
   if (!data) {
     return el('section', { class: 'card' }, title, el('p', { class: 'muted' }, t('admin.apps.pick_child')));
   }
-  const rows = data.filter(a => minutesOf(a) > 0).sort((x, y) => minutesOf(y) - minutesOf(x));
-  const shown = expanded ? rows : rows.slice(0, APPS_LIMIT);
+  const chatName = t('admin.r6g.family_chat');
+  const rows = mergeRanked(data.filter(a => minutesOf(a) > 0), chatName, minutesOf).sort((x, y) => minutesOf(y) - minutesOf(x));
+  const { shown, canExpand } = topRows(rows, expanded);
   const chips = [[7, 'admin.apps.chip7'], [30, 'admin.apps.chip30']].map(([days, key]) => {
     const btn = el('button', {
       type: 'button', class: 'chip', 'data-needs-pc': true,
@@ -123,8 +123,9 @@ function frequentAppsCard({ data, period, expanded, onPeriod, onExpand, quietWhe
   });
   const appRow = a => el('li', { class: 'act-app' },
     el('div', { class: 'act-app-head' },
-      el('span', { class: 'act-app-name' }, a.processName),
+      el('span', { class: 'act-app-name' }, a.label),
       el('span', { class: 'act-app-min' }, formatDuration(minutesOf(a)))),
+    processNote(a, a.label) ? el('span', { class: 'act-app-proc' }, processNote(a, a.label)) : null,
     a.windowTitle ? el('span', { class: 'act-app-meta' }, a.windowTitle) : null,
     el('span', { class: 'act-app-foot' },
       t('admin.apps.totals', { week: formatDuration(a.minutes7), month: formatDuration(a.minutes30) }),
@@ -136,37 +137,60 @@ function frequentAppsCard({ data, period, expanded, onPeriod, onExpand, quietWhe
     rows.length
       ? el('ol', { class: 'act-apps' }, shown.map(appRow))
       : el('p', { class: 'muted' }, t('admin.apps.none')),
-    rows.length > APPS_LIMIT && !expanded
-      ? el('div', { class: 'act-events-foot' },
-        el('button', { type: 'button', class: 'btn btn-small', 'data-needs-pc': true, onClick: onExpand },
-          t('admin.apps.show_all', { n: rows.length })))
-      : null,
+    canExpand ? showAllButton(rows.length, onExpand) : null,
     note);
+}
+
+// The detail line of an event. A sign-in carries the time left, written here in the dashboard's language.
+function eventDetail(event) {
+  if (event.kind === 'login') {
+    const seconds = loginRemainingSeconds(event.details);
+    if (seconds !== null) return t('admin.r6g.signin_left', { time: formatDuration(Math.floor(seconds / 60)) });
+  }
+  return event.details || null;
 }
 
 function eventRow(event) {
   const user = event.username ?? (event.isSystem ? t('admin.event.system_user') : t('admin.act.other_account'));
   const key = EVENT_KEYS[event.kind];
+  const detail = eventDetail(event);
   return el('li', { class: 'act-event' },
     el('span', { class: 'act-event-time' }, formatTime(event.time)),
     el('div', { class: 'act-event-main' },
       el('span', { class: 'act-event-text' }, key ? t(key, { user }) : event.kind),
-      event.details ? el('span', { class: 'act-event-detail' }, event.details) : null));
+      detail ? el('span', { class: 'act-event-detail' }, detail) : null));
+}
+
+// The scroll area is a focusable, labelled region only while it can scroll (two panels); below that it is plain content.
+function setScrollable(node, on) {
+  if (on) {
+    node.setAttribute('tabindex', '0');
+    node.setAttribute('role', 'region');
+    node.setAttribute('aria-label', node.dataset.label || '');
+  } else {
+    node.removeAttribute('tabindex');
+    node.removeAttribute('role');
+    node.removeAttribute('aria-label');
+  }
 }
 
 function eventsCard(data, onMore, quietWhenEmpty = false) {
   const events = data.events ?? [];
   if (quietWhenEmpty && !events.length) return null;
   const total = data.total ?? events.length;
-  return el('section', { class: 'card' },
+  // From 1200 px the card is as tall as the viewport: the title stays on top, the list scrolls, "show more" sits at the bottom.
+  const body = events.length
+    ? el('ol', { class: 'act-events' }, events.map(eventRow))
+    : el('p', { class: 'muted' }, t('admin.act.events_none'));
+  const scroll = el('div', { class: 'act-events-scroll', 'data-label': t('admin.r6g.events_scroll') }, body);
+  setScrollable(scroll, layoutFor(window.innerWidth) === 'two');
+  return el('section', { class: 'card act-events-card' },
     el('h3', { class: 'act-card-title' }, t('admin.act.events', { date: dateLabel(data.date) })),
-    events.length
-      ? el('ol', { class: 'act-events' }, events.map(eventRow))
-      : el('p', { class: 'muted' }, t('admin.act.events_none')),
+    scroll,
     total > events.length
       ? el('div', { class: 'act-events-foot' },
         el('span', { class: 'hint' }, t('admin.act.events_count', { shown: events.length, total })),
-        el('button', { type: 'button', class: 'btn btn-small', 'data-needs-pc': true, onClick: onMore }, t('admin.act.events_more')))
+        el('button', { type: 'button', class: 'btn btn-small', 'data-needs-pc': true, onClick: onMore }, t('admin.r6g.events_more')))
       : null);
 }
 
@@ -182,8 +206,18 @@ export function mount(root) {
 
   const filters = el('div', { class: 'stack act-filters' });
   const results = el('div', { class: 'stack' }, skeleton(1));
+  // Left panel: today's apps, then the frequently used apps. Right panel: the events. Left comes first in the DOM, so
+  // keyboard focus and screen readers meet the apps before the events.
+  const todaySlot = el('div', { class: 'stack' });
   const appsSlot = el('div', {});
-  const eventsSlot = el('div', {});
+  const eventsSlot = el('div', { class: 'act-events-slot' });
+  const appsPane = el('div', { class: 'act-pane act-pane-apps stack' },
+    el('h3', { class: 'act-pane-title' }, t('admin.r6g.panel_apps')), todaySlot, appsSlot);
+  const eventsPane = el('div', { class: 'act-pane act-pane-events' },
+    el('h3', { class: 'act-pane-title' }, t('admin.r6g.panel_events')), eventsSlot);
+  const panes = el('div', { class: 'act-panes' }, appsPane, eventsPane);
+  let todayApps = [];
+  let todayExpanded = false;
   let eventLimit = EVENT_PAGE;
   let eventsShown = '';
   let lastEvents = null;
@@ -195,7 +229,19 @@ export function mount(root) {
   let appsJson = '';
   let appsPeriod = 30;
   let appsExpanded = false;
-  root.replaceChildren(el('h2', { class: 'view-title' }, t('admin.nav.activity')), filters, results, appsSlot, eventsSlot);
+  root.classList.add('act-view');
+  root.replaceChildren(el('h2', { class: 'view-title' }, t('admin.nav.activity')), filters, results, panes);
+
+  // A pane with nothing in it (an empty day, no children) is not drawn at all.
+  function syncPanes() {
+    todaySlot.hidden = !todaySlot.hasChildNodes();
+    appsPane.hidden = !todaySlot.hasChildNodes() && !appsSlot.hasChildNodes();
+    eventsPane.hidden = !eventsSlot.hasChildNodes();
+    panes.hidden = appsPane.hidden && eventsPane.hidden;
+  }
+  const wide = window.matchMedia ? window.matchMedia(`(min-width: ${TWO_PANEL_MIN}px)`) : null;
+  const onWide = () => eventsSlot.querySelectorAll('.act-events-scroll').forEach(n => setScrollable(n, wide.matches));
+  wide?.addEventListener?.('change', onWide);
 
   const currentKey = () => new URLSearchParams({ user: state.user, date: state.date, range: state.range }).toString();
   const todayKey = () => localDate(new Date());
@@ -215,6 +261,9 @@ export function mount(root) {
     eventsShown = '';
     lastEvents = null;
     eventsSlot.replaceChildren();
+    todaySlot.replaceChildren();
+    todayExpanded = false;
+    syncPanes();
     load();
     loadEvents();
     loadApps();
@@ -238,6 +287,7 @@ export function mount(root) {
     });
     appsSlot.replaceChildren(...(card ? [card] : []));
     applyOnline(appsSlot);
+    syncPanes();
     if (hadFocus) appsSlot.querySelector('.chip[aria-pressed="true"]')?.focus({ preventScroll: true });
   }
 
@@ -260,6 +310,7 @@ export function mount(root) {
       appsJson = '';
       appsExpanded = false;
       appsSlot.replaceChildren(skeleton(1));
+      syncPanes();
     }
     try {
       const data = await api(`/api/admin/apps?userId=${want}`);
@@ -276,6 +327,7 @@ export function mount(root) {
           el('h3', { class: 'act-card-title' }, t('admin.apps.title')),
           el('p', { class: 'muted' }, t('admin.apps.fail')),
           el('button', { type: 'button', class: 'btn btn-small', 'data-needs-pc': true, onClick: () => loadApps() }, t('common.retry'))));
+        syncPanes();
       }
     }
   }
@@ -308,6 +360,7 @@ export function mount(root) {
     const card = eventsCard(lastEvents, showMore, resultsEmpty);
     eventsSlot.replaceChildren(...(card ? [card] : []));
     applyOnline(eventsSlot);
+    syncPanes();
     if (hadFocus) eventsSlot.querySelector('button')?.focus({ preventScroll: true });
   }
 
@@ -367,12 +420,24 @@ export function mount(root) {
       el('section', { class: 'card act-total' },
         el('p', { class: 'muted act-label' }, t('admin.act.screen_time')),
         el('p', { class: 'act-total-value' }, formatDuration(total))),
-      timelineCard(hours),
-      ...(apps.length ? [appsCard(apps, state.user === 'all')] : [])
+      timelineCard(hours)
     ];
     results.replaceChildren(...parts);
     applyOnline(results);
+    todayApps = apps;
+    renderToday();
     if (wasEmpty !== resultsEmpty) { renderApps(); paintEvents(); }
+  }
+
+  function renderToday() {
+    const hadFocus = todaySlot.contains(document.activeElement);
+    const card = !resultsEmpty && todayApps.length
+      ? appsCard(todayApps, state.user === 'all', todayExpanded, () => { todayExpanded = true; renderToday(); })
+      : null;
+    todaySlot.replaceChildren(...(card ? [card] : []));
+    applyOnline(todaySlot);
+    syncPanes();
+    if (hadFocus) todaySlot.querySelector('button')?.focus({ preventScroll: true });
   }
 
   function renderFailure() {
@@ -394,10 +459,12 @@ export function mount(root) {
         filters.replaceChildren();
         names = '';
         results.replaceChildren(noChildren());
+        todaySlot.replaceChildren();
         appsSlot.replaceChildren();
         appsKey = null;
         eventsSlot.replaceChildren();
         eventsShown = '';
+        syncPanes();
         return;
       }
       const sig = children.map(c => c.username).join('\n');
@@ -444,6 +511,7 @@ export function mount(root) {
     unmount() {
       alive = false;
       clearInterval(timer);
+      wide?.removeEventListener?.('change', onWide);
     }
   };
 }

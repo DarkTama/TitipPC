@@ -22,10 +22,20 @@ export function visibleMembers(conv, me) {
   return all.filter((m) => m.mode !== 'observer' || (me && m.personId === me.personId));
 }
 
+// True when the viewer only reads this conversation (the admin in a chat between two children).
+export function isObserved(conv, me) {
+  const mem = me ? (conv.members || []).find((m) => m.personId === me.personId) : null;
+  return !!mem && mem.mode === 'observer';
+}
+
 export function convTitle(conv, me) {
   if (conv.title) return conv.title;
+  // Everyone is in the family group, so a child sees "Keluarga" instead of a list of names.
+  if (conv.kind === 'group' && me && me.role !== 'admin') return t('chat.r6.family_title');
   const others = visibleMembers(conv, me).filter((m) => !me || m.personId !== me.personId);
   const names = others.map((m) => m.name).filter(Boolean);
+  // The admin reading two children's private chat sees "Kakak ↔ Adik".
+  if (conv.kind === 'direct' && isObserved(conv, me)) return names.join(' ↔ ') || t('chat.conv_untitled');
   return names.join(', ') || t('chat.conv_untitled');
 }
 
@@ -41,7 +51,7 @@ export function memberBadge(conv, personId) {
 
 // A direct chat is named after the other person, so it carries that person's badge too.
 export function titleBadge(conv, me) {
-  if (conv.title || conv.kind !== 'direct') return null;
+  if (conv.title || conv.kind !== 'direct' || isObserved(conv, me)) return null;
   const other = visibleMembers(conv, me).find((m) => !me || m.personId !== me.personId);
   return other ? nameBadge(other) : null;
 }
@@ -275,7 +285,9 @@ export function createThread(ctx) {
     }
     empty.hidden = items.length > 0 || conv.more !== false || !conv.loaded;
     title.replaceChildren(...nameNodes(convTitle(conv, me), titleBadge(conv, me)));
-    sub.textContent = visibleMembers(conv, me).filter((m) => m.mode !== 'observer').map((m) => { const b = nameBadge(m); return b ? `${m.name} (${b})` : m.name; }).join(', ');
+    sub.textContent = isObserved(conv, me)
+      ? t('chat.r6.read_only')
+      : visibleMembers(conv, me).filter((m) => m.mode !== 'observer').map((m) => { const b = nameBadge(m); return b ? `${m.name} (${b})` : m.name; }).join(', ');
     const last = items[items.length - 1];
     if (stick || nearBottom || (last && last.msg && last.msg.local)) scroller.scrollTop = scroller.scrollHeight;
     else scroller.scrollTop = scroller.scrollHeight - fromBottom;

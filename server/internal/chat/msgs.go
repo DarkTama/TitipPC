@@ -170,8 +170,9 @@ func (c *Core) pushMessage(ctx context.Context, m Message) {
 	if c.env.Pusher == nil || (c.notifier != nil && c.env.Pusher == c.notifier) {
 		return
 	}
+	// Only participants: a person who just reads along (the admin in a chat between children) gets no push.
 	rows, err := c.env.DB.QueryContext(ctx, `SELECT m.person_id FROM chat_member m JOIN chat_person p ON p.id=m.person_id
-		WHERE m.conv_id=? AND m.person_id<>? AND m.closed_at IS NULL AND p.disabled_at IS NULL`, m.ConvID, m.SenderID)
+		WHERE m.conv_id=? AND m.mode=? AND m.person_id<>? AND m.closed_at IS NULL AND p.disabled_at IS NULL`, m.ConvID, ModeParticipant, m.SenderID)
 	if err != nil {
 		return
 	}

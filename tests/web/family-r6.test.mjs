@@ -127,7 +127,7 @@ test('a card shows the date it asks for', () => {
 });
 
 test('a child never sees the admin as an observer of a sibling chat; the admin sees everyone', () => {
-  const conv = { kind: 'group', title: '', members: [
+  const conv = { kind: 'direct', title: '', members: [
     { personId: 1, name: 'Bunda Rina', role: 'admin', mode: 'observer' },
     { personId: 2, name: 'Kakak', role: 'child', mode: 'participant' },
     { personId: 3, name: 'Adik', role: 'child', mode: 'participant' },
@@ -136,7 +136,7 @@ test('a child never sees the admin as an observer of a sibling chat; the admin s
   const admin = { personId: 1, role: 'admin' };
   assert.equal(convTitle(conv, kakak), 'Adik');
   assert.deepEqual(visibleMembers(conv, kakak).map((m) => m.name), ['Kakak', 'Adik']);
-  assert.equal(convTitle(conv, admin), 'Kakak, Adik');
+  assert.equal(convTitle(conv, admin), 'Kakak ↔ Adik');
   assert.deepEqual(visibleMembers(conv, admin).map((m) => m.name), ['Bunda Rina', 'Kakak', 'Adik']);
   // the admin who is a real participant (the direct chat) stays visible to the child
   const direct = { kind: 'direct', title: '', members: [{ personId: 1, name: 'Bunda Rina', role: 'admin', mode: 'participant' }, { personId: 2, name: 'Kakak', role: 'child', mode: 'participant' }] };
@@ -160,4 +160,28 @@ test('a PC session is offered no install banner and no install entry in settings
   const ui = createInstallUi(env, {});
   assert.equal(ui.banner(), null);
   assert.equal(ui.settingsNode(), null);
+});
+
+test('r6 G: titles for each viewer, the family group, the observed section and the read-only line', async () => {
+  const { isObserved } = await import('../../server/internal/chat/ui/assets/js/views/thread.js');
+  const members = [
+    { personId: 1, name: 'Bunda Rina', role: 'admin', mode: 'participant' },
+    { personId: 2, name: 'Kakak', role: 'child', mode: 'participant' },
+    { personId: 3, name: 'Adik', role: 'child', mode: 'participant' },
+  ];
+  const group = { kind: 'group', title: '', members };
+  const kakak = { personId: 2, role: 'child' };
+  const admin = { personId: 1, role: 'admin' };
+  // Children see "Keluarga", not "Bunda Rina, Adik"; the admin keeps the names.
+  assert.equal(convTitle(group, kakak), 'chat.r6.family_title');
+  assert.equal(convTitle(group, admin), 'Kakak, Adik');
+  // The private chat between children: the other child's name; the admin is only an observer.
+  const pair = { kind: 'direct', title: '', members: [
+    { personId: 1, name: 'Bunda Rina', role: 'admin', mode: 'observer' }, members[1], members[2]] };
+  assert.equal(convTitle(pair, kakak), 'Adik');
+  assert.equal(convTitle(pair, { personId: 3, role: 'child' }), 'Kakak');
+  assert.equal(convTitle(pair, admin), 'Kakak ↔ Adik');
+  assert.equal(isObserved(pair, admin), true);
+  assert.equal(isObserved(pair, kakak), false);
+  assert.equal(isObserved({ kind: 'direct', members: [members[0], members[1]] }, admin), false);
 });

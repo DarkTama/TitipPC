@@ -314,7 +314,6 @@
   "admin.act.screen_time": "Screen time",
   "admin.act.timeline": "Timeline by hour",
   "admin.act.top_apps": "Top apps",
-  "admin.act.other": "Other",
   "admin.act.empty_today": "No data yet today",
   "admin.act.empty_period": "No data for this period",
   "admin.act.see_week": "See 7 days",
@@ -378,7 +377,6 @@
   "admin.act.events": "All events · {date}",
   "admin.act.events_none": "No events on this day.",
   "admin.act.events_count": "{shown} of {total} events",
-  "admin.act.events_more": "Load more",
   "admin.act.other_account": "Another account",
   "error.request.invalid": "The request could not be sent. Please try again.",
   "error.request.minutes_extension": "Enter 1 to 120 minutes and a reason.",
@@ -703,5 +701,11 @@
   "admin.hist.clear.confirm.yes": "Yes, delete",
   "admin.hist.clear.done.all": "Deleted: {messages} messages, {images} photos ({size})",
   "admin.hist.clear.done.photos": "Deleted: {images} photos ({size})",
-  "admin.hist.clear.failed": "Could not delete. Try again."
+  "admin.hist.clear.failed": "Could not delete. Try again.",
+  "admin.r6g.panel_apps": "Apps",
+  "admin.r6g.panel_events": "Events",
+  "admin.r6g.events_scroll": "Event list, scrollable",
+  "admin.r6g.family_chat": "Family chat",
+  "admin.r6g.signin_left": "Time left {time}",
+  "admin.r6g.events_more": "Show more"
 }

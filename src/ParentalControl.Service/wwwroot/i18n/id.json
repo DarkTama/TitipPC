@@ -314,7 +314,6 @@
   "admin.act.screen_time": "Waktu layar",
   "admin.act.timeline": "Linimasa per jam",
   "admin.act.top_apps": "Aplikasi teratas",
-  "admin.act.other": "Lainnya",
   "admin.act.empty_today": "Belum ada data hari ini",
   "admin.act.empty_period": "Belum ada data pada periode ini",
   "admin.act.see_week": "Lihat 7 hari",
@@ -378,7 +377,6 @@
   "admin.act.events": "Semua kejadian · {date}",
   "admin.act.events_none": "Belum ada kejadian pada tanggal ini.",
   "admin.act.events_count": "{shown} dari {total} kejadian",
-  "admin.act.events_more": "Muat lebih banyak",
   "admin.act.other_account": "Akun lain",
   "error.request.invalid": "Permintaan tidak valid.",
   "error.request.minutes_extension": "Jumlah menit tidak valid (1–120 menit) atau alasan harus diisi.",
@@ -703,5 +701,11 @@
   "admin.hist.clear.confirm.yes": "Ya, hapus",
   "admin.hist.clear.done.all": "Dihapus: {messages} pesan, {images} foto ({size})",
   "admin.hist.clear.done.photos": "Dihapus: {images} foto ({size})",
-  "admin.hist.clear.failed": "Gagal menghapus. Coba lagi."
+  "admin.hist.clear.failed": "Gagal menghapus. Coba lagi.",
+  "admin.r6g.panel_apps": "Aplikasi",
+  "admin.r6g.panel_events": "Kejadian",
+  "admin.r6g.events_scroll": "Daftar kejadian, bisa digulir",
+  "admin.r6g.family_chat": "Chat Keluarga",
+  "admin.r6g.signin_left": "Sisa waktu {time}",
+  "admin.r6g.events_more": "Tampilkan lebih banyak"
 }

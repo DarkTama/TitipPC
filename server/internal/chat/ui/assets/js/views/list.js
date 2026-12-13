@@ -2,7 +2,7 @@ import { el, clear, iconButton } from '../dom.js';
 import { t } from '../i18n.js';
 import { BRAND } from '../brand.js';
 import { headerActionList } from '../registry.js';
-import { convTitle, titleBadge, nameNodes } from './thread.js';
+import { convTitle, titleBadge, nameNodes, isObserved } from './thread.js';
 
 function preview(conv, store) {
   const th = store.thread(conv.id);
@@ -39,7 +39,15 @@ export function createList(ctx) {
   function render() {
     const me = store.me();
     clear(body);
-    for (const c of store.convList()) {
+    // The admin's own chats first; the chats between children, which the admin only reads, in a section after them.
+    const all = store.convList();
+    const mine = all.filter((c) => !isObserved(c, me));
+    const observed = all.filter((c) => isObserved(c, me));
+    for (const c of [...mine, ...(observed.length ? [null] : []), ...observed]) {
+      if (!c) {
+        body.append(el('li', { class: 'conv-section', role: 'presentation', text: t('chat.r6.observed') }));
+        continue;
+      }
       const unread = c.unread;
       const a = el(
         'a',
