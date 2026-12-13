@@ -131,10 +131,15 @@
             </Setter.Value>
         </Setter>
         <Style.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
+            <!-- Hover first, checked after it: a chosen chip keeps its gold look under the mouse (the later trigger wins). -->
+            <MultiTrigger>
+                <MultiTrigger.Conditions>
+                    <Condition Property="IsMouseOver" Value="True" />
+                    <Condition Property="IsChecked" Value="False" />
+                </MultiTrigger.Conditions>
                 <Setter Property="Background" Value="{DynamicResource --raised}" />
                 <Setter Property="Foreground" Value="{DynamicResource --fg-strong}" />
-            </Trigger>
+            </MultiTrigger>
             <Trigger Property="IsChecked" Value="True">
                 <Setter Property="Background" Value="{DynamicResource --accent-soft}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource --accent}" />
@@ -163,10 +168,16 @@
                         <ContentPresenter ContentSource="Header" VerticalAlignment="Center" HorizontalAlignment="Center" RecognizesAccessKey="True" />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
+                        <!-- Hover only on a tab that is not chosen: the chosen tab shows the gold underline and strong text, never a hover fill
+                             (IsMouseOver can also go stale; HoverSync clears it, but the chosen tab must not depend on that). -->
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True" />
+                                <Condition Property="IsSelected" Value="False" />
+                            </MultiTrigger.Conditions>
                             <Setter TargetName="Face" Property="Background" Value="{DynamicResource --raised}" />
                             <Setter Property="Foreground" Value="{DynamicResource --fg-strong}" />
-                        </Trigger>
+                        </MultiTrigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource --accent}" />
                             <Setter Property="Foreground" Value="{DynamicResource --fg-strong}" />
@@ -497,13 +508,14 @@
                         <ContentPresenter VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource --accent-soft}" />
-                        </Trigger>
-                        <!-- Hover and arrow-key position. -->
+                        <!-- Hover and arrow-key position: a ring, and a fill only on an item that is not the chosen one. -->
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Face" Property="Background" Value="{DynamicResource --raised}" />
                             <Setter TargetName="Face" Property="BorderBrush" Value="{DynamicResource --accent}" />
+                        </Trigger>
+                        <!-- After the highlight, so the chosen item keeps its gold fill while the mouse is over it. -->
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="Face" Property="Background" Value="{DynamicResource --accent-soft}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

@@ -39,6 +39,7 @@ internal static class Program
                     });
                 // The strings go in the way the real apps do it (L.Load puts the admin's name in place of {admin}).
                 // L exists in both assemblies, so it is called through reflection from the Agent's copy.
+                Lang = lang;
                 LoadStrings(app, lang);
                 CheckTokens(theme);
 
@@ -65,6 +66,9 @@ internal static class Program
 
     /// <summary>The admin name the PNGs show, so a leftover "{admin}" would be visible as such.</summary>
     internal const string SmokeAdminName = "Bunda Sari";
+
+    /// <summary>The language of the pass being rendered (id or en), for cases whose text comes from the Service.</summary>
+    internal static string Lang { get; private set; } = "id";
 
     private static void LoadStrings(Application app, string lang)
     {

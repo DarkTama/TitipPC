@@ -52,18 +52,23 @@ public static class PopupText
         _ => Pick(lang, "Permintaan Ditolak", "Request Declined")
     };
 
-    public static string LogonBanner(string lang, string username, int allowedMinutes, TimeOnly start, TimeOnly end)
+    /// <summary>
+    /// The one line of the sign-in card: "Halo, Dreitama · sisa 29 menit sampai 19.19".
+    /// <paramref name="seconds"/> is the effective remaining time (<see cref="Models.EffectiveRemaining"/>), <paramref name="endsAt"/> when it runs out.
+    /// </summary>
+    public static string SignInCard(string lang, string username, int seconds, TimeOnly endsAt)
     {
-        var hours = allowedMinutes / 60;
-        var mins = allowedMinutes % 60;
-        var time = hours > 0
-            ? Pick(lang, $"{hours} jam {mins} menit", $"{hours} h {mins} min")
-            : Pick(lang, $"{mins} menit", $"{mins} min");
-        var window = $"{start:HH:mm} – {end:HH:mm}";
-
-        return Pick(lang,
-            $"Halo, {username}!\n\n• Jatah Waktu Layar Hari Ini: {time}\n• Jam Yang Diizinkan: {window}\n\nAnda akan menerima peringatan otomatis sebelum waktu sesi habis.",
-            $"Hello, {username}!\n\n• Screen time today: {time}\n• Allowed hours: {window}\n\nYou will get a warning before your time runs out.");
+        var minutes = seconds / 60;
+        var hours = minutes / 60;
+        var mins = minutes % 60;
+        var time = minutes < 1
+            ? Pick(lang, "kurang dari 1 menit", "under 1 min")
+            : hours > 0
+                ? (mins == 0 ? Pick(lang, $"{hours} jam", $"{hours} h") : Pick(lang, $"{hours} jam {mins} menit", $"{hours} h {mins} min"))
+                : Pick(lang, $"{mins} menit", $"{mins} min");
+        return lang == "en"
+            ? $"Hi, {username} · {time} left, until {endsAt.ToString("HH:mm", CultureInfo.InvariantCulture)}"
+            : $"Halo, {username} · sisa {time} sampai {endsAt.ToString("HH.mm", CultureInfo.InvariantCulture)}";
     }
 
     public static string LockCountdown(string lang, string message, int seconds) =>
