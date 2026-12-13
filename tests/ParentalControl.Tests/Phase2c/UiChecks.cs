@@ -39,7 +39,7 @@ internal static class UiChecks
 
         Debug.Assert(ThemeChoice.Normalize(null) == "system" && ThemeChoice.Normalize("DARK") == "dark" && ThemeChoice.Normalize("x") == "system", "Theme mode");
         Debug.Assert(ThemeChoice.IsLight("light", 0) && !ThemeChoice.IsLight("dark", 1) && !ThemeChoice.IsLight("system", 0) && ThemeChoice.IsLight("system", null), "Theme resolve");
-        var prefs = Path.Combine(Path.GetTempPath(), $"pc-ui-{Guid.NewGuid():N}.json");
+        var prefs = TestTemp.NewFile("pc-ui", ".json");
         Debug.Assert(UiPreferences.Load(prefs) == new UiPreferences(), "Missing file gives defaults");
         new UiPreferences("dark", "en").Save(prefs);
         Debug.Assert(UiPreferences.Load(prefs) == new UiPreferences("dark", "en"), "Round trip");

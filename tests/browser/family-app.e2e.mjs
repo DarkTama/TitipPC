@@ -7,20 +7,20 @@
 // end of the tunnel, so forwarded pages, PC online and VPS -> PC calls are covered. Exit 1 on any failure.
 // Needs Go and Edge or Chrome (BROWSER_PATH); the push steps also need the internet.
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, mkdirSync, readFileSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { launch, sleep, findBrowser } from './cdp.mjs';
+import { launch, sleep, findBrowser, makeDir, trackProc, stopProc, keepFolders, cleanup, leftovers, startedPids, runDir } from './cdp.mjs';
 import { connectFakePC } from './fakepc.mjs';
 import { realDashboardPages } from './realdash.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
 const keep = args.includes('--keep');
+if (keep) keepFolders();
 const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
 if (shots) mkdirSync(shots, { recursive: true });
 
@@ -32,7 +32,7 @@ if (!findBrowser()) {
 const H = (s) => createHash('sha256').update(s).digest('hex');
 const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 
-const work = mkdtempSync(join(tmpdir(), 'pc-e2e-'));
+const work = makeDir('srv');
 const exe = join(work, process.platform === 'win32' ? 'pcserver.exe' : 'pcserver');
 const data = join(work, 'data');
 mkdirSync(data);
@@ -42,11 +42,12 @@ const httpPort = await freePort();
 const O = `https://localhost:${port}`;
 let server = null;
 function startServer() {
-  server = spawn(exe, [], {
+  stopProc(server);
+  server = trackProc(spawn(exe, [], {
     cwd: work, stdio: 'ignore',
     env: { ...process.env, PCS_DOMAIN: 'localhost', PCS_ORIGIN: O, PCS_TLS_MODE: 'dev', PCS_HTTPS_ADDR: `127.0.0.1:${port}`,
       PCS_HTTP_ADDR: `127.0.0.1:${httpPort}`, PCS_DATA_DIR: data, PCS_TZ: 'Asia/Jakarta' },
-  });
+  }));
 }
 async function healthy() {
   for (let i = 0; i < 100; i++) {
@@ -71,7 +72,7 @@ db.prepare(`INSERT INTO devices(device_id,pc_id,child_sid,key_hash,name,status,c
 db.exec(`INSERT INTO server_kv(k,v) VALUES('language','id') ON CONFLICT(k) DO UPDATE SET v='id'`);
 db.exec(`INSERT INTO server_kv(k,v) VALUES('admin_name','Bunda Rina') ON CONFLICT(k) DO UPDATE SET v='Bunda Rina'`);
 // The admin language is loaded at start: restart once so the seeded preset applies.
-server.kill(); await sleep(400); startServer();
+stopProc(server); await sleep(400); startServer();
 if (!(await healthy())) { console.error('FAIL: pcserver did not restart'); process.exit(1); }
 
 // ---- fake PC (see fakepc.mjs): plays the PC end of the tunnel ----
@@ -109,7 +110,7 @@ try {
   fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: fakeChildren, pages: { ...dash.pages, ...settingsDashPages() },
     handlers: { 'chat.alert': async () => ({}) } }); // the real PC turns chat.alert into a popup; the fake only records it
   fakeRef.fake = fake;
-} catch (e) { console.error('FAIL: fake PC did not connect: ' + e.message); server.kill(); process.exit(1); }
+} catch (e) { console.error('FAIL: fake PC did not connect: ' + e.message); stopProc(server); process.exit(1); }
 
 let failed = 0;
 const results = [];
@@ -467,8 +468,15 @@ try {
   for (const b of [kid, admin, ...phones]) b.close();
   try { db.close(); } catch { /* closed */ }
   try { fake.close(); } catch { /* closed */ }
-  server.kill();
-  if (!keep) setTimeout(() => { try { rmSync(work, { recursive: true, force: true }); } catch { /* locked */ } }, 1500);
+  stopProc(server);
+}
+// Nothing of this run may stay behind: no Edge or pcserver PID, no folder.
+await sleep(500);
+cleanup();
+{
+  const left = leftovers();
+  if (keep) console.log('(--keep) folders kept in ' + runDir);
+  else check(`cleanup: none of the ${startedPids.length} started Edge/pcserver processes and no run folder remain`, left.pids.length === 0 && !left.dir, JSON.stringify(left));
 }
 console.log(results.join('\n'));
 console.log(failed ? `\n${failed} FAILED` : '\nALL BROWSER CHECKS PASSED');

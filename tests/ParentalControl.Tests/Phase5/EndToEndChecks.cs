@@ -51,7 +51,7 @@ internal static class EndToEndChecks
     private static async Task RunAsync()
     {
         var root = TestPaths.RepoRoot();
-        var scratch = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "pc-e2e5-" + Guid.NewGuid().ToString("N"))).FullName;
+        var scratch = TestTemp.NewDir("pc-e2e5");
         var vpsData = Directory.CreateDirectory(Path.Combine(scratch, "vps")).FullName;
         var port = Phase4.EndToEndChecks.FreePort();
         var origin = $"https://localhost:{port}";
@@ -366,7 +366,7 @@ internal static class EndToEndChecks
             }
             Environment.SetEnvironmentVariable(VpsPairing.InsecureEnv, oldInsecure);
             Phase4Host.Stop();
-            try { Directory.Delete(scratch, true); } catch { }
+            TestTemp.Delete(scratch);
         }
     }
 

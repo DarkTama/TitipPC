@@ -1,8 +1,8 @@
 // A small Chrome DevTools Protocol driver for a headless Edge or Chrome. Test tooling only.
 // Each launch gets its own profile; the debugging port is chosen by the browser
 // (--remote-debugging-port=0) and read back from DevToolsActivePort.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readdirSync, statSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -18,6 +18,55 @@ const CANDIDATES = [
   '/usr/bin/microsoft-edge',
 ].filter(Boolean);
 
+// ---- lifecycle: every browser, server and folder a run starts is removed again ----
+// Folders live under %TEMP%\pc-tests\<run-id>\ (the .NET tests use the same parent); runs older than 24 h are swept at start.
+// Processes are killed by PID (with their children), never by image name.
+export const runRoot = join(tmpdir(), 'pc-tests');
+export const runDir = join(runRoot, 'b' + Date.now().toString(36) + '-' + process.pid);
+const livePids = new Set();
+export const startedPids = [];
+let keepDirs = false;
+export const keepFolders = (v = true) => { keepDirs = v; };
+
+function sweepOld() {
+  try {
+    for (const d of readdirSync(runRoot)) {
+      const p = join(runRoot, d);
+      try { if (Date.now() - statSync(p).mtimeMs > 24 * 3600 * 1000) rmSync(p, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* locked: next time */ }
+    }
+  } catch { /* no root yet */ }
+}
+sweepOld();
+mkdirSync(runDir, { recursive: true });
+
+export function makeDir(name) { return mkdtempSync(join(runDir, name + '-')); }
+
+export function killTree(pid) {
+  if (!pid) return;
+  try {
+    if (process.platform === 'win32') execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+    else process.kill(pid, 'SIGKILL');
+  } catch { /* already gone */ }
+}
+export function pidAlive(pid) { try { process.kill(pid, 0); return true; } catch { return false; } }
+export function trackProc(proc) { if (proc?.pid) { livePids.add(proc.pid); startedPids.push(proc.pid); } return proc; }
+export function stopProc(proc) { if (proc?.pid) { killTree(proc.pid); livePids.delete(proc.pid); } }
+
+/** Synchronous (it runs inside 'exit'): kill what is still running, then delete the run folder. Safe to call twice. */
+export function cleanup() {
+  for (const pid of [...livePids]) { killTree(pid); livePids.delete(pid); }
+  if (keepDirs) return;
+  try { rmSync(runDir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }); } catch { /* reported by leftovers() */ }
+}
+/** What a finished run left behind: started PIDs still alive, and the run folder if it still exists. */
+export function leftovers() {
+  return { pids: startedPids.filter(pidAlive), dir: existsSync(runDir) ? runDir : null };
+}
+process.on('exit', cleanup);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(sig, () => { cleanup(); process.exit(1); });
+process.on('uncaughtException', (e) => { console.error(e); cleanup(); process.exit(1); });
+process.on('unhandledRejection', (e) => { console.error(e); cleanup(); process.exit(1); });
+
 export function findBrowser() {
   return CANDIDATES.find((p) => existsSync(p)) || null;
 }
@@ -25,19 +74,20 @@ export function findBrowser() {
 export async function launch(name, { lang = 'id-ID', mobile = true } = {}) {
   const exe = findBrowser();
   if (!exe) throw new Error('no Edge or Chrome found (set BROWSER_PATH)');
-  const dir = mkdtempSync(join(tmpdir(), 'pc-e2e-' + name + '-'));
+  const dir = makeDir('edge-' + name);
   const proc = spawn(exe, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`,
     '--ignore-certificate-errors', '--no-first-run', '--no-default-browser-check', `--lang=${lang}`,
     '--window-size=412,900', 'about:blank',
   ], { stdio: 'ignore' });
+  trackProc(proc);
   let port = null;
   for (let i = 0; i < 150 && !port; i++) {
     const f = join(dir, 'DevToolsActivePort');
     if (existsSync(f)) port = readFileSync(f, 'utf8').split('\n')[0].trim() || null;
     if (!port) await sleep(100);
   }
-  if (!port) throw new Error(name + ': the browser did not open a debugging port');
+  if (!port) { stopProc(proc); throw new Error(name + ': the browser did not open a debugging port'); }
   let page = null;
   for (let i = 0; i < 100 && !page; i++) {
     try {
@@ -45,7 +95,7 @@ export async function launch(name, { lang = 'id-ID', mobile = true } = {}) {
     } catch { /* not up yet */ }
     if (!page) await sleep(100);
   }
-  if (!page) throw new Error(name + ': no page target');
+  if (!page) { stopProc(proc); throw new Error(name + ': no page target'); }
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r, j) => { ws.addEventListener('open', r, { once: true }); ws.addEventListener('error', j, { once: true }); });
   let id = 0;
@@ -100,6 +150,10 @@ export async function launch(name, { lang = 'id-ID', mobile = true } = {}) {
       });
     },
     async shot(path) { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(path, Buffer.from(r.result.data, 'base64')); },
-    close() { try { ws.close(); } catch { /* gone */ } proc.kill(); setTimeout(() => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* locked */ } }, 1500); },
+    close() {
+      try { ws.close(); } catch { /* gone */ }
+      stopProc(proc);
+      if (!keepDirs) try { rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }); } catch { /* removed again at exit */ }
+    },
   };
 }

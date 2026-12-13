@@ -102,13 +102,15 @@ function appsCard(apps, showUser) {
 
 // Frequently used apps of one child. `data` is null when no single child is picked; the card then only says so.
 // Rows with no minutes in the chosen period are left out; the period chips re-sort without a request.
-function frequentAppsCard({ data, period, expanded, onPeriod, onExpand }) {
+function frequentAppsCard({ data, period, expanded, onPeriod, onExpand, quietWhenEmpty = false }) {
+  const minutesOf = a => (period === 7 ? a.minutes7 : a.minutes30);
+  // On an empty day the one empty-state card speaks; a "pick a child" or "no apps" card next to it would contradict it (DB-08).
+  if (quietWhenEmpty && (!data || !data.some(a => minutesOf(a) > 0))) return null;
   const title = el('h3', { class: 'act-card-title' }, t('admin.apps.title'));
   const note = el('p', { class: 'hint act-apps-note' }, t('admin.apps.note'));
   if (!data) {
     return el('section', { class: 'card' }, title, el('p', { class: 'muted' }, t('admin.apps.pick_child')));
   }
-  const minutesOf = a => (period === 7 ? a.minutes7 : a.minutes30);
   const rows = data.filter(a => minutesOf(a) > 0).sort((x, y) => minutesOf(y) - minutesOf(x));
   const shown = expanded ? rows : rows.slice(0, APPS_LIMIT);
   const chips = [[7, 'admin.apps.chip7'], [30, 'admin.apps.chip30']].map(([days, key]) => {
@@ -152,8 +154,9 @@ function eventRow(event) {
       event.details ? el('span', { class: 'act-event-detail' }, event.details) : null));
 }
 
-function eventsCard(data, onMore) {
+function eventsCard(data, onMore, quietWhenEmpty = false) {
   const events = data.events ?? [];
+  if (quietWhenEmpty && !events.length) return null;
   const total = data.total ?? events.length;
   return el('section', { class: 'card' },
     el('h3', { class: 'act-card-title' }, t('admin.act.events', { date: dateLabel(data.date) })),
@@ -183,6 +186,8 @@ export function mount(root) {
   const eventsSlot = el('div', {});
   let eventLimit = EVENT_PAGE;
   let eventsShown = '';
+  let lastEvents = null;
+  let resultsEmpty = false;
   // Children from the last dashboard answer, and the frequently used apps card state.
   let kids = [];
   let appsKey = null;
@@ -208,6 +213,7 @@ export function mount(root) {
     results.replaceChildren(skeleton(1));
     eventLimit = EVENT_PAGE;
     eventsShown = '';
+    lastEvents = null;
     eventsSlot.replaceChildren();
     load();
     loadEvents();
@@ -222,13 +228,15 @@ export function mount(root) {
 
   function renderApps() {
     const hadFocus = appsSlot.contains(document.activeElement);
-    appsSlot.replaceChildren(frequentAppsCard({
+    const card = frequentAppsCard({
+      quietWhenEmpty: resultsEmpty,
       data: appsData,
       period: appsPeriod,
       expanded: appsExpanded,
       onPeriod: days => { appsPeriod = days; renderApps(); },
       onExpand: () => { appsExpanded = true; renderApps(); }
-    }));
+    });
+    appsSlot.replaceChildren(...(card ? [card] : []));
     applyOnline(appsSlot);
     if (hadFocus) appsSlot.querySelector('.chip[aria-pressed="true"]')?.focus({ preventScroll: true });
   }
@@ -241,7 +249,7 @@ export function mount(root) {
       appsKey = null;
       appsData = null;
       appsJson = '';
-      appsSlot.replaceChildren(frequentAppsCard({ data: null }));
+      renderApps();
       return;
     }
     const want = child.userId;
@@ -288,12 +296,19 @@ export function mount(root) {
       if (json === eventsShown) return;
       eventsShown = json;
       const hadFocus = eventsSlot.contains(document.activeElement);
-      eventsSlot.replaceChildren(eventsCard(data, showMore));
-      applyOnline(eventsSlot);
-      if (hadFocus) eventsSlot.querySelector('button')?.focus({ preventScroll: true });
+      lastEvents = data;
+      paintEvents(hadFocus);
     } catch (e) {
       // The list on screen stays; the next poll or filter change tries again.
     }
+  }
+
+  function paintEvents(hadFocus = eventsSlot.contains(document.activeElement)) {
+    if (!lastEvents) return;
+    const card = eventsCard(lastEvents, showMore, resultsEmpty);
+    eventsSlot.replaceChildren(...(card ? [card] : []));
+    applyOnline(eventsSlot);
+    if (hadFocus) eventsSlot.querySelector('button')?.focus({ preventScroll: true });
   }
 
   function buildFilters(children) {
@@ -331,22 +346,33 @@ export function mount(root) {
     syncFilters();
   }
 
+  // One empty-state card with one way forward, instead of a zero total, a "no activity" note and a "pick a child" note.
+  function emptyCard() {
+    const week = state.range === 'week';
+    return el('section', { class: 'card stack act-empty' },
+      el('p', { class: 'muted' }, t(state.preset === 'today' ? 'admin.act.empty_today' : 'admin.act.empty_period')),
+      week ? null : el('button', {
+        type: 'button', class: 'btn btn-small act-empty-action', 'data-needs-pc': true,
+        onClick: () => change({ preset: 'week', ...presetFor('week') })
+      }, t('admin.act.see_week')));
+  }
+
   function renderResults(data) {
     const total = data.totalMinutes ?? 0;
     const hours = data.hourlyTimeline ?? [];
     const apps = data.appUsage ?? [];
-    const parts = [
+    const wasEmpty = resultsEmpty;
+    resultsEmpty = total === 0 && apps.length === 0;
+    const parts = resultsEmpty ? [emptyCard()] : [
       el('section', { class: 'card act-total' },
         el('p', { class: 'muted act-label' }, t('admin.act.screen_time')),
-        el('p', { class: 'act-total-value' }, formatDuration(total)))
+        el('p', { class: 'act-total-value' }, formatDuration(total))),
+      timelineCard(hours),
+      ...(apps.length ? [appsCard(apps, state.user === 'all')] : [])
     ];
-    if (total === 0 && apps.length === 0) {
-      parts.push(el('section', { class: 'card' }, el('p', { class: 'muted' }, t('admin.act.none'))));
-    } else {
-      parts.push(timelineCard(hours));
-      if (apps.length) parts.push(appsCard(apps, state.user === 'all'));
-    }
     results.replaceChildren(...parts);
+    applyOnline(results);
+    if (wasEmpty !== resultsEmpty) { renderApps(); paintEvents(); }
   }
 
   function renderFailure() {

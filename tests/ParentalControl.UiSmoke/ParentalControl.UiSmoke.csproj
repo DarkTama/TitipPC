@@ -18,4 +18,7 @@
     <ProjectReference Include="..\..\src\ParentalControl.Admin\ParentalControl.Admin.csproj" />
     <ProjectReference Include="..\..\src\ParentalControl.Agent\ParentalControl.Agent.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Common\TestTemp.cs" Link="TestTemp.cs" />
+  </ItemGroup>
 </Project>

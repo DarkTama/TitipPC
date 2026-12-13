@@ -11,6 +11,9 @@ using ParentalControl.Tests.Phase3;
 using ParentalControl.Tests.Phase4;
 using ParentalControl.Tests.Phase5;
 
+TestTemp.Init();
+TestTemp.BeforeDelete = Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools;
+// loopback-only hosts, one temp parent, cleanup at exit
 Console.WriteLine("=== Running ParentalControl Self-Checks ===");
 
 // 1. Test TOTP service
@@ -28,7 +31,7 @@ var qrBytes = TotpService.GenerateQrCodePng(uri, 4);
 Debug.Assert(qrBytes != null && qrBytes.Length > 0, "QR Code PNG bytes should not be empty");
 Debug.Assert(qrBytes[0] == 0x89 && qrBytes[1] == 0x50 && qrBytes[2] == 0x4E && qrBytes[3] == 0x47, "QR should be valid PNG");
 Console.WriteLine("✅ TOTP Service & QR Generation Verification Passed.");
-var tempDir = Path.Combine(Path.GetTempPath(), "ParentalControlTest_" + Guid.NewGuid().ToString("N"));
+var tempDir = TestTemp.NewDir("data");
 Environment.SetEnvironmentVariable("PARENTAL_CONTROL_DATA_DIR", tempDir);
 try
 {
@@ -851,6 +854,7 @@ VpsCoreChecks.Run();
 TunnelChecks.Run();
 IdentityChecks.Run();
 AdminSessionChecks.Run();
+ParentalControl.Tests.Phase5.LoopbackChecks.Run();
 LinkChecks.Run();
 QueueApplyChecks.Run();
 ParentalControl.Tests.Phase4.EndToEndChecks.Run();
@@ -878,14 +882,7 @@ ScheduleRepository.DeleteForUser(user.Id);
 }
 finally
 {
-    try
-    {
-        if (Directory.Exists(tempDir))
-        {
-            Directory.Delete(tempDir, true);
-        }
-    }
-    catch { }
+    TestTemp.Delete(tempDir);
 }
 
 // ---- Test helpers (file-based checks) ----

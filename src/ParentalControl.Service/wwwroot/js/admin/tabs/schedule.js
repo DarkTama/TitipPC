@@ -122,6 +122,18 @@ export function mount(root) {
       el('ul', { class: 'sched-list' }, dates.map(dateRow)));
   }
 
+  // Desktop only (CSS hides it below 1024 px): the standard week at a glance, so the right half of the screen is not empty.
+  function weekSummary() {
+    const limited = data.hasLimit || data.days.some(d => d.isCustom);
+    return el('section', { class: 'card stack sched-overview', 'aria-labelledby': 'sched-overview-title' },
+      el('h3', { class: 'sched-heading', id: 'sched-overview-title' }, t('admin.sched.overview')),
+      el('ul', { class: 'sched-list sched-overview-list' }, data.days.map(d =>
+        el('li', { class: 'sched-overview-row' },
+          el('span', { class: 'sched-week-name' }, dayName(d.dayOfWeek)),
+          el('span', { class: 'sched-week-value' }, limited && (data.hasLimit || d.isCustom) ? summary(d) : t('admin.home.no_limit'))))),
+      el('p', { class: 'hint' }, t('admin.sched.overview_hint')));
+  }
+
   function actions(child) {
     return el('div', { class: 'sched-actions' },
       el('a', { class: 'btn btn-primary', href: editorHref(child), 'data-needs-pc': true }, t('admin.sched.edit')),
@@ -150,23 +162,25 @@ export function mount(root) {
     const focused = active.user ? `[data-user="${active.user}"]` : active.key ? `[data-key="${active.key}"]` : null;
     root.replaceChildren(...[
       el('h2', { class: 'view-title' }, t('admin.nav.schedule')),
-      !store.data ? skeleton() : !child ? noChildren() : [
-        el('div', { class: 'sched-pills' }, children.map(c => el('button', {
-          type: 'button', class: 'chip sched-pill', 'aria-pressed': String(c.userId === userId),
-          'data-user': c.userId, 'data-needs-pc': true,
-          onClick: () => { selected = c.userId; render(); }
-        }, el('span', {}, c.username)))),
-        failed ? loadError(() => { load(); render(); })
-          : data ? [noLimit(), presets(), calendar(), actions(child)]
-            : skeleton(1)
-      ]
+      el('div', { class: 'sched-cols' },
+        el('div', { class: 'sched-main' }, !store.data ? skeleton() : !child ? noChildren() : [
+          el('div', { class: 'sched-pills' }, children.map(c => el('button', {
+            type: 'button', class: 'chip sched-pill', 'aria-pressed': String(c.userId === userId),
+            'data-user': c.userId, 'data-needs-pc': true,
+            onClick: () => { selected = c.userId; render(); }
+          }, el('span', {}, c.username)))),
+          failed ? loadError(() => { load(); render(); })
+            : data ? [noLimit(), presets(), calendar(), actions(child)]
+              : skeleton(1)
+        ]),
+        child && data && !failed ? el('aside', { class: 'sched-side' }, weekSummary()) : null)
     ].flat(Infinity).filter(Boolean));
     if (focused) root.querySelector(focused)?.focus();
     applyOnline(root);
   }
 
   intent.addException = false;
-  root.classList.add('sched-view');
+  root.classList.add('sched-view', 'sched-tab');
   render();
   const unsubscribe = store.subscribe(() => {
     if (failed && store.online) load();
