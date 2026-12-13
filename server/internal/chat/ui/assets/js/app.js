@@ -401,6 +401,9 @@ function onFrame(f) {
     case 'person':
       store.applyPerson(f);
       break;
+    case 'purge':
+      store.applyPurge(f);
+      break;
     case 'ack':
     case 'ping':
     case 'pong':

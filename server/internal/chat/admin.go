@@ -17,6 +17,8 @@ func init() {
 		mux.HandleFunc("GET /api/chat/admin/retention/preview", c.handleAdminRetentionPreview)
 		mux.HandleFunc("GET /api/chat/admin/storage", c.handleAdminStorage)
 		mux.HandleFunc("POST /api/chat/admin/retention/run", c.handleAdminRetentionRun)
+		mux.HandleFunc("GET /api/chat/admin/clear/preview", c.handleAdminClearPreview)
+		mux.HandleFunc("POST /api/chat/admin/clear", c.handleAdminClear)
 	})
 }
 
@@ -56,6 +58,7 @@ type QuietPrefEntry struct {
 
 type adminSettingsResp struct {
 	RetentionMonths int              `json:"retentionMonths"`
+	PhotoRetention  string           `json:"photoRetention"` // "same", "1w", "2w", "1m" or "3m"; never longer than the messages
 	AdminName       string           `json:"adminName"`
 	QuietDefaults   []QuietPrefEntry `json:"quietDefaults"`
 }
@@ -65,6 +68,7 @@ func (c *Core) loadAdminSettings(ctx context.Context, adminPersonID int64) (admi
 		RetentionMonths: c.RetentionMonths(ctx),
 		QuietDefaults:   []QuietPrefEntry{},
 	}
+	resp.PhotoRetention = c.photoRetentionFor(ctx, resp.RetentionMonths)
 	if err := c.env.DB.QueryRowContext(ctx, `SELECT display_name FROM chat_person WHERE id=?`, adminPersonID).Scan(&resp.AdminName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return resp, err
 	}
@@ -118,6 +122,7 @@ func (c *Core) handleAdminSettingsPost(w http.ResponseWriter, r *http.Request) {
 	}
 	var req struct {
 		RetentionMonths *int             `json:"retentionMonths"`
+		PhotoRetention  *string          `json:"photoRetention"`
 		AdminName       *string          `json:"adminName"`
 		QuietDefaults   []QuietPrefEntry `json:"quietDefaults"`
 	}
@@ -127,6 +132,10 @@ func (c *Core) handleAdminSettingsPost(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if req.RetentionMonths != nil && !AllowedRetentionMonths(*req.RetentionMonths) {
 		fail(w, http.StatusBadRequest, "bad_retention_months")
+		return
+	}
+	if req.PhotoRetention != nil && !AllowedPhotoRetention(*req.PhotoRetention) {
+		fail(w, http.StatusBadRequest, "bad_photo_retention")
 		return
 	}
 	var cleanName string
@@ -164,6 +173,10 @@ func (c *Core) handleAdminSettingsPost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	months := c.RetentionMonths(ctx) // read before the transaction: the store has one connection
+	if req.RetentionMonths != nil {
+		months = *req.RetentionMonths
+	}
 	tx, err := c.env.DB.BeginTx(ctx, nil)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "server")
@@ -174,6 +187,13 @@ func (c *Core) handleAdminSettingsPost(w http.ResponseWriter, r *http.Request) {
 	if req.RetentionMonths != nil {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO server_kv(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
 			retentionKVKey, strconv.Itoa(*req.RetentionMonths)); err != nil {
+			fail(w, http.StatusInternalServerError, "server")
+			return
+		}
+	}
+	if req.PhotoRetention != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO server_kv(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
+			photoKVKey, ClampPhotoRetention(*req.PhotoRetention, months)); err != nil {
 			fail(w, http.StatusInternalServerError, "server")
 			return
 		}
@@ -228,7 +248,27 @@ func (c *Core) handleAdminRetentionPreview(w http.ResponseWriter, r *http.Reques
 		fail(w, http.StatusInternalServerError, "server")
 		return
 	}
-	writeJSON(w, http.StatusOK, prev)
+	resp := struct {
+		Preview
+		PhotoRetention string `json:"photoRetention"`
+		PhotoImages    int64  `json:"photoImages"`
+		PhotoBytes     int64  `json:"photoBytes"`
+	}{Preview: prev, PhotoRetention: photoSame}
+	photo := c.photoRetentionFor(ctx, months)
+	if raw := strings.TrimSpace(r.URL.Query().Get("photo")); raw != "" {
+		if !AllowedPhotoRetention(raw) {
+			fail(w, http.StatusBadRequest, "bad_photo_retention")
+			return
+		}
+		photo = raw
+	}
+	pp, err := c.PreviewPhotoRetention(ctx, c.env.Now(), months, photo)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "server")
+		return
+	}
+	resp.PhotoRetention, resp.PhotoImages, resp.PhotoBytes = pp.Photo, pp.Images, pp.Bytes
+	writeJSON(w, http.StatusOK, resp)
 }
 
 type storageResp struct {

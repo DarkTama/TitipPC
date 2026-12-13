@@ -44,20 +44,21 @@ var msgClientIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{8,64}$`)
 
 // MsgView is a message as the REST API shows it.
 type MsgView struct {
-	ID        int64           `json:"id"`
-	Conv      int64           `json:"conv"`
-	Sender    int64           `json:"sender"` // 0: system
-	Kind      string          `json:"kind"`
-	Body      string          `json:"body"`
-	Payload   json.RawMessage `json:"payload,omitempty"`
-	ReplyTo   int64           `json:"replyTo,omitempty"`
-	ImageID   string          `json:"imageId,omitempty"`
-	ClientID  string          `json:"clientId,omitempty"` // only on the sender's own messages
-	CreatedAt int64           `json:"createdAt"`
-	Deleted   bool            `json:"deleted,omitempty"`
-	DeletedAt int64           `json:"deletedAt,omitempty"`
-	DeletedBy int64           `json:"deletedBy,omitempty"`
-	Original  string          `json:"original,omitempty"`
+	ID           int64           `json:"id"`
+	Conv         int64           `json:"conv"`
+	Sender       int64           `json:"sender"` // 0: system
+	Kind         string          `json:"kind"`
+	Body         string          `json:"body"`
+	Payload      json.RawMessage `json:"payload,omitempty"`
+	ReplyTo      int64           `json:"replyTo,omitempty"`
+	ImageID      string          `json:"imageId,omitempty"`
+	ClientID     string          `json:"clientId,omitempty"` // only on the sender's own messages
+	CreatedAt    int64           `json:"createdAt"`
+	ImageDeleted bool            `json:"imageDeleted,omitempty"` // the photo was removed by retention or a manual clear; the message stays
+	Deleted      bool            `json:"deleted,omitempty"`
+	DeletedAt    int64           `json:"deletedAt,omitempty"`
+	DeletedBy    int64           `json:"deletedBy,omitempty"`
+	Original     string          `json:"original,omitempty"`
 }
 
 const msgCols = `id, conv_id, sender_id, kind, body, payload, reply_to, image_id, client_id, created_at, deleted_at, deleted_by`
@@ -99,6 +100,7 @@ func (c *Core) View(p Principal, m Message) MsgView {
 		return v
 	}
 	v.Body, v.Payload, v.ImageID = m.Body, m.Payload, m.ImageID
+	v.ImageDeleted = m.Kind == "image" && m.ImageID == ""
 	return v
 }
 

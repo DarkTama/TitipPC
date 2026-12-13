@@ -19,6 +19,7 @@ const (
 	framePing   = "ping"
 	framePong   = "pong"
 	framePerson = "person"
+	framePurge  = "purge"
 )
 
 var (
@@ -83,6 +84,15 @@ type CardFrame struct {
 	Conv  int64    `json:"conv"`
 	MsgID int64    `json:"msgId"`
 	Card  CardView `json:"card"`
+}
+
+// purgeFrame tells clients that messages (what "all") or only their photos
+// (what "photos") created before `before` (0: all) were removed from conv.
+type purgeFrame struct {
+	T      string `json:"t"`
+	Conv   int64  `json:"conv"`
+	What   string `json:"what"`
+	Before int64  `json:"before"`
 }
 
 type focusFrame struct {

@@ -43,6 +43,7 @@ const ICONS = {
   warn: ['M12 4l9 16H3z', 'M12 10v4', 'M12 17h.01'],
   retry: ['M20 11a8 8 0 10-2.3 5.7', 'M20 4v7h-7'],
   chat: ['M4 5h16v11H9l-5 4z'],
+  imageoff: ['M4 5h16v14H4z', 'M4 19L20 5'],
   download: ['M12 4v11', 'M7 11l5 5 5-5', 'M5 20h14'],
 };
 

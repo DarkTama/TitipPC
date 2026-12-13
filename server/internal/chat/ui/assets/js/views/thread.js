@@ -103,7 +103,7 @@ export function createThread(ctx) {
     if (!q || q.deleted) {
       return el('div', { class: 'quote quote-gone' }, el('span', { class: 'muted', text: t('chat.unavailable') }));
     }
-    const text = q.kind === 'image' ? t('chat.image.label') : q.body || t('chat.unavailable');
+    const text = q.kind === 'image' ? t(q.imageDeleted ? 'chat.image.deleted' : 'chat.image.label') : q.body || t('chat.unavailable');
     return el('button', { type: 'button', class: 'quote', onclick: () => scrollToMsg(q.id) }, el('strong', {}, ...nameNodes(memberName(conv, q.sender) || t('chat.system'), memberBadge(conv, q.sender))), el('span', { text: text.slice(0, 120) }));
   }
 
@@ -128,6 +128,11 @@ export function createThread(ctx) {
       if (!al) return el('div', { class: 'bubble-body', text: m.body });
       // Everyone sees the tag; only the admin sees the status line (bubble() adds it).
       return el('div', { class: 'bubble-body bubble-alert' }, el('span', { class: 'level-tag level-' + al.level, text: t('alert.tag.' + al.level) }), el('p', { class: 'alert-text', text: m.body }));
+    }
+    if (m.kind === 'image' && m.imageDeleted) {
+      const gone = el('div', { class: 'bubble-body' }, el('p', { class: 'img-gone img-deleted muted', 'data-photo-deleted': '1' }, icon('imageoff', 20), el('span', { text: t('chat.image.deleted') })));
+      if (m.body) gone.append(el('p', { class: 'caption', text: m.body }));
+      return gone;
     }
     if (m.kind === 'image') {
       const src = m.local ? blobUrl(m) : m.imageId ? imageUrl(m.imageId, true) : '';
@@ -177,7 +182,7 @@ export function createThread(ctx) {
   function menu(m, conv, me, mine) {
     const items = [];
     if (!m.local && !m.deleted && conv.canPost !== false) {
-      items.push({ label: t('chat.reply'), icon: 'reply', run: () => composer.setReply({ id: m.id, name: mine ? t('chat.you') : memberName(conv, m.sender), preview: (m.kind === 'image' ? t('chat.image.label') : m.body || '').slice(0, 80) }) });
+      items.push({ label: t('chat.reply'), icon: 'reply', run: () => composer.setReply({ id: m.id, name: mine ? t('chat.you') : memberName(conv, m.sender), preview: (m.kind === 'image' ? t(m.imageDeleted ? 'chat.image.deleted' : 'chat.image.label') : m.body || '').slice(0, 80) }) });
     }
     const withinWindow = Date.now() / 1000 - m.createdAt <= CHAT.deleteWindowSec;
     if (!m.local && !m.deleted && ((mine && withinWindow) || me.role === 'admin')) {

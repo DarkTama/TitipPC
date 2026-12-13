@@ -46,6 +46,7 @@
   "chat.error.unsupported": "Jenis pesan ini belum didukung.",
   "chat.image.alt": "Foto",
   "chat.image.failed": "Foto gagal disiapkan.",
+  "chat.image.deleted": "Foto sudah dihapus",
   "chat.image.gone": "Foto tidak tersedia",
   "chat.image.label": "Foto",
   "chat.image.open": "Buka foto",

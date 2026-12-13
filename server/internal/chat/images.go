@@ -428,6 +428,10 @@ func (c *Core) handleImageServe(w http.ResponseWriter, r *http.Request) {
 	thumb := r.URL.Query().Get("t") == "1" && thumbN > 0
 	f, err := os.Open(s.path(id, ext, thumb))
 	if err != nil {
+		if os.IsNotExist(err) {
+			fail(w, http.StatusGone, "gone") // the row is there but the file was removed
+			return
+		}
 		fail(w, http.StatusNotFound, "not_found")
 		return
 	}

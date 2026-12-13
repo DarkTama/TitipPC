@@ -19,12 +19,14 @@ const (
 	defaultRetentionAt  = "03:40"
 	pushFailureLimit    = 5
 	retentionKVKey      = "retention_months"
+	photoKVKey          = "retention_photo"
 )
 
 // Result summarizes one retention run (counts and bytes only, never content).
 type Result struct {
 	MessagesDeleted int64 `json:"messagesDeleted"`
 	ImagesDeleted   int64 `json:"imagesDeleted"`
+	PhotosDeleted   int64 `json:"photosDeleted"` // photos removed while their message stayed
 	OrphansDeleted  int64 `json:"orphansDeleted"`
 	SweptFiles      int64 `json:"sweptFiles"`
 	PushDeleted     int64 `json:"pushDeleted"`
@@ -36,6 +38,7 @@ type Preview struct {
 	Months   int   `json:"months"`
 	Messages int64 `json:"messages"`
 	Images   int64 `json:"images"`
+	Bytes    int64 `json:"bytes"`
 }
 
 type retentionState struct {
@@ -98,6 +101,70 @@ func (c *Core) SetRetentionMonths(ctx context.Context, months int) error {
 	_, err := c.env.DB.ExecContext(ctx, `INSERT INTO server_kv(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
 		retentionKVKey, strconv.Itoa(months))
 	return err
+}
+
+// Photo retention: how long photos stay when messages stay longer. "same" (the
+// default) keeps photos as long as messages.
+const photoSame = "same"
+
+var photoDays = map[string]int{"1w": 7, "2w": 14, "1m": 30, "3m": 90}
+
+// AllowedPhotoRetention reports whether v is one of "same", "1w", "2w", "1m", "3m".
+func AllowedPhotoRetention(v string) bool {
+	if v == photoSame {
+		return true
+	}
+	_, ok := photoDays[v]
+	return ok
+}
+
+// ClampPhotoRetention makes a photo setting never longer than message retention:
+// a longer one becomes "same" (which is exactly as long as messages).
+func ClampPhotoRetention(v string, messageMonths int) string {
+	d, ok := photoDays[v]
+	if !ok || d > messageMonths*30 {
+		return photoSame
+	}
+	return v
+}
+
+// PhotoRetention returns the stored photo setting, clamped to message months.
+func (c *Core) PhotoRetention(ctx context.Context) string {
+	return c.photoRetentionFor(ctx, c.RetentionMonths(ctx))
+}
+
+func (c *Core) photoRetentionFor(ctx context.Context, messageMonths int) string {
+	var raw string
+	if err := c.env.DB.QueryRowContext(ctx, `SELECT v FROM server_kv WHERE k=?`, photoKVKey).Scan(&raw); err != nil {
+		return photoSame
+	}
+	return ClampPhotoRetention(strings.TrimSpace(raw), messageMonths)
+}
+
+// SetPhotoRetention validates and persists the photo setting; a value longer
+// than the message retention months is stored as "same".
+func (c *Core) SetPhotoRetention(ctx context.Context, v string, messageMonths int) error {
+	if !AllowedPhotoRetention(v) {
+		return errors.New("chat: invalid photo retention")
+	}
+	_, err := c.env.DB.ExecContext(ctx, `INSERT INTO server_kv(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
+		photoKVKey, ClampPhotoRetention(v, messageMonths))
+	return err
+}
+
+// photoCutoff is the unix time before which photos go; 0 when photos follow messages.
+func photoCutoff(now time.Time, v string) int64 {
+	switch v {
+	case "1w":
+		return now.AddDate(0, 0, -7).Unix()
+	case "2w":
+		return now.AddDate(0, 0, -14).Unix()
+	case "1m":
+		return now.AddDate(0, -1, 0).Unix()
+	case "3m":
+		return now.AddDate(0, -3, 0).Unix()
+	}
+	return 0
 }
 
 func retentionCutoff(now time.Time, months int) time.Time {
@@ -211,19 +278,68 @@ func (c *Core) PreviewRetention(ctx context.Context, now time.Time, months int) 
 		return Preview{}, errors.New("chat: invalid retention months")
 	}
 	cutoff := retentionCutoff(now, months).Unix()
-	var msgs, imgs int64
-	if err := c.env.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM chat_msg WHERE created_at < ?`, cutoff).Scan(&msgs); err != nil {
+	msgs, imgs, bytes, err := c.countScope(ctx, purgeScope{before: cutoff}, false)
+	if err != nil {
 		return Preview{}, err
 	}
-	if err := c.env.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM chat_image WHERE id IN (SELECT image_id FROM chat_msg WHERE created_at < ? AND image_id IS NOT NULL)`, cutoff).Scan(&imgs); err != nil {
-		return Preview{}, err
+	return Preview{Months: months, Messages: msgs, Images: imgs, Bytes: bytes}, nil
+}
+
+// PhotoPreview counts the photos a photo retention of v would remove (their messages stay).
+type PhotoPreview struct {
+	Photo  string `json:"photo"`
+	Images int64  `json:"images"`
+	Bytes  int64  `json:"bytes"`
+}
+
+// PreviewPhotoRetention counts the photos a photo retention of v (clamped to
+// months) would remove, without changing anything.
+func (c *Core) PreviewPhotoRetention(ctx context.Context, now time.Time, months int, v string) (PhotoPreview, error) {
+	if !AllowedPhotoRetention(v) {
+		return PhotoPreview{}, errors.New("chat: invalid photo retention")
 	}
-	return Preview{Months: months, Messages: msgs, Images: imgs}, nil
+	v = ClampPhotoRetention(v, months)
+	out := PhotoPreview{Photo: v}
+	cutoff := photoCutoff(now, v)
+	if cutoff == 0 {
+		cutoff = retentionCutoff(now, months).Unix()
+	}
+	_, imgs, bytes, err := c.countScope(ctx, purgeScope{before: cutoff}, true)
+	if err != nil {
+		return out, err
+	}
+	out.Images, out.Bytes = imgs, bytes
+	return out, nil
+}
+
+// purgeScope says which messages a deletion covers: those created before
+// `before` (math.MaxInt64 for everything), in one conversation (0: all).
+type purgeScope struct {
+	conv   int64
+	before int64
+}
+
+func (sc purgeScope) where() (string, []any) {
+	return `m.created_at < ? AND (? = 0 OR m.conv_id = ?)`, []any{sc.before, sc.conv, sc.conv}
+}
+
+// countScope counts messages, photos and photo bytes in scope. photosOnly leaves
+// the message count out of the preview of a photo-only run (it is reported as 0).
+func (c *Core) countScope(ctx context.Context, sc purgeScope, photosOnly bool) (msgs, imgs, bytes int64, err error) {
+	w, args := sc.where()
+	if !photosOnly {
+		if err = c.env.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM chat_msg m WHERE `+w, args...).Scan(&msgs); err != nil {
+			return
+		}
+	}
+	err = c.env.DB.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(i.bytes + i.thumb_bytes), 0) FROM chat_msg m JOIN chat_image i ON i.id = m.image_id WHERE `+w, args...).Scan(&imgs, &bytes)
+	return
 }
 
 // RunRetention deletes expired messages and their images in batches of 500,
-// removes orphan images and unreferenced disk files, drops failed push
-// subscriptions, runs OnSweep hooks, checkpoints WAL, and records an audit row.
+// removes photos that outlived the photo setting (their messages stay), removes
+// orphan images and unreferenced disk files, drops failed push subscriptions,
+// runs OnSweep hooks, checkpoints WAL, and records an audit row.
 func (c *Core) RunRetention(ctx context.Context, now time.Time) (Result, error) {
 	rs := c.retState()
 	rs.mu.Lock()
@@ -233,29 +349,13 @@ func (c *Core) RunRetention(ctx context.Context, now time.Time) (Result, error) 
 	months := c.RetentionMonths(ctx)
 	cutoff := retentionCutoff(now, months).Unix()
 
-	for {
-		if err := ctx.Err(); err != nil {
+	if err := c.purgeMessages(ctx, purgeScope{before: cutoff}, &res); err != nil {
+		return res, err
+	}
+	if photoCut := photoCutoff(now, c.photoRetentionFor(ctx, months)); photoCut > 0 {
+		if err := c.purgePhotos(ctx, purgeScope{before: photoCut}, &res); err != nil {
 			return res, err
 		}
-		msgIDs, imgIDs, err := c.nextPurgeBatch(ctx, cutoff, retentionBatchSize)
-		if err != nil {
-			return res, err
-		}
-		if len(msgIDs) == 0 {
-			break
-		}
-		if len(imgIDs) > 0 {
-			res.BytesFreed += c.sumImageBytes(ctx, imgIDs)
-			if err := c.DeleteImageFiles(imgIDs); err != nil {
-				return res, err
-			}
-			res.ImagesDeleted += int64(len(imgIDs))
-		}
-		if err := c.deleteMsgRows(ctx, msgIDs); err != nil {
-			return res, err
-		}
-		res.MessagesDeleted += int64(len(msgIDs))
-		c.FirePurge(msgIDs)
 	}
 
 	if err := c.purgeOrphans(ctx, &res); err != nil {
@@ -283,8 +383,8 @@ func (c *Core) RunRetention(ctx context.Context, now time.Time) (Result, error) 
 	_, _ = c.env.DB.ExecContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`)
 	_, _ = c.env.DB.ExecContext(ctx, `PRAGMA incremental_vacuum`)
 
-	detail := fmt.Sprintf("msgs=%d imgs=%d orphans=%d swept=%d push=%d bytes=%d",
-		res.MessagesDeleted, res.ImagesDeleted, res.OrphansDeleted, res.SweptFiles, res.PushDeleted, res.BytesFreed)
+	detail := fmt.Sprintf("msgs=%d imgs=%d photos=%d orphans=%d swept=%d push=%d bytes=%d",
+		res.MessagesDeleted, res.ImagesDeleted, res.PhotosDeleted, res.OrphansDeleted, res.SweptFiles, res.PushDeleted, res.BytesFreed)
 	_, _ = c.env.DB.ExecContext(ctx, `INSERT INTO audit(at, actor, action, detail) VALUES(?,?,?,?)`,
 		now.Unix(), "retention", "chat.retention", detail)
 
@@ -292,6 +392,7 @@ func (c *Core) RunRetention(ctx context.Context, now time.Time) (Result, error) 
 		c.env.Log.Info("chat retention completed",
 			"msgs", res.MessagesDeleted,
 			"imgs", res.ImagesDeleted,
+			"photos", res.PhotosDeleted,
 			"orphans", res.OrphansDeleted,
 			"swept", res.SweptFiles,
 			"push", res.PushDeleted,
@@ -301,8 +402,95 @@ func (c *Core) RunRetention(ctx context.Context, now time.Time) (Result, error) 
 	return res, nil
 }
 
-func (c *Core) nextPurgeBatch(ctx context.Context, cutoff int64, limit int) ([]int64, []string, error) {
-	rows, err := c.env.DB.QueryContext(ctx, `SELECT id, COALESCE(image_id, '') FROM chat_msg WHERE created_at < ? ORDER BY id LIMIT ?`, cutoff, limit)
+// purgeMessages deletes the messages of sc and their image files, 500 at a time.
+// Retention and the manual clear both use it.
+func (c *Core) purgeMessages(ctx context.Context, sc purgeScope, res *Result) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		msgIDs, imgIDs, err := c.nextPurgeBatch(ctx, sc, retentionBatchSize)
+		if err != nil {
+			return err
+		}
+		if len(msgIDs) == 0 {
+			return nil
+		}
+		if len(imgIDs) > 0 {
+			res.BytesFreed += c.sumImageBytes(ctx, imgIDs)
+			if err := c.DeleteImageFiles(imgIDs); err != nil {
+				return err
+			}
+			res.ImagesDeleted += int64(len(imgIDs))
+		}
+		if err := c.deleteMsgRows(ctx, msgIDs); err != nil {
+			return err
+		}
+		res.MessagesDeleted += int64(len(msgIDs))
+		c.FirePurge(msgIDs)
+	}
+}
+
+// purgePhotos deletes the image files and rows of the messages of sc and clears
+// the message's image link. The messages stay; they show "photo deleted".
+func (c *Core) purgePhotos(ctx context.Context, sc purgeScope, res *Result) error {
+	w, args := sc.where()
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		rows, err := c.env.DB.QueryContext(ctx, `SELECT m.id, m.image_id FROM chat_msg m JOIN chat_image i ON i.id = m.image_id WHERE `+w+` ORDER BY m.id LIMIT ?`,
+			append(append([]any{}, args...), retentionBatchSize)...)
+		if err != nil {
+			return err
+		}
+		var msgIDs []int64
+		var imgIDs []string
+		seen := map[string]bool{}
+		for rows.Next() {
+			var id int64
+			var img string
+			if err := rows.Scan(&id, &img); err != nil {
+				rows.Close()
+				return err
+			}
+			msgIDs = append(msgIDs, id)
+			if !seen[img] {
+				seen[img] = true
+				imgIDs = append(imgIDs, img)
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(msgIDs) == 0 {
+			return nil
+		}
+		res.BytesFreed += c.sumImageBytes(ctx, imgIDs)
+		if err := c.DeleteImageFiles(imgIDs); err != nil {
+			return err
+		}
+		ph, a2 := inClause(msgIDs)
+		if _, err := c.env.DB.ExecContext(ctx, `UPDATE chat_msg SET image_id=NULL WHERE id IN (`+ph+`)`, a2...); err != nil {
+			return err
+		}
+		res.PhotosDeleted += int64(len(imgIDs))
+	}
+}
+
+func inClause(ids []int64) (string, []any) {
+	ph := strings.Repeat("?,", len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	return ph[:len(ph)-1], args
+}
+
+func (c *Core) nextPurgeBatch(ctx context.Context, sc purgeScope, limit int) ([]int64, []string, error) {
+	w, args := sc.where()
+	rows, err := c.env.DB.QueryContext(ctx, `SELECT m.id, COALESCE(m.image_id, '') FROM chat_msg m WHERE `+w+` ORDER BY m.id LIMIT ?`, append(args, limit)...)
 	if err != nil {
 		return nil, nil, err
 	}

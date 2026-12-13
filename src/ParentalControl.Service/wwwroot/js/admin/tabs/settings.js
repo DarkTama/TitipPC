@@ -17,7 +17,7 @@ import { getTheme, setTheme } from '/assets/js/theme.js';
 import { messagesSection } from '/assets/js/admin/tabs/settings-messages.js';
 import { vpsSection } from '/assets/js/admin/tabs/settings-vps.js';
 import { GROUPS, vpsGroupMode, groupSummary, groupIsOpen, parseGroupState, GROUP_STATE_KEY } from '/assets/js/admin/tabs/settings-model.js';
-import { quietCard, pinCard, retentionCard, storageCard, lanNotice, lanText } from '/assets/js/admin/tabs/settings-chat.js';
+import { quietCard, pinCard, retentionCard, storageCard, clearCard, lanNotice, lanText } from '/assets/js/admin/tabs/settings-chat.js';
 
 const LANG_OPTIONS = [
   { value: 'id', key: 'common.lang.id' },
@@ -602,9 +602,10 @@ function vpsCards(report) {
   const pin = pinCard(undefined, report);
   const retention = retentionCard(undefined, report);
   const storage = storageCard(undefined, report);
-  const all = [quiet, pin, retention, storage];
+  const clear = clearCard(undefined, report);
+  const all = [quiet, pin, retention, storage, clear];
   return {
-    nodes: { quietHours: quiet.root, pin: pin.root, retention: retention.root, storage: storage.root },
+    nodes: { quietHours: quiet.root, pin: pin.root, retention: retention.root, storage: storage.root, clear: clear.root },
     refresh: () => all.forEach(c => c.refresh())
   };
 }

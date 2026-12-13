@@ -11,7 +11,9 @@ import { el } from '/assets/js/components/dom.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { isBusy, runAction, toast, saveWhenDirty } from '/assets/js/admin/ui.js';
 import {
-  VPS_PATHS, RETENTION_CHOICES, quietPayload, inQuietHours, storageLevel, usedBarPercent, freePercent, formatBytes, previewVars, vpsHost
+  VPS_PATHS, RETENTION_CHOICES, quietPayload, inQuietHours, storageLevel, usedBarPercent, storageVars, freePercent, formatBytes,
+  previewVars, vpsHost, PHOTO_CHOICES, photoChoicesFor, clampPhoto, previewPhotoVars, CLEAR_WHAT, CLEAR_RANGES, clearQuery, clearBody,
+  clearVars, clearEmpty, convLabel, PHOTO_KEYS, CLEAR_WHAT_KEYS, CLEAR_RANGE_KEYS
 } from '/assets/js/admin/tabs/settings-chat-model.js';
 
 // { ok, status, body }; never throws. A network failure is status 0, code 'network'.
@@ -227,7 +229,9 @@ export function pinCard(call = makeVpsCall(), report = () => {}) {
   return c;
 }
 
-// ─ History kept ("Simpan riwayat chat selama") with a preview of what the choice would delete.
+// ─ History kept ("Simpan riwayat chat selama") and photos kept ("Simpan foto selama"), each with a preview
+// of what the choice would delete. Photos are never kept longer than messages: the options that are too
+// long are not offered, and the server clamps too.
 export function retentionCard(call = makeVpsCall(), report = () => {}) {
   const post = poster(call);
   const BUSY = 'set:retention';
@@ -238,44 +242,67 @@ export function retentionCard(call = makeVpsCall(), report = () => {}) {
       RETENTION_CHOICES.map(m => el('option', { value: String(m) }, t('admin.chatset.months', { n: m }))));
     select.value = String(res.body?.retentionMonths || 3);
     let savedMonths = select.value;
-    report({ retentionMonths: Number(savedMonths) });
+    const photoSelect = el('select', { id: 'set-photo-retention', class: 'field' });
+    let savedPhoto = clampPhoto(res.body?.photoRetention ?? 'same', Number(savedMonths));
+    // Rebuilds the photo options for the months chosen: the ones that are too long are left out.
+    function fillPhoto(months, want) {
+      photoSelect.replaceChildren(...photoChoicesFor(months).map(id => el('option', { value: id }, t(PHOTO_KEYS[id]))));
+      photoSelect.value = clampPhoto(want, months);
+    }
+    fillPhoto(Number(savedMonths), savedPhoto);
+    const publish = () => report({ retentionMonths: Number(savedMonths), photoRetention: savedPhoto });
+    publish();
     const preview = el('p', { class: 'hint', role: 'status' });
+    const photoPreview = el('p', { class: 'hint', role: 'status' });
+    let serial = 0;
     async function showPreview() {
-      const r = await call('GET', `${VPS_PATHS.retentionPreview}?months=${encodeURIComponent(select.value)}`);
+      const mine = ++serial;
+      const r = await call('GET', `${VPS_PATHS.retentionPreview}?months=${encodeURIComponent(select.value)}&photo=${encodeURIComponent(photoSelect.value)}`);
+      if (mine !== serial) return;
       preview.textContent = r.ok ? t('admin.chatset.retention.preview', previewVars(r.body || {})) : '';
+      photoPreview.textContent = r.ok && photoSelect.value !== 'same' ? t('admin.hist.photo.preview', previewPhotoVars(r.body || {})) : '';
     }
     showPreview();
     // A choice: saved the moment it is picked, with a toast. A refused save puts the old choice back.
-    async function save() {
-      if (isBusy(BUSY)) return;
-      const months = select.value;
+    async function save(body, apply) {
+      if (isBusy(BUSY)) return false;
       showPreview();
       const ok = await runAction({
         key: BUSY, failMessage: t('admin.settings.save_failed'), doneMessage: done => (done ? t('admin.set.saved') : null),
         run: async () => {
-          if (!await post(VPS_PATHS.chatSettings, { retentionMonths: Number(months) })) return false;
-          savedMonths = months;
-          report({ retentionMonths: Number(months) });
+          if (!await post(VPS_PATHS.chatSettings, body)) return false;
+          apply();
+          publish();
           return true;
         }
       });
-      if (!ok || savedMonths !== months) { select.value = savedMonths; showPreview(); }
+      return ok;
     }
-    select.addEventListener('change', save);
+    select.addEventListener('change', async () => {
+      const months = select.value;
+      // Photos that would now be longer than messages follow the messages.
+      fillPhoto(Number(months), photoSelect.value);
+      const photo = photoSelect.value;
+      const ok = await save({ retentionMonths: Number(months), photoRetention: photo }, () => { savedMonths = months; savedPhoto = photo; });
+      if (!ok || savedMonths !== months) { select.value = savedMonths; fillPhoto(Number(savedMonths), savedPhoto); showPreview(); }
+    });
+    photoSelect.addEventListener('change', async () => {
+      const photo = photoSelect.value;
+      const ok = await save({ photoRetention: photo }, () => { savedPhoto = photo; });
+      if (!ok || savedPhoto !== photo) { photoSelect.value = savedPhoto; showPreview(); }
+    });
     return {
       node: el('div', { class: 'stack' },
-        el('div', { class: 'settings-group' }, el('label', { class: 'field-label', for: 'set-retention' }, t('admin.chatset.retention.label')), select, preview))
+        el('div', { class: 'settings-group' }, el('label', { class: 'field-label', for: 'set-retention' }, t('admin.chatset.retention.label')), select, preview),
+        el('div', { class: 'settings-group' }, el('label', { class: 'field-label', for: 'set-photo-retention' }, t('admin.hist.photo.label')), photoSelect,
+          el('p', { class: 'hint' }, t('admin.hist.photo.hint')), photoPreview))
     };
   }
   return card({ id: 'set-retention', title: t('admin.chatset.retention.title'), hint: t('admin.chatset.retention.hint'), load });
 }
 
-// ─ Storage left on the VPS: a bar and the counts. Read only.
-const LEVEL_KEYS = {
-  ok: 'admin.chatset.storage.ok',
-  amber: 'admin.chatset.storage.amber',
-  red: 'admin.chatset.storage.red'
-};
+// ─ Storage left on the VPS: a bar of the USED share and the counts. Read only.
+const LEVEL_KEYS = { amber: 'admin.hist.storage.amber', red: 'admin.hist.storage.red' };
 export function storageCard(call = makeVpsCall(), report = () => {}) {
   async function load() {
     const res = await call('GET', VPS_PATHS.storage);
@@ -284,17 +311,109 @@ export function storageCard(call = makeVpsCall(), report = () => {}) {
     report({ freePercent: freePercent(s) });
     const level = storageLevel(s);
     const used = usedBarPercent(s);
+    const line = t('admin.hist.storage.line', storageVars(s));
     const fill = el('span', {});
     fill.style.width = `${used}%`; // CSSOM, not a style attribute: the page's CSP blocks inline style
     return {
       node: el('div', { class: 'stack' },
         el('div', {
           class: `storage-bar storage-${level}`, role: 'meter', 'aria-label': t('admin.chatset.storage.title'),
-          'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(used)
+          'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(used), 'aria-valuetext': line
         }, fill),
-        el('p', { class: level === 'ok' ? 'hint' : 'field-error' }, t(LEVEL_KEYS[level], { free: Math.round(freePercent(s)) })),
+        el('p', { class: 'storage-line' }, line),
+        level === 'ok' ? null : el('p', { class: level === 'red' ? 'field-error' : 'hint hint-warning' }, t(LEVEL_KEYS[level])),
+        s.red ? el('p', { class: 'field-error' }, t('admin.hist.storage.stopped')) : null,
         el('p', { class: 'hint' }, t('admin.chatset.storage.detail', { images: s.imageCount ?? 0, messages: s.messageCount ?? 0, size: formatBytes(s.chatImageBytes) })))
     };
   }
   return card({ id: 'set-storage', title: t('admin.chatset.storage.title'), hint: t('admin.chatset.storage.hint'), load });
+}
+
+// ─ Clear now ("Hapus sekarang"): what, where and how old, a preview of the counts, then a confirm step
+// that repeats them. The server does the deleting in batches and tells open chat clients.
+export function clearCard(call = makeVpsCall(), report = () => {}) {
+  const BUSY = 'set:clear';
+  async function load() {
+    const res = await call('GET', VPS_PATHS.me);
+    if (!res.ok) return { error: failText(res) };
+    const meId = res.body?.personId;
+    const convs = (Array.isArray(res.body?.convs) ? res.body.convs : [])
+      .map(c => ({ id: c.id, label: convLabel(c, meId, t('admin.hist.clear.conv_unnamed')) }));
+    const what = el('select', { id: 'set-clear-what', class: 'field' }, CLEAR_WHAT.map(v => el('option', { value: v }, t(CLEAR_WHAT_KEYS[v]))));
+    const where = el('select', { id: 'set-clear-where', class: 'field' },
+      el('option', { value: '0' }, t('admin.hist.clear.where.all')), convs.map(c => el('option', { value: String(c.id) }, c.label)));
+    const range = el('select', { id: 'set-clear-range', class: 'field' }, CLEAR_RANGES.map(v => el('option', { value: v }, t(CLEAR_RANGE_KEYS[v]))));
+    const preview = el('p', { class: 'hint clear-preview', role: 'status', id: 'set-clear-preview' });
+    const button = el('button', { type: 'button', class: 'btn btn-danger-outline btn-block', id: 'set-clear-go', disabled: true }, t('admin.hist.clear.button'));
+    let counts = null;
+    let serial = 0;
+    const choice = () => ({ what: what.value, conv: Number(where.value), range: range.value });
+    const line = c => t(what.value === 'photos' ? 'admin.hist.clear.preview.photos' : 'admin.hist.clear.preview.all', clearVars(c));
+
+    async function refresh() {
+      const mine = ++serial;
+      counts = null;
+      button.disabled = true;
+      const q = clearQuery(choice());
+      const r = q ? await call('GET', `${VPS_PATHS.clearPreview}${q}`) : { ok: false };
+      if (mine !== serial) return null;
+      if (!r.ok) { preview.textContent = failText(r); return null; }
+      counts = r.body || {};
+      preview.textContent = clearEmpty(counts) ? t('admin.hist.clear.preview.none') : line(counts);
+      button.disabled = clearEmpty(counts);
+      return counts;
+    }
+    for (const x of [what, where, range]) x.addEventListener('change', refresh);
+
+    function askToClear(now) {
+      return new Promise(resolve => {
+        let answer = false;
+        const yes = el('button', { type: 'button', class: 'btn btn-danger-outline btn-block', id: 'set-clear-confirm', onClick: () => { answer = true; sheet.close(); } }, t('admin.hist.clear.confirm.yes'));
+        const no = el('button', { type: 'button', class: 'btn btn-block', onClick: () => sheet.close() }, t('common.cancel'));
+        const sheet = openSheet({
+          title: t('admin.hist.clear.confirm.title'),
+          content: el('div', { class: 'stack' },
+            el('p', { class: 'clear-confirm-counts', id: 'set-clear-confirm-counts' }, line(now)),
+            el('p', { class: 'hint' },
+              `${t('admin.hist.clear.where')}: ${where.selectedOptions[0].textContent} · ${t('admin.hist.clear.range')}: ${range.selectedOptions[0].textContent}`),
+            el('p', { class: 'hint' }, t('admin.hist.clear.confirm.warn')),
+            el('div', { class: 'sheet-actions' }, yes, no)),
+          onClose: () => resolve(answer)
+        });
+        no.focus();
+      });
+    }
+
+    button.addEventListener('click', async () => {
+      if (isBusy(BUSY)) return;
+      const now = await refresh(); // the counts the confirm step repeats are fresh
+      if (!now || clearEmpty(now)) return;
+      const body = clearBody(choice());
+      if (!body || !await askToClear(now)) return;
+      let result = null;
+      await runAction({
+        key: BUSY, failMessage: t('admin.hist.clear.failed'),
+        doneMessage: ok => (ok && result ? t(body.what === 'photos' ? 'admin.hist.clear.done.photos' : 'admin.hist.clear.done.all', clearVars(result)) : null),
+        run: async () => {
+          const r = await call('POST', VPS_PATHS.clear, body);
+          if (!r.ok) {
+            toast(failText(r), { kind: 'error' });
+            return false;
+          }
+          result = r.body || {};
+          return true;
+        }
+      });
+      refresh();
+    });
+    refresh();
+    return {
+      node: el('div', { class: 'stack' },
+        el('div', { class: 'settings-group' }, el('label', { class: 'field-label', for: 'set-clear-what' }, t('admin.hist.clear.what')), what),
+        el('div', { class: 'settings-group' }, el('label', { class: 'field-label', for: 'set-clear-where' }, t('admin.hist.clear.where')), where),
+        el('div', { class: 'settings-group' }, el('label', { class: 'field-label', for: 'set-clear-range' }, t('admin.hist.clear.range')), range),
+        preview, button)
+    };
+  }
+  return card({ id: 'set-clear', title: t('admin.hist.clear.title'), hint: t('admin.hist.clear.hint'), load });
 }
