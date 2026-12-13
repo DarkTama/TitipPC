@@ -9,4 +9,4 @@
   - .NET: set `MSBUILDDISABLENODEREUSE=1` and build with `-m:2`, e.g. `dotnet build ParentalControl.slnx -c Debug -m:2`. Run `dotnet build-server shutdown` after the gates.
   - Go: `go test -race -p 2 -count=1 ./...`.
   - Browser scripts share one Edge: each role is a browser context from `launch()` in `tests/browser/cdp.mjs`. Pass `{ persistent: true }` only for a role that needs push or notification permissions.
-  - Only one browser run on the PC at a time: take the lock `%TEMP%\pc-tests\e2e.lock` (`mkdir` is atomic; wait while it exists; remove it after the run; a lock older than 30 min is stale).
+  - Only one browser run on the PC at a time: take the lock `%TEMP%\pc-tests\e2e.lock`. First make sure the parent exists (`mkdir -p "$TEMP/pc-tests"`), then `mkdir` the lock itself (atomic, no `-p`); wait while it exists; remove it after the run; a lock older than 30 min is stale.
