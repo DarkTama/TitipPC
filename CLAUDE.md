@@ -5,3 +5,8 @@
 - No `Co-Authored-By` or other attribution lines in commits or PRs. Do not push unless the coordinator says so.
 - Before handing over any change to the VPS pages (chat, family app, phone link, sign-in), run the real-browser check: `node tests/browser/family-app.e2e.mjs` (needs Go and Edge or Chrome; it starts its own pcserver on a free port with a temp data folder). Unit tests alone missed a dead socket, a server-wide deadlock and stacked sheets in project 5.
 - Tests clean up after themselves. .NET tests and UiSmoke keep every temp folder under `%TEMP%\pc-tests\<run-id>\` (`tests/Common/TestTemp.cs`), and the browser scripts do the same through `tests/browser/cdp.mjs`. Both delete the run folder at exit and sweep runs older than 24 h at start. Kill only the PIDs you started, never by image name.
+- Keep the PC usable while tests run (16 GB RAM, the owner works on it at the same time). Run heavy gates one after another, never in parallel.
+  - .NET: set `MSBUILDDISABLENODEREUSE=1` and build with `-m:2`, e.g. `dotnet build ParentalControl.slnx -c Debug -m:2`. Run `dotnet build-server shutdown` after the gates.
+  - Go: `go test -race -p 2 -count=1 ./...`.
+  - Browser scripts share one Edge: each role is a browser context from `launch()` in `tests/browser/cdp.mjs`. Pass `{ persistent: true }` only for a role that needs push or notification permissions.
+  - Only one browser run on the PC at a time: take the lock `%TEMP%\pc-tests\e2e.lock` (`mkdir` is atomic; wait while it exists; remove it after the run; a lock older than 30 min is stale).

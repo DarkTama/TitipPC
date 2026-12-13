@@ -124,7 +124,7 @@ const press = (b, re) => b.evalJs(`(() => { const x = [...document.querySelector
 const say = (b, text) => b.evalJs(`(() => { const ta = document.querySelector('textarea'); if (!ta) return false; ta.value = ${JSON.stringify(text)}; ta.dispatchEvent(new Event('input', { bubbles: true })); const s = [...document.querySelectorAll('button')].find(b => /send|kirim/i.test(b.getAttribute('aria-label') || b.textContent)); if (!s) return false; s.click(); return true; })()`);
 
 const kid = await launch('kid');
-const admin = await launch('admin', { lang: 'en-US' }); // an English browser: the pages must still follow the admin's Indonesian preset
+const admin = await launch('admin', { lang: 'en-US', persistent: true }); // an English browser: the pages must still follow the admin's Indonesian preset
 const phones = [];
 try {
   await kid.cookie(O, '__Host-pc_device', 'KAKAKTOKEN');
@@ -340,7 +340,7 @@ try {
   const pushRows = () => db.prepare(`SELECT credential_id, endpoint FROM chat_push WHERE credential_id IN (SELECT device_id FROM devices WHERE kind='pc')`).all();
   const pcOpen = async (b) => { await b.goto(O + '/pc#' + pcToken(), 1500); await b.until(`location.pathname === '/chat'`, 8000); await sleep(800); };
 
-  const pc = await launch('pc'); phones.push(pc);
+  const pc = await launch('pc', { persistent: true }); phones.push(pc); // push needs a real profile
   await pc.send('Browser.grantPermissions', { origin: O, permissions: ['notifications'] });
   await pcOpen(pc);
   const pcMe = JSON.parse(await pc.evalJs(`fetch('/api/chat/me').then(r => r.text())`));
@@ -356,7 +356,7 @@ try {
   check('pc: a reopen without the cookie revokes the old PC session', pcActive().length === 1 && pcActive()[0].device_id !== dev1 && pcDevices().find((d) => d.device_id === dev1)?.status === 'revoked', JSON.stringify(pcDevices()));
   check('pc: the new session re-registers the existing browser subscription', await waitFor(() => pushRows().length === 1 && pushRows()[0].credential_id === pcActive()[0]?.device_id, 15000), JSON.stringify(pushRows()));
   // permission 'default': ask once, on the first gesture, and remember
-  const pc2 = await launch('pc2'); phones.push(pc2);
+  const pc2 = await launch('pc2', { persistent: true }); phones.push(pc2); // an off-the-record context reports notifications 'denied'
   await pc2.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { window.__asks = 0; const o = Notification.requestPermission.bind(Notification); Notification.requestPermission = (...a) => { window.__asks++; sessionStorage.setItem('asks', String(+sessionStorage.getItem('asks') + 1)); return o(...a); }; })()` });
   await pc2.send('Browser.setPermission', { permission: { name: 'notifications' }, setting: 'prompt', origin: O }).catch(() => {});
   await pcOpen(pc2);

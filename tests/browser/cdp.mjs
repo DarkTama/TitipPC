@@ -1,6 +1,6 @@
 // A small Chrome DevTools Protocol driver for a headless Edge or Chrome. Test tooling only.
-// Each launch gets its own profile; the debugging port is chosen by the browser
-// (--remote-debugging-port=0) and read back from DevToolsActivePort.
+// All roles share one browser (a browser context each); see launch(). The debugging port is chosen by the
+// browser (--remote-debugging-port=0) and read back from DevToolsActivePort.
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readdirSync, statSync, existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -71,20 +71,39 @@ export function findBrowser() {
   return CANDIDATES.find((p) => existsSync(p)) || null;
 }
 
-export async function launch(name, { lang = 'id-ID', mobile = true } = {}) {
+// Flags that keep a test browser light: no GPU process, no extensions or component downloads.
+const LIGHT = ['--disable-gpu', '--disable-extensions', '--disable-component-update', '--disable-sync',
+  '--disable-features=Translate,OptimizationHints,MediaRouter', '--mute-audio'];
+
+async function wsConnect(url) {
+  const ws = new WebSocket(url);
+  await new Promise((r, j) => { ws.addEventListener('open', r, { once: true }); ws.addEventListener('error', j, { once: true }); });
+  let id = 0;
+  const wait = new Map();
+  const events = [];
+  ws.addEventListener('message', (e) => {
+    const m = JSON.parse(e.data);
+    if (m.id && wait.has(m.id)) { wait.get(m.id)(m); wait.delete(m.id); } else if (m.method) events.push(m);
+  });
+  const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  return { ws, send, events };
+}
+
+// Starts one headless browser with its own profile and returns its debugging port.
+async function startBrowser(name) {
   const exe = findBrowser();
   if (!exe) throw new Error('no Edge or Chrome found (set BROWSER_PATH)');
   const dir = makeDir('edge-' + name);
   const proc = spawn(exe, [
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`,
-    '--ignore-certificate-errors', '--no-first-run', '--no-default-browser-check', `--lang=${lang}`,
-    '--window-size=412,900', 'about:blank',
+    '--ignore-certificate-errors', '--no-first-run', '--no-default-browser-check', '--lang=id-ID',
+    '--window-size=412,900', ...LIGHT, 'about:blank',
   ], { stdio: 'ignore' });
   trackProc(proc);
   let port = null;
   for (let i = 0; i < 150 && !port; i++) {
     const f = join(dir, 'DevToolsActivePort');
-    if (existsSync(f)) port = readFileSync(f, 'utf8').split('\n')[0].trim() || null;
+    if (existsSync(f)) port = readFileSync(f, 'utf8').split(/\r?\n/)[0].trim() || null;
     if (!port) await sleep(100);
   }
   if (!port) { stopProc(proc); throw new Error(name + ': the browser did not open a debugging port'); }
@@ -96,16 +115,43 @@ export async function launch(name, { lang = 'id-ID', mobile = true } = {}) {
     if (!page) await sleep(100);
   }
   if (!page) { stopProc(proc); throw new Error(name + ': no page target'); }
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((r, j) => { ws.addEventListener('open', r, { once: true }); ws.addEventListener('error', j, { once: true }); });
-  let id = 0;
-  const wait = new Map();
-  const events = [];
-  ws.addEventListener('message', (e) => {
-    const m = JSON.parse(e.data);
-    if (m.id && wait.has(m.id)) { wait.get(m.id)(m); wait.delete(m.id); } else if (m.method) events.push(m);
-  });
-  const send = (method, params = {}) => new Promise((r) => { const i = ++id; wait.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  const browser = await wsConnect((await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()).webSocketDebuggerUrl);
+  const userAgent = (await browser.send('Browser.getVersion')).result.userAgent;
+  return { proc, dir, port, browser, userAgent, firstPage: page, firstTaken: false };
+}
+
+// One browser serves every role: each launch gets its own browser context (separate cookies and storage), so a run
+// costs one Edge instead of one per role. A context is off-the-record, where push does not work, so a role that
+// needs push passes { persistent: true }: the first one takes the shared browser's own profile, any later one gets a
+// browser of its own.
+let shared = null;
+
+export async function launch(name, { lang = 'id-ID', mobile = true, persistent = false } = {}) {
+  if (!shared) shared = await startBrowser('shared');
+  let host = shared;
+  let pageWsUrl;
+  let ctxId = null;
+  let own = false;
+  if (persistent && !shared.firstTaken) {
+    shared.firstTaken = true;
+    pageWsUrl = shared.firstPage.webSocketDebuggerUrl;
+  } else if (persistent) {
+    host = await startBrowser(name);
+    own = true;
+    host.firstTaken = true;
+    pageWsUrl = host.firstPage.webSocketDebuggerUrl;
+  } else {
+    ctxId = (await shared.browser.send('Target.createBrowserContext', { disposeOnDetach: false })).result.browserContextId;
+    const targetId = (await shared.browser.send('Target.createTarget', { url: 'about:blank', browserContextId: ctxId })).result.targetId;
+    pageWsUrl = `ws://127.0.0.1:${shared.port}/devtools/page/${targetId}`;
+  }
+  const conn = await wsConnect(pageWsUrl);
+  const { ws, events } = conn;
+  // Browser-wide calls made from a page (permissions) must name the page's context.
+  const send = (method, params = {}) => conn.send(method, ctxId && method.startsWith('Browser.') ? { browserContextId: ctxId, ...params } : params);
+  // The language this role's browser speaks: Accept-Language, navigator.languages and Intl.
+  await send('Network.setUserAgentOverride', { userAgent: host.userAgent, acceptLanguage: lang });
+  await send('Emulation.setLocaleOverride', { locale: lang });
   await send('Network.enable'); await send('Runtime.enable'); await send('Page.enable'); await send('Log.enable');
   if (mobile) await send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
   // A headless page can report itself hidden, and the app only polls while visible.
@@ -152,8 +198,11 @@ export async function launch(name, { lang = 'id-ID', mobile = true } = {}) {
     async shot(path) { const r = await send('Page.captureScreenshot', { format: 'png' }); writeFileSync(path, Buffer.from(r.result.data, 'base64')); },
     close() {
       try { ws.close(); } catch { /* gone */ }
-      stopProc(proc);
-      if (!keepDirs) try { rmSync(dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }); } catch { /* removed again at exit */ }
+      if (ctxId) { shared?.browser.send('Target.disposeBrowserContext', { browserContextId: ctxId }).catch(() => {}); return; }
+      if (!own) return; // the shared browser's own profile: stopped with the run
+      stopProc(host.proc);
+      try { host.browser.ws.close(); } catch { /* gone */ }
+      if (!keepDirs) try { rmSync(host.dir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }); } catch { /* removed again at exit */ }
     },
   };
 }
