@@ -53,6 +53,7 @@ type SessionCreateArgs struct {
 	ChildSid  string `json:"childSid"`
 	ChildName string `json:"childName"`
 	To        string `json:"to"` // chat | ask
+	Conv      int64  `json:"conv,omitempty"` // with to=chat: open that conversation (#/c/<id>)
 }
 
 // SessionCreateReply is the reply of fam.session.create.

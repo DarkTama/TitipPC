@@ -32,6 +32,7 @@ public static class PcSessionEndpoints
             return Fail("chat.not_allowed", StatusCodes.Status403Forbidden);
 
         string to = "chat";
+        long conv = 0;
         try
         {
             using var reader = new StreamReader(ctx.Request.Body, leaveOpen: true);
@@ -50,6 +51,11 @@ public static class PcSessionEndpoints
                         return Fail("chat.bad_request", StatusCodes.Status400BadRequest);
                     to = tv;
                 }
+                if (doc.RootElement.TryGetProperty("conv", out var cv) && cv.ValueKind != JsonValueKind.Null)
+                {
+                    if (cv.ValueKind != JsonValueKind.Number || !cv.TryGetInt64(out conv) || conv < 0)
+                        return Fail("chat.bad_request", StatusCodes.Status400BadRequest);
+                }
             }
         }
         catch (JsonException)
@@ -66,7 +72,7 @@ public static class PcSessionEndpoints
         try
         {
             var data = await rpc.CallAsync("fam.session.create",
-                new { childSid = user.Sid, childName = user.Username, to },
+                new { childSid = user.Sid, childName = user.Username, to, conv = to == "chat" && conv > 0 ? conv : (long?)null },
                 ctx.RequestAborted);
             if (data is not { ValueKind: JsonValueKind.Object } d
                 || !d.TryGetProperty("url", out var u) || u.ValueKind != JsonValueKind.String

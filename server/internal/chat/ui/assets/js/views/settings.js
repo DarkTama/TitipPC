@@ -2,7 +2,7 @@ import { el, clear } from '../dom.js';
 import { t } from '../i18n.js';
 import { BRAND } from '../brand.js';
 import { settingsSectionList } from '../registry.js';
-import { isPcSession, pushState, pushSupported, currentSubscription, enablePush, disablePush, testPush } from '../push.js';
+import { notificationsPlan, pushState, pushSupported, currentSubscription, enablePush, disablePush, testPush } from '../push.js';
 import { isStandalone, isIOSDevice } from '../install.js';
 import { openSheet, toast } from './sheet.js';
 
@@ -27,25 +27,7 @@ export function openSettings(ctx) {
   const body = el('div', { class: 'settings' });
   let sheet = null;
 
-  async function build() {
-    clear(body);
-    const lang = ctx.lang();
-    const theme = ctx.theme();
-    body.append(
-      section(
-        t('chat.set.language'),
-        choice(t('chat.set.language'), [{ value: 'id', label: 'Bahasa Indonesia' }, { value: 'en', label: 'English' }], lang, (v) => ctx.setLang(v)),
-      ),
-      section(
-        t('chat.set.theme'),
-        choice(t('chat.set.theme'), [{ value: 'system', label: t('chat.set.theme_system') }, { value: 'dark', label: t('chat.set.theme_dark') }, { value: 'light', label: t('chat.set.theme_light') }], theme, (v) => {
-          ctx.setTheme(v);
-          build();
-        }),
-      ),
-    );
-
-    // notifications
+  async function buildPush() {
     const sub = await currentSubscription(win);
     const standalone = isStandalone(win);
     const ios = isIOSDevice(win.navigator);
@@ -61,12 +43,7 @@ export function openSettings(ctx) {
     const note = (key) => el('p', { class: 'muted', text: t(key) });
     if (state === 'unsupported') notif.append(note('chat.push.unsupported'));
     else if (state === 'ios-install') notif.append(note('chat.push.ios_install'));
-    else if (state === 'denied' && isPcSession(ctx.kindCtx && ctx.kindCtx.me && ctx.kindCtx.me())) {
-      notif.append(
-        note('chat.pcpush.denied'),
-        el('ol', { class: 'muted' }, ['chat.pcpush.step1', 'chat.pcpush.step2', 'chat.pcpush.step3'].map((k) => el('li', { text: t(k) }))),
-      );
-    } else if (state === 'denied') notif.append(note('chat.push.denied'));
+    else if (state === 'denied') notif.append(note('chat.push.denied'));
     else if (state === 'enabled') {
       notif.append(
         note('chat.push.on'),
@@ -121,6 +98,32 @@ export function openSettings(ctx) {
       );
     }
     body.append(notif);
+  }
+
+  async function build() {
+    clear(body);
+    const lang = ctx.lang();
+    const theme = ctx.theme();
+    body.append(
+      section(
+        t('chat.set.language'),
+        choice(t('chat.set.language'), [{ value: 'id', label: 'Bahasa Indonesia' }, { value: 'en', label: 'English' }], lang, (v) => ctx.setLang(v)),
+      ),
+      section(
+        t('chat.set.theme'),
+        choice(t('chat.set.theme'), [{ value: 'system', label: t('chat.set.theme_system') }, { value: 'dark', label: t('chat.set.theme_dark') }, { value: 'light', label: t('chat.set.theme_light') }], theme, (v) => {
+          ctx.setTheme(v);
+          build();
+        }),
+      ),
+    );
+
+    // notifications: a PC session has one line, no push controls (the Agent shows the messages)
+    if (notificationsPlan(ctx.kindCtx && ctx.kindCtx.me && ctx.kindCtx.me()) === 'pc-line') {
+      body.append(el('p', { class: 'muted pcnotice-line', text: t('chat.pcnotice.line') }));
+    } else {
+      await buildPush();
+    }
 
     const inst = ctx.installNode ? ctx.installNode(true) : null;
     if (inst) body.append(section(t('chat.install.title'), inst));

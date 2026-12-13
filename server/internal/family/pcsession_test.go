@@ -452,3 +452,36 @@ func (f *linkFakeTunnel) count() int {
 	defer f.mu.Unlock()
 	return len(f.notes)
 }
+
+func TestPCSessionOpensTheConversationOfANotice(t *testing.T) {
+	lr := newLinkRig(t, true)
+	lr.admin()
+	lr.children(sidA)
+	lr.hello()
+	ps := &pcSessionService{d: lr.d}
+	redirectOf := func(a SessionCreateArgs, ip string) string {
+		args, _ := json.Marshal(a)
+		out, err := ps.rpcSessionCreate(context.Background(), "pc1", args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, tok, _ := strings.Cut(out.(SessionCreateReply).URL, "#")
+		req := httptest.NewRequest("POST", "/api/vps/pcsession/redeem", strings.NewReader(fmt.Sprintf(`{"token":%q}`, tok)))
+		req.Header.Set("Origin", testOrigin)
+		req.RemoteAddr = ip + ":1234"
+		w := httptest.NewRecorder()
+		lr.mux.ServeHTTP(w, req)
+		var res struct{ Redirect string }
+		json.Unmarshal(w.Body.Bytes(), &res)
+		return res.Redirect
+	}
+	if got := redirectOf(SessionCreateArgs{ChildSid: sidA, ChildName: "Ayu", To: "chat", Conv: 42}, "10.5.0.1"); got != "/chat#/c/42" {
+		t.Fatalf("redirect %q", got)
+	}
+	if got := redirectOf(SessionCreateArgs{ChildSid: sidA, ChildName: "Ayu", To: "chat"}, "10.5.0.2"); got != "/chat" {
+		t.Fatalf("redirect %q", got)
+	}
+	if got := redirectOf(SessionCreateArgs{ChildSid: sidA, ChildName: "Ayu", To: "ask", Conv: 42}, "10.5.0.3"); got != "/chat#/ask" {
+		t.Fatalf("redirect %q", got)
+	}
+}

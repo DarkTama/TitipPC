@@ -57,8 +57,8 @@ func TestMigration005OnEmptyDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v, _ := db.SchemaVersion(); v != 7 {
-		t.Fatalf("schema_version %d, want 6", v)
+	if v, _ := db.SchemaVersion(); v != 8 {
+		t.Fatalf("schema_version %d, want 8", v)
 	}
 	for _, tbl := range []string{"chat_person", "chat_conv", "chat_member", "chat_msg", "chat_image", "chat_push", "chat_person_pref", "server_kv", "fam_card", "fam_snapshot", "fam_ask_dedupe"} {
 		var n int
@@ -201,7 +201,7 @@ func TestMigration007KeepsNewestPCSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Put the database back to just before 007 and seed what the old code left.
-	if _, err := db0.Exec(`DELETE FROM schema_version WHERE version=7`); err != nil {
+	if _, err := db0.Exec(`DELETE FROM schema_version WHERE version>=7`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db0.Exec(`
@@ -210,7 +210,7 @@ INSERT INTO devices(device_id, pc_id, child_sid, key_hash, created_at, kind, sta
  ('a','pc1','S-1','k1',10,'pc','active'),('b','pc1','S-1','k2',30,'pc','active'),('c','pc1','S-1','k3',20,'pc','active'),
  ('d','pc1','S-2','k4',10,'pc','active'),('e','pc2','S-1','k5',10,'pc','active'),
  ('f','pc1','S-1','k6',40,'phone','active'),('g','pc1','S-1','k7',5,'pc','revoked');
-INSERT INTO chat_push(person_id, credential_id, endpoint, p256dh, auth, created_at) VALUES(1,'a','e1','k','a',1),(1,'b','e2','k','a',1);`); err != nil {
+INSERT INTO chat_push(person_id, credential_id, endpoint, p256dh, auth, created_at) VALUES(1,'a','e1','k','a',1),(1,'b','e2','k','a',1),(1,'f','e3','k','a',1);`); err != nil {
 		t.Fatal(err)
 	}
 	db0.Close()
@@ -239,8 +239,38 @@ INSERT INTO chat_push(person_id, credential_id, endpoint, p256dh, auth, created_
 	var n int
 	db.QueryRow(`SELECT COUNT(*) FROM chat_push WHERE credential_id='a'`).Scan(&n)
 	var m int
-	db.QueryRow(`SELECT COUNT(*) FROM chat_push WHERE credential_id='b'`).Scan(&m)
+	db.QueryRow(`SELECT COUNT(*) FROM chat_push WHERE credential_id='f'`).Scan(&m) // a phone keeps its push (008 drops PC sessions' rows)
 	if n != 0 || m != 1 {
 		t.Fatalf("push rows: revoked=%d kept=%d", n, m)
+	}
+}
+
+func TestMigration008DropsPushOfPCSessions(t *testing.T) {
+	dir := t.TempDir()
+	db0, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db0.Exec(`DELETE FROM schema_version WHERE version=8`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db0.Exec(`
+INSERT INTO pcs(pc_id, secret_hash, created_at) VALUES('pc1','h',1);
+INSERT INTO devices(device_id, pc_id, child_sid, key_hash, created_at, kind, status) VALUES
+ ('pcdev','pc1','S-1','k1',10,'pc','active'),('phone','pc1','S-1','k2',10,'phone','active');
+INSERT INTO chat_push(person_id, credential_id, endpoint, p256dh, auth, created_at) VALUES(1,'pcdev','e1','k','a',1),(1,'phone','e2','k','a',1);`); err != nil {
+		t.Fatal(err)
+	}
+	db0.Close()
+	db, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var pcRows, phoneRows int
+	db.QueryRow(`SELECT COUNT(*) FROM chat_push WHERE credential_id='pcdev'`).Scan(&pcRows)
+	db.QueryRow(`SELECT COUNT(*) FROM chat_push WHERE credential_id='phone'`).Scan(&phoneRows)
+	if pcRows != 0 || phoneRows != 1 {
+		t.Fatalf("push rows: pc=%d phone=%d", pcRows, phoneRows)
 	}
 }

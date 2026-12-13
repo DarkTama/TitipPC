@@ -5,6 +5,7 @@ using System.IO;
 using System.Net.Http.Json;
 using System.Windows.Threading;
 using ParentalControl.Core;
+using ParentalControl.Core.Platform;
 using ParentalControl.Shared;
 
 namespace ParentalControl.Agent;
@@ -62,7 +63,8 @@ public sealed record AgentStatusResponse(
     TurnBoardDto? turnBoard = null,
     bool vpsConnected = false,
     LinkDto? link = null,
-    string? adminName = null);
+    string? adminName = null,
+    List<AgentNotice>? notices = null);
 
 /// <summary>Seconds since the last keyboard or mouse input of this session.</summary>
 internal static class InputIdle
@@ -96,8 +98,8 @@ internal static class ServiceUrl
         catch { }
     }
 
-    public static Task<ChatOpenOutcome> OpenChat(HttpClient http, string to) =>
-        ChatSessionLaunch.OpenAsync(http, Api("chat/open"), to);
+    public static Task<ChatOpenOutcome> OpenChat(HttpClient http, string to, long conv = 0) =>
+        ChatSessionLaunch.OpenAsync(http, Api("chat/open"), to, conv: conv);
 }
 
 public sealed class AgentController : IDisposable
@@ -108,6 +110,9 @@ public sealed class AgentController : IDisposable
     private readonly DispatcherTimer _activityTimer;
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(3) };
     private readonly WidgetWindow _widgetWindow;
+    private NoticeCardWindow? _noticeWindow;
+    /// <summary>The window title of the family chat (the page sets it); a chat notice is not shown while that window is in front.</summary>
+    private static readonly string[] ChatWindowNames = ["Keluarga"];
     private DispatcherTimer? _watchTimer;
     private int _currentWatchInterval;
     private bool _disposed;
@@ -227,6 +232,34 @@ public sealed class AgentController : IDisposable
         previous?.Dispose();
     }
 
+    /// <summary>Cards from the Service: its popups and chat messages. A chat card is skipped while the chat window itself is in front.</summary>
+    private void ShowNotices(List<AgentNotice>? notices)
+    {
+        if (notices == null || notices.Count == 0) return;
+        var (process, title) = ActivityTracker.SampleForegroundWindow();
+        var chatInFront = NoticeRules.ChatInForeground(process, title, ChatWindowNames);
+        _app.Dispatcher.Invoke(() =>
+        {
+            foreach (var notice in notices)
+            {
+                if (notice.action == "chat" && chatInFront) continue;
+                _noticeWindow ??= new NoticeCardWindow(OnNoticeAction, WidgetBounds);
+                _noticeWindow.Add(notice);
+            }
+        });
+    }
+
+    private void OnNoticeAction(AgentNotice notice)
+    {
+        if (notice.action == "chat") _ = OpenChatAsync("chat", notice.convId);
+    }
+
+    /// <summary>Where the widget is on screen, so the cards stay clear of it.</summary>
+    private System.Windows.Rect? WidgetBounds() =>
+        _widgetWindow.IsVisible && _widgetWindow.ActualWidth > 0
+            ? new System.Windows.Rect(_widgetWindow.Left, _widgetWindow.Top, _widgetWindow.ActualWidth, _widgetWindow.ActualHeight)
+            : null;
+
     private void SetVpsConnected(bool connected)
     {
         if (connected == _vpsConnected) return;
@@ -273,14 +306,14 @@ public sealed class AgentController : IDisposable
         else ServiceUrl.OpenRequestPage();
     }
 
-    private async Task OpenChatAsync(string to)
+    private async Task OpenChatAsync(string to, long conv = 0)
     {
         if (!_vpsConnected)
         {
             ShowTrayNotice(L.T("agent.chat.offline"));
             return;
         }
-        var outcome = await ServiceUrl.OpenChat(_httpClient, to);
+        var outcome = await ServiceUrl.OpenChat(_httpClient, to, conv);
         if (outcome == ChatOpenOutcome.Offline)
             ShowTrayNotice(L.T("agent.chat.offline"));
         else if (outcome == ChatOpenOutcome.Failed)
@@ -474,9 +507,11 @@ public sealed class AgentController : IDisposable
         {
             var username = Uri.EscapeDataString(Environment.UserName);
             var status = await _httpClient.GetFromJsonAsync<AgentStatusResponse>(
-                ServiceUrl.Api($"status?user={username}"));
+                ServiceUrl.Api($"status?user={username}&session={Process.GetCurrentProcess().SessionId}"));
 
             if (status == null) return;
+
+            ShowNotices(status.notices);
 
             ApplyLanguage(status.language);
             ApplyAdminName(status.adminName);
@@ -672,6 +707,7 @@ public sealed class AgentController : IDisposable
 
         _linkWindow?.Close();
         _coverWindow?.CloseCover();
+        _noticeWindow?.Close();
         _linkScreenTimer.Stop();
         _statusTimer?.Stop();
         _activityTimer?.Stop();

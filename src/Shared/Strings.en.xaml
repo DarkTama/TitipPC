@@ -137,6 +137,10 @@
     <s:String x:Key="agent.tray.locked">Parental Control: session locked</s:String>
     <s:String x:Key="agent.tray.left_hm">Parental Control: {0}h {1}m left</s:String>
     <s:String x:Key="agent.tray.left_m">Parental Control: {0}m left</s:String>
+    <s:String x:Key="agent.notice.window">Notice</s:String>
+    <s:String x:Key="agent.notice.close">Close</s:String>
+    <s:String x:Key="agent.notice.more">+{0} more</s:String>
+    <s:String x:Key="agent.notice.merged">{0} new messages from {1}</s:String>
     <s:String x:Key="agent.prompt.title">Important message from {admin}</s:String>
     <s:String x:Key="agent.prompt.urgent">Urgent message from {admin}</s:String>
     <s:String x:Key="agent.prompt.send_answer">Send answer</s:String>

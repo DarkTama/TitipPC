@@ -97,6 +97,8 @@ type Env struct {
 	Policy       Policy
 	Pusher       Pusher
 
+	// NoPush, when set, names the credentials that must not subscribe to web push.
+	NoPush func(Principal) bool
 	OnMessage []func(Message)
 	OnPurge   []func(msgIDs []int64)
 	OnSweep   []func(ctx context.Context, now time.Time)

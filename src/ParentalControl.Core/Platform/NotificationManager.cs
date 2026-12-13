@@ -3,7 +3,12 @@ namespace ParentalControl.Core.Platform;
 
 public static class NotificationManager
 {
-    public static bool SendMessage(int sessionId, string title, string message, bool isWarning = false, int timeoutSeconds = 20, bool wait = false)
+    /// <summary>Every popup for a child goes through here: a quiet card in the Agent, the Windows message box only when the Agent cannot be reached.</summary>
+    public static bool SendMessage(int sessionId, string title, string message, bool isWarning = false, int timeoutSeconds = 20, bool wait = false, bool sticky = false) =>
+        NoticeRouter.Send(sessionId, title, message, isWarning, timeoutSeconds, wait, sticky);
+
+    /// <summary>The Windows message box (WTSSendMessage): the fallback of <see cref="SendMessage"/>.</summary>
+    public static bool SendNative(int sessionId, string title, string message, bool isWarning = false, int timeoutSeconds = 20, bool wait = false)
     {
         try
         {
@@ -47,7 +52,7 @@ public static class NotificationManager
             ["minutes"] = minutesRemaining.ToString()
         });
 
-        SendMessage(sessionId, title, msg, isWarning: true, timeoutSeconds: 30);
+        SendMessage(sessionId, title, msg, isWarning: true, timeoutSeconds: 30, sticky: minutesRemaining <= 1);
     }
 
     public static void SendCurfewWarning(int sessionId, int minutesRemaining, TimeOnly curfewTime)
@@ -59,6 +64,6 @@ public static class NotificationManager
             ["curfew_end"] = curfewTime.ToString("HH:mm")
         });
 
-        SendMessage(sessionId, title, msg, isWarning: true, timeoutSeconds: 30);
+        SendMessage(sessionId, title, msg, isWarning: true, timeoutSeconds: 30, sticky: minutesRemaining <= 1);
     }
 }

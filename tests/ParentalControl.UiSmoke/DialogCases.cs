@@ -1,5 +1,6 @@
 using System.Windows;
 using ParentalControl.Agent;
+using ParentalControl.Core.Platform;
 
 namespace ParentalControl.UiSmoke;
 
@@ -67,6 +68,30 @@ internal static class DialogCases
         }
         yield return ("link-cover", () => Cover(w => { w.ShowCode(linkUrl, DateTime.Now.AddSeconds(95), "123456", "pc.example.com"); w.SetLogoffSeconds(165); }));
         yield return ("link-cover-offline", () => Cover(w => { w.ShowError("agent.link.err_offline"); w.SetLogoffSeconds(40); }));
+
+        // Notice cards in the corner: each variant, and the worst case (long text, a long unbreakable name, four cards so "+1" shows).
+        NoticeCardWindow Notices(params AgentNotice[] list)
+        {
+            var window = new NoticeCardWindow(_ => { }, () => null);
+            foreach (var n in list) window.AddWithoutShowing(n);
+            return window;
+        }
+        yield return ("notice-info", () => Notices(new AgentNotice("n1", "info", "Waktu layar", "Permintaan tambahan waktu disetujui: +30 menit.")));
+        yield return ("notice-warning", () => Notices(new AgentNotice("n2", "warning", "Sisa waktu", "Sisa waktu layar harian Anda tinggal 15 menit lagi.")));
+        yield return ("notice-sticky", () => Notices(new AgentNotice("n3", "sticky", "Sisa waktu", "Sisa waktu layar tinggal 1 menit. Simpan pekerjaanmu sekarang.")));
+        yield return ("notice-chat", () => Notices(new AgentNotice("n4", "info", "Bunda Sari", "Halo, sudah makan? 📷 Foto", "chat", 7, 70, "Bunda Sari")));
+        yield return ("notice-chat-merged", () =>
+        {
+            var window = new NoticeCardWindow(_ => { }, () => null);
+            for (var i = 0; i < 3; i++)
+                window.AddWithoutShowing(new AgentNotice($"m{i}", "info", "NamaPengirimYangSangatPanjangSekali", "Pesan ke-" + i, "chat", 9, 90 + i, "NamaPengirimYangSangatPanjangSekali"));
+            return window;
+        });
+        yield return ("notice-stack", () => Notices(
+            new AgentNotice("s1", "info", "Satu", "Kerjakan PR matematika dulu sebelum main game, lalu makan malam bersama keluarga. Kerjakan PR matematika dulu sebelum main game."),
+            new AgentNotice("s2", "warning", "Dua", "Sisa waktu layar harian Anda tinggal 15 menit lagi."),
+            new AgentNotice("s3", "sticky", "Tiga", "Sisa waktu layar tinggal 1 menit."),
+            new AgentNotice("s4", "info", "Empat", "Pesan terakhir.")));
 
         yield return ("widget-settings", () => new FullscreenSettingsWindow(new WidgetSettings()));
     }

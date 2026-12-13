@@ -1,86 +1,48 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autoPushPlan, isPcSession, startPcPush, ASKED_KEY } from '../../server/internal/chat/ui/assets/js/push.js';
+import { readFileSync } from 'node:fs';
+import * as push from '../../server/internal/chat/ui/assets/js/push.js';
 
-const base = { pcSession: true, supported: true, standalone: false, isIOS: false, permission: 'default', subscribed: false, asked: false };
+const { isPcSession, notificationsPlan, dropPcPush } = push;
 
-test('granted without a subscription subscribes at once, with no prompt', () => {
-  assert.equal(autoPushPlan({ ...base, permission: 'granted' }), 'subscribe');
-});
-
-test('granted and already subscribed only tells the server again (a new session lost its rows)', () => {
-  assert.equal(autoPushPlan({ ...base, permission: 'granted', subscribed: true }), 'sync');
-  assert.equal(autoPushPlan({ ...base, permission: 'granted', subscribed: true, asked: true }), 'sync');
-});
-
-test('default waits for a gesture, and only until it was asked once', () => {
-  assert.equal(autoPushPlan(base), 'wait-gesture');
-  assert.equal(autoPushPlan({ ...base, asked: true }), 'none');
-});
-
-test('denied does nothing', () => {
-  assert.equal(autoPushPlan({ ...base, permission: 'denied' }), 'none');
-});
-
-test('not a PC session, unsupported, or iPhone outside the installed app: nothing', () => {
-  assert.equal(autoPushPlan({ ...base, pcSession: false, permission: 'granted' }), 'none');
-  assert.equal(autoPushPlan({ ...base, supported: false, permission: 'granted' }), 'none');
-  assert.equal(autoPushPlan({ ...base, isIOS: true, permission: 'granted' }), 'none');
-  assert.equal(autoPushPlan({ ...base, isIOS: true, standalone: true, permission: 'granted' }), 'subscribe');
-});
-
-test('a PC session is told by the me answer', () => {
+test('a PC session is told apart from a phone', () => {
   assert.ok(isPcSession({ pcSession: true }));
   assert.ok(isPcSession({ method: 'pc_session' }));
   assert.ok(!isPcSession({ method: 'device' }));
   assert.ok(!isPcSession(null));
 });
 
-function fakeWin({ permission, subscription = null }) {
-  const store = new Map();
-  const listeners = {};
-  const calls = { asks: 0, subscribed: [] };
-  const sub = subscription || { toJSON: () => ({ endpoint: 'https://push/x', keys: { p256dh: 'k', auth: 'a' } }) };
-  const reg = { pushManager: { getSubscription: async () => subscription, subscribe: async () => sub } };
-  const win = {
-    Notification: { permission, requestPermission: async () => { calls.asks++; win.Notification.permission = 'granted'; return 'granted'; } },
-    PushManager: {},
-    navigator: { serviceWorker: { getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg) } },
-    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
-    document: {
-      addEventListener: (ev, fn) => { (listeners[ev] ||= []).push(fn); },
-      removeEventListener: (ev, fn) => { listeners[ev] = (listeners[ev] || []).filter((f) => f !== fn); },
-    },
-  };
-  return { win, store, listeners, calls };
-}
-const api = (calls) => ({ pushKey: async () => ({ key: 'AAAA' }), pushSubscribe: async (b) => { calls.subscribed.push(b.endpoint); } });
-
-test('startPcPush: granted + subscribed re-registers without asking', async () => {
-  const f = fakeWin({ permission: 'granted', subscription: { toJSON: () => ({ endpoint: 'https://push/old', keys: { p256dh: 'k', auth: 'a' } }) } });
-  assert.equal(await startPcPush(f.win, api(f.calls), { method: 'pc_session' }), 'sync');
-  assert.deepEqual(f.calls.subscribed, ['https://push/old']);
+test('the settings sheet on a PC session shows one line and no push controls; a phone keeps push', () => {
+  assert.equal(notificationsPlan({ method: 'pc_session' }), 'pc-line');
+  assert.equal(notificationsPlan({ pcSession: true }), 'pc-line');
+  assert.equal(notificationsPlan({ method: 'device' }), 'push');
+  assert.equal(notificationsPlan({ role: 'admin' }), 'push');
+  assert.equal(notificationsPlan(null), 'push');
 });
 
-test('startPcPush: default asks once, on the first gesture, and remembers', async () => {
-  const f = fakeWin({ permission: 'default' });
-  assert.equal(await startPcPush(f.win, api(f.calls), { pcSession: true }), 'wait-gesture');
-  assert.equal(f.calls.asks, 0, 'nothing is asked on load');
-  assert.equal(f.listeners.pointerdown.length, 1);
-  f.listeners.pointerdown[0]();
-  await new Promise((r) => setTimeout(r, 20));
-  assert.equal(f.calls.asks, 1);
-  assert.equal(f.store.get(ASKED_KEY), '1');
-  assert.equal((f.listeners.pointerdown || []).length, 0, 'the listener is gone after the first gesture');
-  // next open: asked already
-  f.win.Notification.permission = 'default';
-  assert.equal(await startPcPush(f.win, api(f.calls), { pcSession: true }), 'none');
+test('the PC line exists in Indonesian and English, and the unblock steps are gone', () => {
+  const dir = new URL('../../server/internal/chat/ui/assets/i18n/', import.meta.url);
+  const id = JSON.parse(readFileSync(new URL('id.json', dir), 'utf8'));
+  const en = JSON.parse(readFileSync(new URL('en.json', dir), 'utf8'));
+  assert.equal(id['chat.pcnotice.line'], 'Pesan baru muncul di pojok layar PC ini.');
+  assert.equal(en['chat.pcnotice.line'], "New messages appear in the corner of this PC's screen.");
+  for (const d of [id, en]) assert.ok(!Object.keys(d).some((k) => k.startsWith('chat.pcpush.')));
 });
 
-test('startPcPush: denied and non-PC sessions do nothing', async () => {
-  const d = fakeWin({ permission: 'denied' });
-  assert.equal(await startPcPush(d.win, api(d.calls), { pcSession: true }), 'none');
-  const p = fakeWin({ permission: 'granted' });
-  assert.equal(await startPcPush(p.win, api(p.calls), { method: 'device' }), 'none');
-  assert.equal(p.calls.subscribed.length, 0);
+test('there is no auto-subscribe left: autoPushPlan and startPcPush are gone', () => {
+  assert.equal(push.autoPushPlan, undefined);
+  assert.equal(push.startPcPush, undefined);
+  const app = readFileSync(new URL('../../server/internal/chat/ui/assets/js/app.js', import.meta.url), 'utf8');
+  assert.ok(!app.includes('startPcPush') && !app.includes('autoPushPlan'));
+});
+
+test('dropPcPush only touches a PC session and unsubscribes a leftover subscription', async () => {
+  let unsubscribed = 0;
+  const sub = { unsubscribe: async () => { unsubscribed++; } };
+  const reg = { pushManager: { getSubscription: async () => sub } };
+  const win = { PushManager: {}, Notification: { permission: 'granted' }, navigator: { serviceWorker: { getRegistration: async () => reg, register: async () => reg, ready: Promise.resolve(reg) } } };
+  assert.equal(await dropPcPush(win, { method: 'device' }), 'none');
+  assert.equal(unsubscribed, 0);
+  assert.equal(await dropPcPush(win, { method: 'pc_session' }), 'dropped');
+  assert.equal(unsubscribed, 1);
 });

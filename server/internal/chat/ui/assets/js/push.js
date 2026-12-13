@@ -1,5 +1,5 @@
 // Web Push opt-in. The permission is asked from a button, never on load. The one exception is a PC
-// session (the child is signed in on that PC): see startPcPush.
+// session: it has none (the Agent shows a card instead).
 
 // 'unsupported' | 'ios-install' | 'denied' | 'enabled' | 'ask'
 export function pushState({ supported, standalone, isIOS, permission, subscribed }) {
@@ -78,69 +78,27 @@ export async function disablePush(win, api) {
   }
 }
 
-// ---- PC session: notifications on by default ----
-
-export const ASKED_KEY = 'pc.pushAsked';
+// ---- PC session: no web push ----
+// A PC session gets its messages as a card in the corner of the PC screen (the Agent shows it),
+// so it never subscribes to web push.
 
 export function isPcSession(me) {
   return Boolean(me && (me.pcSession === true || me.method === 'pc_session'));
 }
 
-// What a PC session does about push when the app opens:
-//   'none'         nothing (not a PC session, unsupported, denied, or already asked once)
-//   'sync'         permission and subscription exist: tell the server again, silently. The
-//                  session may be a new one, whose old push rows went with the old session
-//   'subscribe'    permission is granted but there is no subscription yet: subscribe, no prompt
-//   'wait-gesture' permission is still 'default': ask once, at the first user gesture
-export function autoPushPlan({ pcSession, supported, standalone, isIOS, permission, subscribed, asked }) {
-  if (!pcSession) return 'none';
-  if (isIOS && !standalone) return 'none';
-  if (!supported) return 'none';
-  if (permission === 'denied') return 'none';
-  if (permission === 'granted') return subscribed ? 'sync' : 'subscribe';
-  return asked ? 'none' : 'wait-gesture';
+// What the settings sheet shows under "Pemberitahuan": 'pc-line' (one sentence, no controls) on a PC session, else 'push'.
+export function notificationsPlan(me) {
+  return isPcSession(me) ? 'pc-line' : 'push';
 }
 
-function readFlag(win, key) {
-  try {
-    return win.localStorage.getItem(key) === '1';
-  } catch {
-    return false;
-  }
-}
-
-// Runs the plan once per page load. Returns the plan it acted on. onChange fires after a
-// subscription was made, so an open settings sheet can refresh. Never throws.
-export async function startPcPush(win, api, me, { onChange, isIOS = false, standalone = false } = {}) {
+// Drops a push subscription this browser profile still has from before (the server deleted its rows). Never throws.
+export async function dropPcPush(win, me) {
   if (!isPcSession(me)) return 'none';
-  const supported = pushSupported(win);
-  const sub = supported ? await currentSubscription(win) : null;
-  const plan = autoPushPlan({
-    pcSession: true, supported, standalone, isIOS,
-    permission: win.Notification ? win.Notification.permission : 'denied',
-    subscribed: Boolean(sub), asked: readFlag(win, ASKED_KEY),
-  });
-  const hidePreview = readFlag(win, 'pc.hidePreview');
-  const run = async () => {
-    try {
-      const res = await enablePush(win, api, { hidePreview });
-      if (res === 'granted' && onChange) onChange();
-    } catch {
-      /* the settings sheet still has the button for a retry, unless it was denied */
-    }
-  };
-  if (plan === 'sync' || plan === 'subscribe') {
-    await run();
-  } else if (plan === 'wait-gesture') {
-    const go = () => {
-      for (const ev of EVENTS) win.document.removeEventListener(ev, go, true);
-      try {
-        win.localStorage.setItem(ASKED_KEY, '1'); // asked once, whatever the answer
-      } catch { /* optional */ }
-      run(); // requestPermission starts inside the gesture
-    };
-    const EVENTS = ['pointerdown', 'keydown'];
-    for (const ev of EVENTS) win.document.addEventListener(ev, go, true);
+  try {
+    const sub = await currentSubscription(win);
+    if (sub) await sub.unsubscribe();
+    return sub ? 'dropped' : 'none';
+  } catch {
+    return 'none';
   }
-  return plan;
 }

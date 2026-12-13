@@ -75,12 +75,12 @@ public static class ChatSessionLaunch
         }
     }
 
-    public static async Task<ChatOpenOutcome> OpenAsync(HttpClient http, string endpointUrl, string to, Func<string, bool>? launch = null)
+    public static async Task<ChatOpenOutcome> OpenAsync(HttpClient http, string endpointUrl, string to, Func<string, bool>? launch = null, long conv = 0)
     {
         launch ??= LaunchUrl;
         try
         {
-            using var response = await http.PostAsJsonAsync(endpointUrl, new { to });
+            using var response = await http.PostAsJsonAsync(endpointUrl, conv > 0 ? (object)new { to, conv } : new { to });
             if (response.IsSuccessStatusCode)
             {
                 var payload = await response.Content.ReadFromJsonAsync<ChatOpenResponse>();
