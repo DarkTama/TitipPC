@@ -93,6 +93,8 @@
     position: sticky; top: 24px; display: flex; flex-direction: column; gap: 12px;
     height: calc(100vh - 48px); height: calc(100dvh - 48px);
   }
+  /* No apps pane (an empty day): the events take the whole width instead of leaving the right half empty. */
+  .act-pane-apps[hidden] + .act-pane-events { grid-column: 1 / -1; }
   .act-events-slot, .act-events-card { display: flex; flex: 1; flex-direction: column; min-height: 0; }
   .act-events-scroll { flex: 1; min-height: 0; padding-right: 8px; overflow-y: auto; overscroll-behavior: contain; }
   .act-events-foot { flex-shrink: 0; }

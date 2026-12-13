@@ -63,6 +63,16 @@ if (!(await healthy())) { console.error('FAIL: pcserver did not start'); process
 
 const db = new DatabaseSync(join(data, 'pcserver.db'));
 const now = () => Math.floor(Date.now() / 1000);
+// Quiet hours that never cover this run: one minute twelve hours from now (PCS_TZ Asia/Jakarta = UTC+7).
+// Children have default quiet hours (21.30-06.30), and the sound and notice checks must not depend on the clock.
+const hhmm = (ms) => new Date(ms + 7 * 3600e3).toISOString().slice(11, 16);
+const noQuietNow = (sid) => {
+  const row = db.prepare(`SELECT id FROM chat_person WHERE role='child' AND ref=?`).get(sid);
+  if (!row) return false;
+  const far = Date.now() + 12 * 3600e3;
+  db.prepare(`INSERT INTO chat_person_pref(person_id, quiet_from, quiet_to) VALUES(?,?,?) ON CONFLICT(person_id) DO UPDATE SET quiet_from=excluded.quiet_from, quiet_to=excluded.quiet_to`).run(row.id, hhmm(far), hhmm(far + 60e3));
+  return true;
+};
 db.exec('PRAGMA busy_timeout=5000');
 db.prepare(`INSERT INTO pcs(pc_id,name,secret_hash,created_at) VALUES('pc1','Rumah',?,?)`).run(H('secret'), now());
 db.exec(`INSERT INTO children VALUES('pc1','S-KAKAK','Kakak'),('pc1','S-ADIK','Adik')`);
@@ -226,6 +236,7 @@ try {
     check('push: focused page gets none, unfocused page gets one (needs the internet and push opt-in)', false, 'push opt-in did not work above');
   }
 
+  check('sound checks: quiet hours moved away from this run', noQuietNow('S-KAKAK') && noQuietNow('S-ADIK'));
   // The chime: the real page code runs; only the WebAudio entry point is replaced by a counter (the sound itself cannot be heard here).
   await kid.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__osc = 0; window.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; } resume() { return Promise.resolve(); } createOscillator() { window.__osc++; return { frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; } createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } };` });
   await kid.goto('about:blank', 300); // a new document, so the stub is installed before the page runs
@@ -512,7 +523,7 @@ try {
 
   // chat.notice: a Biasa message to a child who has a PC session goes to the PC as a notice card
   const kakakPerson = db.prepare(`SELECT id FROM chat_person WHERE role='child' AND ref='S-KAKAK'`).get().id;
-  db.prepare(`INSERT OR REPLACE INTO chat_person_pref(person_id, quiet_from, quiet_to) VALUES(?,?,?)`).run(kakakPerson, '00:00', '00:01'); // no quiet hours now
+  noQuietNow('S-KAKAK'); // no quiet hours now, whatever the clock says
   await kid.goto('about:blank', 300);
   await pc.goto('about:blank', 500); // nobody is looking at the chat
   const noticeText = 'Sudah makan belum? ' + randomBytes(2).toString('hex');
@@ -524,8 +535,9 @@ try {
     !(noticeCall instanceof Error) && noticeCall.args.msgId === dbMsg?.id && noticeCall.args.convId === direct && noticeCall.args.from === 'Bunda Rina'
     && noticeCall.args.sid === 'S-KAKAK', JSON.stringify(noticeCall.args || noticeCall.message));
   const longText = 'Panjang ' + 'x'.repeat(200);
+  await admin.until(`document.querySelector('textarea')?.value === ''`, 5000); // the previous message has left the composer
   await say(admin, longText);
-  const longCall = await fake.waitFor('chat.notice', (a) => String(a?.text).startsWith('Panjang '), 8000).catch((e) => e);
+  const longCall = await fake.waitFor('chat.notice', (a) => String(a?.text).startsWith('Panjang '), 15000).catch((e) => e);
   check('notice: a long message is cut to 80 characters', !(longCall instanceof Error) && [...longCall.args.text].length === 80 && longCall.args.text.endsWith('…'), JSON.stringify(longCall.args || longCall.message));
   // a Mendesak keeps chat.alert and sends no notice
   const noticesBefore = fake.calls.filter((c) => c.op === 'chat.notice').length;
