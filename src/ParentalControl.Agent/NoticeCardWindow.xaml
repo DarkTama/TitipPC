@@ -1,0 +1,44 @@
+<Window x:Class="ParentalControl.Agent.NoticeCardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource agent.notice.window}"
+        WindowStartupLocation="Manual"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowActivated="False"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        ShowInTaskbar="False"
+        Focusable="False"
+        Topmost="True"
+        Width="376"
+        SizeToContent="Height">
+
+    <Window.Resources>
+        <!-- The close button: a 44 x 44 px hit area around a 32 px face, like the widget's icon buttons. -->
+        <Style x:Key="NoticeClose" TargetType="Button" BasedOn="{StaticResource Btn.Ghost}">
+            <Setter Property="Width" Value="44" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid Background="Transparent">
+                            <Border Width="32" Height="32" CornerRadius="8" Background="{TemplateBinding Background}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- The cards are built in code: up to three, newest at the bottom, and a "+N" line above them for the older ones. -->
+    <Grid x:Name="ThemeRoot" Margin="8" UseLayoutRounding="True" SnapsToDevicePixels="True">
+        <StackPanel x:Name="CardList" />
+    </Grid>
+</Window>

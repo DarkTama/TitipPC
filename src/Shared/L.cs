@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace ParentalControl.Shared;
 
 /// <summary>User-visible text from Strings.id.xaml / Strings.en.xaml. XAML uses {DynamicResource key}.</summary>
@@ -5,10 +7,38 @@ public static class L
 {
     public static string Lang { get; private set; } = "id";
 
-    public static void Load(System.Windows.Application app, string lang)
+    /// <summary>The admin's own name, put in place of {admin} in every string; "admin" until it is known.</summary>
+    public static string AdminName { get; private set; } = "admin";
+
+    /// <param name="adminName">A new admin name; null keeps the current one.</param>
+    public static void Load(System.Windows.Application app, string lang, string? adminName = null)
     {
         Lang = string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase) ? "en" : "id";
-        SharedDictionaries.Put(app, "Strings.", $"Strings.{Lang}");
+        if (adminName != null)
+        {
+            // Braces would read as format slots in L.T.
+            var clean = adminName.Replace("{", "").Replace("}", "").Trim();
+            AdminName = clean.Length == 0 ? "admin" : clean;
+        }
+        SharedDictionaries.Put(app, "Strings.", $"Strings.{Lang}", AdminName);
+    }
+
+    /// <summary>The culture of the active language, for dates and times.</summary>
+    public static CultureInfo Culture => CultureInfo.GetCultureInfo(Lang == "en" ? "en-US" : "id-ID");
+
+    /// <summary>24-hour time in the language's own style: "15.00" in Indonesian, "15:00" in English.</summary>
+    public static string Time(DateTime time)
+    {
+        var culture = Culture;
+        return time.ToString($"HH'{culture.DateTimeFormat.TimeSeparator}'mm", culture);
+    }
+
+    /// <summary>Weekday, day and month ("Sen, 14 Des"); the year only when it is not <paramref name="today"/>'s year.</summary>
+    public static string Date(DateTime date, DateTime? today = null)
+    {
+        var culture = Culture;
+        var sameYear = date.Year == (today ?? DateTime.Now).Year;
+        return date.ToString(sameYear ? "ddd, d MMM" : "ddd, d MMM yyyy", culture);
     }
 
     /// <summary>The text for a key, with string.Format slots filled. A missing key returns the key.</summary>
@@ -22,13 +52,18 @@ public static class L
 internal static class SharedDictionaries
 {
     /// <summary>Merges Shared/{name}.xaml into the app, replacing the merged one whose file name starts with <paramref name="slot"/>.</summary>
-    public static void Put(System.Windows.Application app, string slot, string name)
+    public static void Put(System.Windows.Application app, string slot, string name, string adminName = "admin")
     {
         var assembly = typeof(SharedDictionaries).Assembly.GetName().Name;
         var dictionary = new System.Windows.ResourceDictionary
         {
             Source = new Uri($"/{assembly};component/Shared/{name}.xaml", UriKind.Relative)
         };
+        foreach (var key in dictionary.Keys.OfType<string>().ToList())
+        {
+            if (dictionary[key] is string text && text.Contains("{admin}", StringComparison.Ordinal))
+                dictionary[key] = text.Replace("{admin}", adminName, StringComparison.Ordinal);
+        }
         var merged = app.Resources.MergedDictionaries;
         for (var i = 0; i < merged.Count; i++)
         {

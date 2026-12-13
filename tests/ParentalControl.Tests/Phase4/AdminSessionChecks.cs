@@ -57,8 +57,7 @@ internal static class AdminSessionChecks
         Debug.Assert(File.ReadAllText(Path.Combine(root, "src/ParentalControl.Service/Program.cs")).Contains("DataDirAcl.Apply("), "Service applies the ACL at start");
 
         // ACL: no-op under the override, else only SYSTEM and Administrators remain
-        var scratch = Path.Combine(Path.GetTempPath(), "pc-acl-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(scratch);
+        var scratch = TestTemp.NewDir("pc-acl");
         try
         {
             Debug.Assert(!DataDirAcl.Apply(scratch), "No-op while PARENTAL_CONTROL_DATA_DIR is set");
@@ -71,16 +70,7 @@ internal static class AdminSessionChecks
         }
         finally
         {
-            try
-            {
-                var me = WindowsIdentity.GetCurrent().User!;
-                var di = new DirectoryInfo(scratch);
-                var s = di.GetAccessControl();
-                s.AddAccessRule(new FileSystemAccessRule(me, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
-                di.SetAccessControl(s);
-                Directory.Delete(scratch, true);
-            }
-            catch { }
+            TestTemp.Delete(scratch); // resets the ACL first: the folder must always be deletable
         }
         Console.WriteLine("✅ Admin Sessions Passed.");
     }

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Text;
+using ParentalControl.Core.Models;
 
 namespace ParentalControl.Agent;
 
@@ -33,15 +34,44 @@ public static class ActivityTracker
 
     public static (string ProcessName, string Title) SampleForegroundWindow()
     {
+        var (process, title, _) = SampleWithPath();
+        return (process, title);
+    }
+
+    private static readonly Dictionary<string, string> _displayNames = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The app's own name for itself: FileDescription, else ProductName of the exe; empty when it has neither.</summary>
+    public static string DisplayNameOf(string exePath)
+    {
+        if (string.IsNullOrWhiteSpace(exePath)) return "";
+        lock (_displayNames)
+        {
+            if (_displayNames.TryGetValue(exePath, out var cached)) return cached;
+        }
+        var name = "";
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(exePath);
+            name = !string.IsNullOrWhiteSpace(info.FileDescription) ? info.FileDescription!.Trim()
+                 : !string.IsNullOrWhiteSpace(info.ProductName) ? info.ProductName!.Trim() : "";
+        }
+        catch { }
+        lock (_displayNames) { _displayNames[exePath] = name; }
+        return name;
+    }
+
+    private static (string ProcessName, string Title, string ExePath) SampleWithPath()
+    {
         try
         {
             var hwnd = GetForegroundWindow();
-            if (hwnd == IntPtr.Zero) return ("Unknown", "");
+            if (hwnd == IntPtr.Zero) return ("Unknown", "", "");
 
             GetWindowThreadProcessId(hwnd, out var pid);
-            if (pid == 0) return ("Unknown", "");
+            if (pid == 0) return ("Unknown", "", "");
 
             string processName = "Unknown";
+            var exePath = "";
             var hProcess = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
             if (hProcess != IntPtr.Zero)
             {
@@ -51,7 +81,8 @@ public static class ActivityTracker
                     int size = sbExe.Capacity;
                     if (QueryFullProcessImageNameW(hProcess, 0, sbExe, ref size))
                     {
-                        processName = Path.GetFileNameWithoutExtension(sbExe.ToString());
+                        exePath = sbExe.ToString();
+                        processName = Path.GetFileNameWithoutExtension(exePath);
                     }
                 }
                 finally
@@ -74,11 +105,11 @@ public static class ActivityTracker
             GetWindowTextW(hwnd, sb, sb.Capacity);
             var title = sb.ToString();
 
-            return (processName, title);
+            return (processName, title, exePath);
         }
         catch
         {
-            return ("Unknown", "");
+            return ("Unknown", "", "");
         }
     }
 
@@ -86,7 +117,7 @@ public static class ActivityTracker
     {
         try
         {
-            var (process, title) = SampleForegroundWindow();
+            var (process, title, exePath) = SampleWithPath();
             if (process == "Unknown" || string.IsNullOrWhiteSpace(process)) return;
 
             // Skip bare explorer / shell desktop clicks or lock screens
@@ -96,10 +127,14 @@ public static class ActivityTracker
                 process.Equals("LogonUI", StringComparison.OrdinalIgnoreCase))
                 return;
 
+            // Our own windows (notice cards, the dashboard app) are not what the child is doing.
+            if (ActivityNames.IsOwnProcess(process)) return;
+
             var payload = new
             {
                 username,
                 processName = process,
+                displayName = DisplayNameOf(exePath),
                 windowTitle = title,
                 durationSeconds = 20
             };

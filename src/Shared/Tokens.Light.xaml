@@ -12,6 +12,8 @@
     <SolidColorBrush x:Key="--surface" Color="#FFFFFF" />
     <SolidColorBrush x:Key="--raised" Color="#F0EDE6" />
     <SolidColorBrush x:Key="--line" Color="#DDD9CF" />
+    <!-- Border of controls (inputs, outline buttons, chips), at least 3:1 against what is behind it. Light: 3.65:1 on surface #FFFFFF, 3.29:1 on bg #F5F3EE, 3.12:1 on raised #F0EDE6. line stays for dividers. -->
+    <SolidColorBrush x:Key="--line-strong" Color="#8A8676" />
     <SolidColorBrush x:Key="--fg-strong" Color="#12141F" />
     <SolidColorBrush x:Key="--fg" Color="#2B2E3E" />
     <SolidColorBrush x:Key="--fg-muted" Color="#5D6070" />

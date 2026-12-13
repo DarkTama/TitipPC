@@ -1,3 +1,4 @@
+using ParentalControl.Core.Links;
 using System.Collections.Concurrent;
 using ParentalControl.Core.Data;
 using ParentalControl.Core.Models;
@@ -168,6 +169,7 @@ public sealed class SessionTracker
 
             // today already resolved
             usage = UsageRepository.GetUsage(user.Id, today);
+            // The real limit only: a used-up phone-link cap shows the cover after sign-in instead of denying it.
             var totalAllowed = ChildStatus.Total(limit.DailyMinutes, usage);
             if (usage is not null && usage.MinutesUsed >= totalAllowed)
             {
@@ -197,18 +199,21 @@ public sealed class SessionTracker
         var loginDetail = "";
         if (limit is not null)
         {
-            var totalAllowed = ChildStatus.Total(limit.DailyMinutes, usage);
+            var totalAllowed = ChildAllowance.Total(user, limit.DailyMinutes, usage).Total;
             var remaining = Math.Max(0, totalAllowed - (usage?.MinutesUsed ?? 0));
-            loginDetail = $"Remaining: {remaining / 60}h {remaining % 60}m";
-            NotificationManager.SendLogonBanner(sessionId, username, remaining, limit.ScheduleStart, limit.ScheduleEnd);
+            // Structured and capped by the window end, like the widget and the sign-in card; the dashboard words it.
+            loginDetail = SignInDetail.Build(remaining, limit, eventTime.TimeOfDay);
+            // A quiet card from the Agent (queued; the router starts the Agent), with the number the widget shows.
+            NotificationManager.SendSignInCard(sessionId, username, remaining, limit, eventTime);
         }
         EventRepository.LogEvent(sid, EventType.LOGIN, loginDetail);
         _logger.Information("User logged in (restricted): {Username}", username);
+        _ = LinkEnforcement.OnSessionStarted(sid); // a phone may have been revoked while this child was away
         EnsureAgentRunning(sessionId);
 
         if (SettingsRepository.IsTelegramNotifySignInEnabled() && _telegramBotService != null)
         {
-            var remaining = limit != null ? Math.Max(0, ChildStatus.Total(limit.DailyMinutes, usage) - (usage?.MinutesUsed ?? 0)) : 0;
+            var remaining = limit != null ? Math.Max(0, ChildAllowance.Total(user, limit.DailyMinutes, usage).Total - (usage?.MinutesUsed ?? 0)) : 0;
             var start = limit?.ScheduleStart;
             var end = limit?.ScheduleEnd;
             _ = Task.Run(() => _telegramBotService.SendUserSignInNotificationAsync(username, Environment.MachineName, eventTime, remaining, start, end));
@@ -315,6 +320,7 @@ public sealed class SessionTracker
         var user = UserRepository.GetBySid(session.UserSid);
         if (user is not null && user.IsRestricted)
         {
+            _ = LinkEnforcement.OnSessionStarted(user.Sid);
             var today = DateOnly.FromDateTime(DateTime.Now);
             var nowTime = TimeOnly.FromDateTime(DateTime.Now);
             var dayOfWeek = DateTime.Now.DayOfWeek;
@@ -480,12 +486,12 @@ public sealed class SessionTracker
                     elapsed, session.Username);
                 EventRepository.LogEvent(session.UserSid, EventType.SLEEP, $"Detected retroactively (~{elapsed} min gap)");
                 EventRepository.LogEvent(session.UserSid, EventType.WAKE, $"Detected retroactively (~{elapsed} min gap)");
-                UsageRepository.AddMinutes(user.Id, today, 1);
+                if (LinkEnforcement.ShouldCharge(user, UsageRepository.GetUsage(user.Id, today))) UsageRepository.AddMinutes(user.Id, today, 1);
                 _activeSessions[sessionId] = session with { LastTick = now };
                 continue;
             }
 
-            UsageRepository.AddMinutes(user.Id, today, elapsed);
+            if (LinkEnforcement.ShouldCharge(user, UsageRepository.GetUsage(user.Id, today))) UsageRepository.AddMinutes(user.Id, today, elapsed);
             _activeSessions[sessionId] = session with { LastTick = now };
         }
     }
@@ -503,6 +509,6 @@ public sealed class SessionTracker
         if (user is null) return;
 
         var today = DateOnly.FromDateTime(now);
-        UsageRepository.AddMinutes(user.Id, today, elapsed);
+        if (LinkEnforcement.ShouldCharge(user, UsageRepository.GetUsage(user.Id, today))) UsageRepository.AddMinutes(user.Id, today, elapsed);
     }
 }

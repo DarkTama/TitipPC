@@ -31,3 +31,6 @@ appsettings.Development.json
 # Installer build output
 publish/
 installer/Output/
+
+# UI audit screenshots: local only (regenerate with tests/browser/ui-audit.mjs)
+docs/ui-audit-2026-12/

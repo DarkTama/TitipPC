@@ -62,11 +62,16 @@ internal static class AdminCases
         });
 
         // The whole status page, including what is below the fold
-        yield return ("admin-page-totp-on", () => Page(totp: true, Lan, 704));
-        yield return ("admin-page-totp-off", () => Page(totp: false, NoNetwork, 704));
+        // One case per tab. With the sign-in code off, the warning box with "Aktifkan" shows above the tabs.
+        yield return ("admin-page-web-totp-off", () => Page(totp: false, Lan, 704));
+        yield return ("admin-page-web-totp-on", () => Page(totp: true, Lan, 704));
+        yield return ("admin-page-web-no-network", () => Page(totp: true, NoNetwork, 544));
+        yield return ("admin-page-totp-on", () => Page(totp: true, Lan, 704, StatusViewModel.SecurityTab));
+        yield return ("admin-page-totp-off", () => Page(totp: false, NoNetwork, 704, StatusViewModel.SecurityTab));
+        yield return ("admin-page-telegram", () => Page(totp: true, Lan, 704, 2));
         yield return ("admin-page-new-key-narrow", () =>
         {
-            var view = Page(totp: true, Lan, 544); // content width at the window's MinWidth
+            var view = Page(totp: true, Lan, 544, StatusViewModel.SecurityTab); // content width at the window's MinWidth
             var status = (StatusViewModel)view.DataContext;
             status.Totp.NewKeyCommand.Execute(null);
             status.Totp.Code = "12";
@@ -97,7 +102,7 @@ internal static class AdminCases
             pair: (_, _) => Task.FromResult(new PairResult(false, "rejected")),
             enroll: (_, _) => Task.FromResult(new EnrollOutcome("https://pc.example.com/enroll?t=0123456789abcdef0123456789abcdef", null)),
             confirm: _ => true, copy: _ => true);
-        var view = new StatusView { DataContext = new StatusViewModel(() => { }, Lan, vps), Width = width };
+        var view = new StatusView { DataContext = new StatusViewModel(() => { }, Lan, vps) { SelectedTab = StatusViewModel.VpsTab }, Width = width };
 
         // The model's own rules, checked where the WPF types are available: the unit tests do not reference Admin.
         Check(vps.IsPaired == paired, "IsPaired follows the saved pairing");
@@ -162,9 +167,9 @@ internal static class AdminCases
         return new MainWindow { DataContext = main };
     }
 
-    private static StatusView Page(bool totp, Func<IEnumerable<NetworkCandidate>> network, double width)
+    private static StatusView Page(bool totp, Func<IEnumerable<NetworkCandidate>> network, double width, int tab = 0)
     {
         Seed(totp);
-        return new StatusView { DataContext = new StatusViewModel(() => { }, network), Width = width };
+        return new StatusView { DataContext = new StatusViewModel(() => { }, network) { SelectedTab = tab }, Width = width };
     }
 }

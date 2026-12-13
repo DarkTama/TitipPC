@@ -234,6 +234,13 @@ public static class DatabaseManager
                 result TEXT
             );
 
+            CREATE TABLE IF NOT EXISTS child_link_state (
+                sid TEXT PRIMARY KEY,
+                linked INTEGER NOT NULL DEFAULT 0,
+                since TEXT,
+                checked_at TEXT
+            );
+
             CREATE INDEX IF NOT EXISTS idx_turn_requests_status ON turn_requests (status);
             CREATE INDEX IF NOT EXISTS idx_events_timestamp ON events (timestamp);
             CREATE INDEX IF NOT EXISTS idx_events_user_timestamp ON events (user_sid, timestamp);
@@ -282,6 +289,39 @@ public static class DatabaseManager
         {
             using var checkCol = connection.CreateCommand();
             checkCol.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('grace_requests') WHERE name = '{colName}';";
+            if (Convert.ToInt32(checkCol.ExecuteScalar()) == 0)
+            {
+                using var alter = connection.CreateCommand();
+                alter.CommandText = alterSql;
+                alter.ExecuteNonQuery();
+            }
+        }
+
+        // Migration: app_usage keeps the app's display name (FileDescription / ProductName of the exe), next to the process name.
+        using (var checkDisplay = connection.CreateCommand())
+        {
+            checkDisplay.CommandText = "SELECT COUNT(*) FROM pragma_table_info('app_usage') WHERE name = 'display_name';";
+            if (Convert.ToInt32(checkDisplay.ExecuteScalar()) == 0)
+            {
+                using var alter = connection.CreateCommand();
+                alter.CommandText = "ALTER TABLE app_usage ADD COLUMN display_name TEXT NOT NULL DEFAULT '';";
+                alter.ExecuteNonQuery();
+            }
+        }
+
+        // Migration: prompts that came from the family chat (a Penting or Mendesak message) remember which chat message
+        // they answer, when they stop being worth showing, and whether the VPS was told that the popup is up.
+        var promptColumns = new[]
+        {
+            ("chat_msg_id", "ALTER TABLE session_prompts ADD COLUMN chat_msg_id INTEGER;"),
+            ("expires_at", "ALTER TABLE session_prompts ADD COLUMN expires_at TEXT;"),
+            ("shown_reported", "ALTER TABLE session_prompts ADD COLUMN shown_reported INTEGER NOT NULL DEFAULT 0;"),
+            ("answer_reported", "ALTER TABLE session_prompts ADD COLUMN answer_reported INTEGER NOT NULL DEFAULT 0;")
+        };
+        foreach (var (colName, alterSql) in promptColumns)
+        {
+            using var checkCol = connection.CreateCommand();
+            checkCol.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('session_prompts') WHERE name = '{colName}';";
             if (Convert.ToInt32(checkCol.ExecuteScalar()) == 0)
             {
                 using var alter = connection.CreateCommand();

@@ -54,6 +54,7 @@ const (
 	OpLinkCreate     = "link.create"
 	OpDevicesList    = "devices.list"
 	OpDevicesRevoke  = "devices.revoke"
+	OpDevicesDecline = "devices.decline"
 	OpPasskeysList   = "passkeys.list"
 	OpPasskeysRemove = "passkeys.remove"
 	OpEnrollCreate   = "enroll.create"

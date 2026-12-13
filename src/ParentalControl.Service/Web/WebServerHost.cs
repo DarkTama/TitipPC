@@ -1,3 +1,4 @@
+using ParentalControl.Core.Links;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -12,6 +13,7 @@ using ParentalControl.Core.Platform;
 using ParentalControl.Core.Security;
 using ParentalControl.Core.Services;
 using ParentalControl.Core;
+using ParentalControl.Service.Chat;
 using ParentalControl.Service.Tunnel;
 
 namespace ParentalControl.Service.Web;
@@ -24,6 +26,9 @@ public sealed class WebServerHost : BackgroundService
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string ProcessName, string WindowTitle, DateTime LastSeen)> _liveActivities = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CaptureCommandState> _captureStates = new(StringComparer.OrdinalIgnoreCase);
     public static event Action<ScreenCaptureRecord>? OnCaptureReceived;
+    public const string LoopbackEnv = "PARENTAL_CONTROL_WEB_LOOPBACK";
+    /// <summary>True when PARENTAL_CONTROL_WEB_LOOPBACK=1: listen on 127.0.0.1 only (tests and tools).</summary>
+    public static bool LoopbackOnly => Environment.GetEnvironmentVariable(LoopbackEnv) == "1";
     public WebServerHost(SessionTracker sessionTracker, TelegramBotService telegramBotService, Serilog.ILogger logger)
     {
         _sessionTracker = sessionTracker;
@@ -39,7 +44,10 @@ public sealed class WebServerHost : BackgroundService
 
         builder.WebHost.ConfigureKestrel(options =>
         {
-            options.ListenAnyIP(port);
+            // The installed service serves the LAN dashboard on every interface. Tests set the switch so a scratch host
+            // listens on loopback only (no Windows Firewall prompt per test exe).
+            if (LoopbackOnly) options.Listen(System.Net.IPAddress.Loopback, port);
+            else options.ListenAnyIP(port);
         });
 
         builder.Services.AddRouting();
@@ -90,7 +98,7 @@ public sealed class WebServerHost : BackgroundService
             {
                 var limit = ScheduleRepository.GetEffectiveLimit(u.Id, dayOfWeek, today);
                 var usage = UsageRepository.GetUsage(u.Id, today);
-                var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
+                var totalAllowed = ChildAllowance.Total(u, limit?.DailyMinutes ?? 120, usage).Total;
                 var used = usage?.MinutesUsed ?? 0;
                 var remaining = Math.Max(0, totalAllowed - used);
 
@@ -119,7 +127,10 @@ public sealed class WebServerHost : BackgroundService
             return Task.FromResult(sb.ToString());
         };
 
-        TelegramBotService.OnPromptDispatchRequested = (targetUsername, message, urgency, targetDisplay, customOptions) =>
+        ChatAlerts.WakeAgent = sessionId => _sessionTracker.EnsureAgentRunning(sessionId);
+        // A notice for a session whose Agent is not up yet starts it; the card shows when the Agent first polls.
+        NoticeRouter.StartAgent = sessionId => _sessionTracker.EnsureAgentRunning(sessionId);
+        TelegramBotService.OnPromptDispatchRequested = (targetUsername, message, urgency, customOptions) =>
         {
             var user = UserRepository.GetByUsername(targetUsername)
                 ?? UserRepository.GetAll().FirstOrDefault(u => u.Username.Equals(targetUsername, StringComparison.OrdinalIgnoreCase));
@@ -128,7 +139,7 @@ public sealed class WebServerHost : BackgroundService
                 return Task.FromResult((false, $"Pengguna '{targetUsername}' tidak ditemukan."));
             }
 
-            var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, targetDisplay, customOptions);
+            var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, customOptions);
             EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Pesan interaktif dikirim ke {user.Username}: \"{message}\" (Prioritas: {urgency})");
 
             var activeSession = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
@@ -136,6 +147,8 @@ public sealed class WebServerHost : BackgroundService
             {
                 _sessionTracker.EnsureAgentRunning(activeSession.SessionId);
             }
+            // With the chat on, the message also shows up there as an admin message at level Penting.
+            _ = ChatAlerts.MirrorAsync(user.Sid, message, activeSession.Sid != null, _logger);
 
             return Task.FromResult((true, string.Empty));
         };
@@ -184,19 +197,21 @@ public sealed class WebServerHost : BackgroundService
 
         app.MapGet("/api/request/state", async (HttpContext ctx) =>
         {
-            var (user, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker);
+            var isAdmin = IsAdminAuthenticated(ctx);
+            var (user, isAdminTesting) = RequestState.ResolveRequestUser(ctx, _sessionTracker, isAdmin);
             ctx.Response.Headers.CacheControl = "no-store";
             if (user != null) return Results.Json(await RequestState.BuildAsync(user, isAdminTesting, _sessionTracker, ctx.TunnelIdentity() is { Role: "child" }));
 
-            // Nobody to show: the page asks which child is holding it.
+            // Unidentified caller: never reveal the list of family names unless this is a valid admin session.
             return Results.Json(new
             {
                 username = (string?)null,
-                // A tunnelled caller who is not the admin gets no list of the family's names.
-                availableUsers = ctx.TunnelIdentity() is { Role: not "admin" }
-                    ? Array.Empty<string>()
-                    : UserRepository.GetAll().Where(u => u.IsRestricted).Select(u => u.Username).ToArray(),
-                languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id")
+                availableUsers = isAdmin
+                    ? UserRepository.GetAll().Where(u => u.IsRestricted).Select(u => u.Username).ToArray()
+                    : Array.Empty<string>(),
+                languagePreset = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
+                vpsPaired = SettingsRepository.IsVpsEnabled(),
+                viaVps = ctx.TunnelIdentity() is { Role: "child" }
             });
         });
 
@@ -231,12 +246,22 @@ public sealed class WebServerHost : BackgroundService
 
             var user = UserRepository.GetByUsername(username);
 
+            // The Agent says which session it runs in: that is how a popup knows a quiet card can reach it, and where its cards go.
+            var agentSession = int.TryParse(ctx.Request.Query["session"].ToString(), out var sessionNo) ? sessionNo : 0;
+            if (agentSession > 0) AgentPresence.Record(agentSession);
+            var notices = agentSession > 0 ? AgentNoticeQueue.Drain(agentSession) : new List<AgentNotice>();
+
             object? activePromptObj = null;
             var activePrompt = SessionPromptRepository.GetActivePrompt(username);
             if (activePrompt != null)
             {
+                var mendesak = activePrompt.IsMendesak;
                 List<string> optionsList;
-                if (!string.IsNullOrWhiteSpace(activePrompt.CustomOptions))
+                if (!mendesak)
+                {
+                    optionsList = new List<string>(); // a Penting has two buttons, no answer options
+                }
+                else if (!string.IsNullOrWhiteSpace(activePrompt.CustomOptions))
                 {
                     optionsList = activePrompt.CustomOptions.Split('|', StringSplitOptions.RemoveEmptyEntries)
                         .Select(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).ToList();
@@ -251,10 +276,15 @@ public sealed class WebServerHost : BackgroundService
                     id = activePrompt.Id,
                     message = activePrompt.Message,
                     urgency = activePrompt.Urgency,
-                    targetDisplay = activePrompt.TargetDisplay,
-                    timeoutSeconds = 120,
-                    options = optionsList
+                    level = mendesak ? "urgent" : "important",
+                    timeoutSeconds = mendesak ? 0 : 60, // a Mendesak has no timeout
+                    options = optionsList,
+                    adminName = SettingsRepository.GetAdminName(),
+                    fromChat = activePrompt.ChatMsgId != null,
+                    chatAvailable = ChatAlerts.ChatAvailable()
                 };
+                // A Mendesak that waited for the child to sign in is now on its way to the screen.
+                if (activePrompt.ChatMsgId != null && !activePrompt.ShownReported) _ = ChatAlerts.OnServedAsync(activePrompt, _logger);
             }
 
             if (user == null || !user.IsRestricted)
@@ -267,7 +297,9 @@ public sealed class WebServerHost : BackgroundService
                     curfew = "Akun tidak dibatasi",
                     isLocked = false,
                     language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
-                    activePrompt = activePromptObj
+                    adminName = SettingsRepository.GetAdminName(),
+                    activePrompt = activePromptObj,
+                    notices
                 });
             }
 
@@ -275,7 +307,7 @@ public sealed class WebServerHost : BackgroundService
             var dayOfWeek = DateTime.Now.DayOfWeek;
             var limit = ScheduleRepository.GetEffectiveLimit(user.Id, dayOfWeek, today);
             var usage = UsageRepository.GetUsage(user.Id, today);
-            var totalAllowed = ChildStatus.Total(limit?.DailyMinutes ?? 120, usage);
+            var totalAllowed = ChildAllowance.Total(user, limit?.DailyMinutes ?? 120, usage).Total;
             var used = usage?.MinutesUsed ?? 0;
             var remMinutes = Math.Max(0, totalAllowed - used);
 
@@ -283,26 +315,17 @@ public sealed class WebServerHost : BackgroundService
             var session = sessions.FirstOrDefault(s => s.UserSid == user.Sid);
             var isLocked = session?.IsLocked ?? false;
             var elapsedSec = session != null && !isLocked ? (int)(DateTime.Now - session.LastTick).TotalSeconds : 0;
-            var dailySec = Math.Max(0, (remMinutes * 60) - Math.Min(59, Math.Max(0, elapsedSec)));
+            var dailySec = EffectiveRemaining.AllowanceSeconds(remMinutes, elapsedSec);
 
-            var nowTime = DateTime.Now.TimeOfDay;
-            var curfewSec = int.MaxValue;
-            if (limit != null)
-            {
-                var startSpan = limit.ScheduleStart.ToTimeSpan();
-                var endSpan = limit.ScheduleEnd.ToTimeSpan();
-                if (nowTime < startSpan || nowTime >= endSpan)
-                {
-                    curfewSec = 0;
-                }
-                else
-                {
-                    curfewSec = Math.Max(0, (int)(endSpan - nowTime).TotalSeconds);
-                }
-            }
+            // The same calculation the sign-in card uses (EffectiveRemaining).
+            var curfewSec = EffectiveRemaining.WindowSeconds(limit, DateTime.Now.TimeOfDay);
 
             var remainingSeconds = Math.Min(dailySec, curfewSec);
             var isCurfewClamped = curfewSec < dailySec;
+
+            // The Agent polling proves it is alive: the cover locks the session when it stops.
+            LinkEnforcement.RecordAgentPoll(LinkEndpoints.ResolveCallerSid(ctx) is { Length: > 0 } caller && string.Equals(caller, user.Sid, StringComparison.OrdinalIgnoreCase) ? caller : user.Sid);
+            var link = LinkEnforcement.Status(user, limit, usage);
 
             var turn = TurnEndpoints.ForHolder(user.Id, DateTime.Now);
             // The countdown on the widget never runs past the moment the turn passes.
@@ -353,10 +376,13 @@ public sealed class WebServerHost : BackgroundService
                 captureRequested,
                 watchIntervalSeconds = watchInterval,
                 language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id"),
+                adminName = SettingsRepository.GetAdminName(),
                 activePrompt = activePromptObj,
                 turn,
                 turnBoard,
-                vpsConnected = LinkEndpoints.Rpc() is { Connected: true }
+                vpsConnected = LinkEndpoints.Rpc() is { Connected: true },
+                link,
+                notices
             });
         });
 
@@ -378,6 +404,13 @@ public sealed class WebServerHost : BackgroundService
                 {
                     return Results.NotFound(new { error = "Pesan prompt tidak ditemukan." });
                 }
+                var isAnswer = response.Equals("ANSWER", StringComparison.OrdinalIgnoreCase);
+                if (isAnswer)
+                {
+                    reason = reason?.Trim();
+                    if (string.IsNullOrEmpty(reason)) return Results.BadRequest(new { error = "Jawaban tidak boleh kosong." });
+                    if (reason.Length > 500) reason = reason[..500];
+                }
 
                 var resolved = SessionPromptRepository.ResolvePrompt(promptId, response, reason, turnaroundSeconds);
                 if (!resolved)
@@ -388,6 +421,10 @@ public sealed class WebServerHost : BackgroundService
                 if (response.Equals("YES", StringComparison.OrdinalIgnoreCase))
                 {
                     EventRepository.LogEvent(prompt.UserSid, EventType.PROMPT_ANSWERED, $"Prompt #{promptId} dijawab (YA) dalam {turnaroundSeconds}s");
+                }
+                else if (isAnswer)
+                {
+                    EventRepository.LogEvent(prompt.UserSid, EventType.PROMPT_ANSWERED, $"Prompt #{promptId} dijawab: \"{reason}\" dalam {turnaroundSeconds}s");
                 }
                 else if (response.Equals("TIMEOUT", StringComparison.OrdinalIgnoreCase))
                 {
@@ -406,6 +443,9 @@ public sealed class WebServerHost : BackgroundService
 
                 var session = _sessionTracker.ActiveSessions.Values.FirstOrDefault(s => s.UserSid == prompt.UserSid);
                 var sessionId = session?.SessionId;
+
+                // The child's answer to a Mendesak from the chat goes back into the chat as their reply.
+                if (isAnswer && prompt.ChatMsgId != null) _ = ChatAlerts.ReportAnswerAsync(prompt, reason!, _logger);
 
                 _ = Task.Run(async () =>
                 {
@@ -439,6 +479,7 @@ public sealed class WebServerHost : BackgroundService
                 var username = doc.RootElement.GetProperty("username").GetString();
                 var processName = doc.RootElement.GetProperty("processName").GetString();
                 var windowTitle = doc.RootElement.TryGetProperty("windowTitle", out var wt) ? wt.GetString() ?? "" : "";
+                var displayName = doc.RootElement.TryGetProperty("displayName", out var dn) && dn.ValueKind == JsonValueKind.String ? dn.GetString() ?? "" : "";
                 var durationSeconds = 20;
                 if (doc.RootElement.TryGetProperty("durationSeconds", out var dsProp) && dsProp.TryGetInt32(out var dsVal) && dsVal > 0)
                 {
@@ -448,6 +489,15 @@ public sealed class WebServerHost : BackgroundService
                 if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(processName))
                 {
                     return Results.BadRequest();
+                }
+
+                // Our own windows (the Agent's notices, the Admin app) are not the child's usage, whatever Agent version sent them.
+                if (ActivityNames.IsOwnProcess(processName)) return Results.Ok(new { success = true, skipped = "own_process" });
+                // The family chat runs in an Edge/Chrome app window: it is recorded as the chat, not as the browser.
+                if (ActivityNames.IsChatWindow(processName, windowTitle))
+                {
+                    processName = ActivityNames.FamilyChatProcess;
+                    displayName = ActivityNames.FamilyChatName;
                 }
 
                 var user = UserRepository.GetByUsername(username);
@@ -461,9 +511,9 @@ public sealed class WebServerHost : BackgroundService
                         return Results.Ok(new { success = true, skipped = "session_locked" });
                     }
 
-                    _liveActivities[user.Username] = (processName, windowTitle, DateTime.Now);
+                    _liveActivities[user.Username] = (ActivityNames.Display(displayName, processName), windowTitle, DateTime.Now);
                     var today = DateOnly.FromDateTime(DateTime.Now);
-                    AppUsageRepository.AddSeconds(user.Id, today, processName, windowTitle, durationSeconds);
+                    AppUsageRepository.AddSeconds(user.Id, today, processName, windowTitle, durationSeconds, displayName: displayName);
                 }
 
                 return Results.Ok(new { success = true });
@@ -644,7 +694,8 @@ public sealed class WebServerHost : BackgroundService
                 var isRestricted = user.IsRestricted;
                 var limit = isRestricted ? ScheduleRepository.GetEffectiveLimit(user.Id, dayOfWeek, today) : null;
                 var usage = isRestricted ? UsageRepository.GetUsage(user.Id, today) : null;
-                var status = ChildStatus.Compute(limit, usage);
+                var status = ChildStatus.Compute(limit, usage); // the real allowance; the admin sees the cap as a flag
+                var capped = isRestricted && limit != null && ChildAllowance.Compute(user, limit, usage).Capped;
                 var (currentApp, isAppLive) = CurrentApp(activeSession.Username);
 
                 sessionList.Add(new
@@ -656,6 +707,7 @@ public sealed class WebServerHost : BackgroundService
                     isLocked = activeSession.IsLocked,
                     remainingMinutes = status.RemainingMinutes,
                     totalAllowed = status.TotalAllowed,
+                    capped,
                     curfew = limit != null ? $"{limit.ScheduleStart:HH:mm}–{limit.ScheduleEnd:HH:mm}" : "None",
                     currentApp,
                     isAppLive
@@ -668,7 +720,9 @@ public sealed class WebServerHost : BackgroundService
             var children = restrictedUsers.OrderBy(u => u.Username, StringComparer.OrdinalIgnoreCase).Select(u =>
             {
                 var limit = ScheduleRepository.GetEffectiveLimit(u.Id, dayOfWeek, today);
-                var status = ChildStatus.Compute(limit, UsageRepository.GetUsage(u.Id, today));
+                var childUsage = UsageRepository.GetUsage(u.Id, today);
+                var status = ChildStatus.Compute(limit, childUsage); // the real allowance; the admin sees the cap as a flag
+                var capped = limit != null && ChildAllowance.Compute(u, limit, childUsage).Capped;
                 var session = ChildStatus.PickSession(_sessionTracker.ActiveSessions.Values.Where(s => s.UserSid == u.Sid), s => s.IsLocked);
                 var (currentApp, isAppLive) = session != null ? CurrentApp(session.Username) : ("", false);
                 var lastLogout = session != null ? null : dayEvents.FirstOrDefault(e => e.UserSid == u.Sid
@@ -679,10 +733,12 @@ public sealed class WebServerHost : BackgroundService
                 {
                     userId = u.Id,
                     username = u.Username,
+                    sid = u.Sid, // the Beranda matches phones and opens the chat by it
                     hasLimit = status.HasLimit,
                     remainingMinutes = status.RemainingMinutes,
                     usedMinutes = status.UsedMinutes,
                     totalAllowed = status.TotalAllowed,
+                    capped,
                     windowStart = limit?.ScheduleStart.ToString("HH:mm", invariant),
                     windowEnd = limit?.ScheduleEnd.ToString("HH:mm", invariant),
                     session = session == null ? null : new { sessionId = session.SessionId, isLocked = session.IsLocked, currentApp, isAppLive },
@@ -727,6 +783,7 @@ public sealed class WebServerHost : BackgroundService
                 userId = r.UserId,
                 username = users.TryGetValue(r.UserId, out var u) ? u.Username : $"User #{r.UserId}",
                 processName = r.ProcessName,
+                displayName = ActivityNames.Display(r.DisplayName, r.ProcessName),
                 windowTitle = r.WindowTitle,
                 minutes = r.Minutes,
                 percentage = totalMinutes > 0 ? (int)Math.Round((double)r.Minutes / totalMinutes * 100) : 0
@@ -761,7 +818,7 @@ public sealed class WebServerHost : BackgroundService
                 hourlyTimeline = hourlyDistribution,
                 totalMinutes,
                 availableUsers,
-                newDevices = VpsEndpoints.NewDevices(DateTime.Now),
+                vpsOutage = ParentalControl.Service.Tunnel.VpsHealthMonitor.CurrentOutage(),
                 selectedUser = string.IsNullOrWhiteSpace(filterUser) ? "all" : filterUser,
                 selectedDate = targetDate.ToString("yyyy-MM-dd"),
                 selectedRange = string.Equals(filterRange, "week", StringComparison.OrdinalIgnoreCase) ? "week" : "day"
@@ -926,8 +983,17 @@ public sealed class WebServerHost : BackgroundService
                 var username = doc.RootElement.GetProperty("username").GetString() ?? "";
                 var message = doc.RootElement.GetProperty("message").GetString() ?? "";
                 var urgency = doc.RootElement.TryGetProperty("urgency", out var uProp) ? uProp.GetString() ?? "NORMAL" : "NORMAL";
-                var targetDisplay = doc.RootElement.TryGetProperty("targetDisplay", out var dProp) ? dProp.GetInt32() : -1;
+                // "level" (important | urgent) is the new word for the old NORMAL | URGENT.
+                if (doc.RootElement.TryGetProperty("level", out var lProp) && lProp.GetString() is { } levelWord)
+                    urgency = levelWord == "urgent" ? "URGENT" : "NORMAL";
                 var customOptions = doc.RootElement.TryGetProperty("customOptions", out var cProp) ? cProp.GetString() : null;
+                if (urgency != "URGENT") customOptions = null; // only a Mendesak has answer options
+                if (!string.IsNullOrWhiteSpace(customOptions))
+                {
+                    var parts = customOptions.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+                    if (parts.Count > 6 || parts.Any(s => s.Length > 60)) return Results.BadRequest(new { error = "Pilihan jawaban paling banyak 6, masing-masing 60 huruf." });
+                    customOptions = string.Join('|', parts);
+                }
 
                 if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(message))
                 {
@@ -941,7 +1007,7 @@ public sealed class WebServerHost : BackgroundService
                     return Results.NotFound(new { error = $"Pengguna '{username}' tidak ditemukan." });
                 }
 
-                var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, targetDisplay, customOptions);
+                var promptId = SessionPromptRepository.Create(user.Sid, user.Username, message, urgency, customOptions);
                 EventRepository.LogEvent(user.Sid, EventType.PROMPT_SENT, $"Pesan interaktif dikirim ke {user.Username}: \"{message}\" (Prioritas: {urgency})");
 
                 var activeSession = SessionManager.GetConnectedSessions().FirstOrDefault(s => s.Sid == user.Sid);
@@ -977,7 +1043,7 @@ public sealed class WebServerHost : BackgroundService
             if (!CheckAuth(ctx)) return Results.Unauthorized();
 
             int requestId, minutes;
-            string? action, reason;
+            string? action, reason, startText = null, endText = null;
             try
             {
                 using var reader = new StreamReader(ctx.Request.Body);
@@ -986,6 +1052,9 @@ public sealed class WebServerHost : BackgroundService
                 action = doc.RootElement.GetProperty("action").GetString();
                 minutes = doc.RootElement.TryGetProperty("minutes", out var m) && m.ValueKind != JsonValueKind.Null ? m.GetInt32() : 0;
                 reason = doc.RootElement.TryGetProperty("reason", out var r) ? r.GetString() : null;
+                // Optional, schedule_change only: the parent's own window (partial approval).
+                if (doc.RootElement.TryGetProperty("start", out var st) && st.ValueKind == JsonValueKind.String) startText = st.GetString();
+                if (doc.RootElement.TryGetProperty("end", out var en) && en.ValueKind == JsonValueKind.String) endText = en.GetString();
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
             {
@@ -994,7 +1063,29 @@ public sealed class WebServerHost : BackgroundService
 
             if (action is not ("approve" or "decline")) return Results.BadRequest(new { error = "action must be approve or decline" });
 
-            var decision = RequestDecision.Apply(requestId, action == "approve", minutes, reason, DateTime.Now);
+            // minutes, start and end only change a schedule_change, and only when they differ from what the child asked
+            // (the admin page sends the asked minutes along with every approval). Without them nothing changes.
+            ScheduleOverride? scheduleOverride = null;
+            if (action == "approve" && GraceRequestRepository.GetById(requestId) is { RequestType: "schedule_change" } asked)
+            {
+                TimeOnly? start = null, end = null;
+                if (!string.IsNullOrEmpty(startText))
+                {
+                    if (!TimeInput.TryParse(startText, out var sv)) return Results.BadRequest(new { error = "start is not a time" });
+                    start = sv;
+                }
+                if (!string.IsNullOrEmpty(endText))
+                {
+                    if (!TimeInput.TryParse(endText, out var ev)) return Results.BadRequest(new { error = "end is not a time" });
+                    end = ev;
+                }
+                if (minutes != 0 && minutes is < 1 or > 480) return Results.BadRequest(new { error = "minutes must be 1 to 480" });
+                int? overMinutes = minutes != 0 && minutes != asked.RequestedMinutes ? minutes : null;
+                if (overMinutes != null || start != null || end != null)
+                    scheduleOverride = new ScheduleOverride(overMinutes, start, end);
+            }
+
+            var decision = RequestDecision.Apply(requestId, action == "approve", minutes, reason, DateTime.Now, scheduleOverride: scheduleOverride);
             if (decision.Outcome == RequestOutcome.NotFound) return Results.NotFound();
             if (decision.Outcome == RequestOutcome.Invalid) return Results.BadRequest(new { error = "minutes must be 1 to 1440" });
 
@@ -1442,6 +1533,8 @@ public sealed class WebServerHost : BackgroundService
         app.MapGet("/api/admin/settings", (HttpContext ctx) =>
         {
             if (!CheckAuth(ctx)) return Results.Unauthorized();
+            var children = UserRepository.GetAll().Where(u => u.IsRestricted).ToList();
+            var dayoff = SettingsInput.GetDayoffTemplate();
             return Results.Ok(new
             {
                 telegramConfigured = !string.IsNullOrWhiteSpace(SettingsRepository.Get(SettingsRepository.KeyTelegramBotToken)) &&
@@ -1455,7 +1548,23 @@ public sealed class WebServerHost : BackgroundService
                 maxDailyRequests = SettingsRepository.GetMaxDailyRequests(),
                 turnWrapUpMinutes = SettingsRepository.GetTurnWrapUpMinutes(),
                 messages = SettingsInput.MessageNames.ToDictionary(m => m.Key, m => SettingsRepository.GetMessage(m.Value)),
-                messageDefaults = ChildMessageDefaults()
+                messageDefaults = ChildMessageDefaults(),
+                linkModes = children.ToDictionary(u => u.Sid, u => SettingsRepository.GetLinkMode(u.Sid).ToString().ToLowerInvariant()),
+                linkChildren = children.Select(u => new
+                {
+                    sid = u.Sid,
+                    username = u.Username,
+                    mode = SettingsRepository.GetLinkMode(u.Sid).ToString().ToLowerInvariant()
+                }),
+                linkFreeMinutes = SettingsRepository.GetLinkFreeMinutes(),
+                linkCoverIdleMinutes = SettingsRepository.GetLinkCoverIdleMinutes(),
+                chatEnabled = SettingsRepository.Get("chat_enabled", "true") == "true",
+                // The VPS pages (chat, link, sign-in) default to the admin's language unless a visitor picked one.
+                language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id") == "en" ? "en" : "id",
+                adminName = SettingsRepository.GetAdminName("Admin"),
+                dayoffTemplate = new { minutes = dayoff.Minutes, start = dayoff.Start, end = dayoff.End },
+                vpsAlertMinutes = SettingsInput.GetVpsAlertMinutes(),
+                viaVps = ctx.TunnelIdentity() is { Role: "admin" }
             });
         });
 
@@ -1474,6 +1583,17 @@ public sealed class WebServerHost : BackgroundService
                     return Results.BadRequest(new { error });
                 }
 
+                if ((doc.RootElement.TryGetProperty("chatEnabled", out _) || doc.RootElement.TryGetProperty("dayoffTemplate", out _)
+                     || doc.RootElement.TryGetProperty("languagePreset", out _) || doc.RootElement.TryGetProperty("adminName", out _))
+                    && TunnelWorker.Current is { Connected: true } rpc)
+                {
+                    _ = ForwardChatSettingsAsync(rpc);
+                }
+                else if (doc.RootElement.TryGetProperty("promptResponsePresets", out _) && TunnelWorker.Current is { Connected: true } presetRpc)
+                {
+                    _ = ChatAlerts.OnConnectedAsync(presetRpc, _logger);
+                }
+
                 return Results.Ok(new { success = true });
             }
             catch
@@ -1487,9 +1607,35 @@ public sealed class WebServerHost : BackgroundService
         app.MapTurnEndpoints(CheckAuth, _sessionTracker, _telegramBotService, _logger);
         app.MapVpsEndpoints(CheckAuth);
         app.MapLinkEndpoints();
+        app.MapPcSessionEndpoints();
 
-        _logger.Information("Starting embedded WebServer on http://0.0.0.0:{Port}", port);
+        _logger.Information("Starting embedded WebServer on http://{Host}:{Port}", LoopbackOnly ? "127.0.0.1" : "0.0.0.0", port);
         await app.RunAsync(stoppingToken);
+    }
+
+    /// <summary>Sends chat_enabled, the language preset, the admin's name and the day-off template to the VPS: after a save, and on every tunnel welcome (a redeployed or
+    /// offline VPS would otherwise keep a stale copy). Best effort.</summary>
+    public static async Task ForwardChatSettingsAsync(ITunnelRpc rpc)
+    {
+        try
+        {
+            var dayoff = SettingsInput.GetDayoffTemplate();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await rpc.CallAsync("fam.settings.set", new
+            {
+                chatEnabled = SettingsRepository.Get("chat_enabled", "true") == "true",
+                // The VPS pages (chat, link, sign-in) default to the admin's language unless a visitor picked one.
+                language = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id") == "en" ? "en" : "id",
+                adminName = SettingsRepository.GetAdminName("Admin"),
+                dayoffTemplate = new { minutes = dayoff.Minutes, start = dayoff.Start, end = dayoff.End }
+            }, cts.Token);
+        }
+        catch
+        {
+            // Best-effort RPC forward; local settings are already persisted.
+        }
+        // The answer options a Mendesak starts from, and answers the VPS missed while it was away.
+        await ChatAlerts.OnConnectedAsync(rpc, Serilog.Log.Logger);
     }
 
     private static Dictionary<string, string> ChildMessageDefaults()

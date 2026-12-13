@@ -4,10 +4,16 @@
 // browser, so the unlinked page can also scan the QR from inside the real one.)
 
 import { loadI18n, t } from "/v/assets/js/i18n.js";
+import { mountPrefs } from "/v/assets/js/prefs.js";
 import { peek, redeem, REDIRECT_MS } from "/v/assets/js/linkflow.js";
+import { installButtonAfterLink } from "/v/assets/js/unlinkedlayout.js";
+import { captureInstallPrompt, isStandalone, isIOSDevice } from "/v/assets/chat/js/install.js";
+
+const installer = captureInstallPrompt(window);
 
 async function main() {
   await loadI18n();
+  mountPrefs();
   const status = document.getElementById("status");
   const form = document.getElementById("form");
   const token = decodeURIComponent(location.hash.replace(/^#/, ""));
@@ -15,8 +21,7 @@ async function main() {
 
   const fail = (key) => {
     status.textContent = t(key);
-    status.classList.add("error");
-    status.classList.remove("muted");
+    status.className = "notice notice-error";
     status.hidden = false;
   };
   if (!token) return fail("link.invalid");
@@ -37,13 +42,24 @@ async function main() {
     go.textContent = t("link.working");
     const out = await redeem({ token }, document.getElementById("deviceName").value);
     if (out.ok) {
+      if (out.pending) {
+        // The status page asks the server what became of the request, and keeps asking.
+        location.replace("/v/unlinked.html");
+        return;
+      }
       form.hidden = true;
       status.hidden = false;
-      status.classList.remove("error");
-      status.textContent = out.pending ? t("link.pending") : t("link.done", { name: childName });
+      status.className = "muted";
+      status.textContent = t("link.done", { name: childName });
       if (!out.pending) {
         document.getElementById("next").hidden = false;
-        setTimeout(() => location.replace("/request"), REDIRECT_MS);
+        const btn = document.getElementById("installBtn");
+        const env = { standalone: isStandalone(window), isIOS: isIOSDevice(navigator) };
+        const offer = () => { btn.hidden = !installButtonAfterLink({ hasPrompt: installer.has(), ...env }); };
+        offer();
+        window.addEventListener("beforeinstallprompt", () => setTimeout(offer, 0));
+        btn.addEventListener("click", async () => { await installer.prompt(); offer(); });
+        setTimeout(() => location.replace("/"), installer.has() ? REDIRECT_MS * 4 : REDIRECT_MS);
       }
       return;
     }

@@ -1,9 +1,18 @@
 using ParentalControl.Core.Data;
+using ParentalControl.Core.Models;
 namespace ParentalControl.Core.Platform;
 
 public static class NotificationManager
 {
-    public static bool SendMessage(int sessionId, string title, string message, bool isWarning = false, int timeoutSeconds = 20, bool wait = false)
+    /// <summary>Every popup for a child goes through here: a quiet card in the Agent, the Windows message box only when the Agent cannot be reached.</summary>
+    public static bool SendMessage(int sessionId, string title, string message, bool isWarning = false, int timeoutSeconds = 20, bool wait = false, bool sticky = false) =>
+        NoticeRouter.Send(sessionId, title, message, isWarning, timeoutSeconds, wait, sticky);
+
+    /// <summary>
+    /// The Windows message box (WTSSendMessage). Only <see cref="NoticeRouter"/> calls this, and only for a notice that a logoff or lock
+    /// follows when the Agent never came for it (a check fails on any other caller).
+    /// </summary>
+    public static bool SendNative(int sessionId, string title, string message, bool isWarning = false, int timeoutSeconds = 20, bool wait = false)
     {
         try
         {
@@ -32,11 +41,21 @@ public static class NotificationManager
         }
     }
 
-    public static void SendLogonBanner(int sessionId, string username, int allowedMinutes, TimeOnly start, TimeOnly end)
+    /// <summary>
+    /// The small info card at sign-in: "Halo, Dreitama · sisa 29 menit sampai 19.19". The number is the one the widget shows
+    /// (<see cref="EffectiveRemaining"/>). Nothing for a child without a limit. Returns the text it queued, or null.
+    /// </summary>
+    public static string? SendSignInCard(int sessionId, string username, int allowanceRemainingMinutes, LimitConfig? limit, DateTime now)
     {
-        var lang = PopupText.Language();
-        SendMessage(sessionId, PopupText.Title(PopupTitle.SessionActive, lang),
-            PopupText.LogonBanner(lang, username, allowedMinutes, start, end), isWarning: false, timeoutSeconds: 20);
+        if (limit == null) return null;
+        var seconds = EffectiveRemaining.Seconds(allowanceRemainingMinutes, 0, limit, now.TimeOfDay);
+        if (seconds <= 0) return null;
+        var windowSeconds = EffectiveRemaining.WindowSeconds(limit, now.TimeOfDay);
+        // Window-limited: the end of the window itself; allowance-limited: when the allowance runs out.
+        var endsAt = seconds >= windowSeconds ? limit.ScheduleEnd : TimeOnly.FromDateTime(now.AddSeconds(seconds));
+        var text = PopupText.SignInCard(PopupText.Language(), username, seconds, endsAt);
+        SendMessage(sessionId, "", text, isWarning: false, timeoutSeconds: 6);
+        return text;
     }
 
     public static void SendWarning(int sessionId, int minutesRemaining)
@@ -47,7 +66,7 @@ public static class NotificationManager
             ["minutes"] = minutesRemaining.ToString()
         });
 
-        SendMessage(sessionId, title, msg, isWarning: true, timeoutSeconds: 30);
+        SendMessage(sessionId, title, msg, isWarning: true, timeoutSeconds: 30, sticky: minutesRemaining <= 1);
     }
 
     public static void SendCurfewWarning(int sessionId, int minutesRemaining, TimeOnly curfewTime)
@@ -59,6 +78,6 @@ public static class NotificationManager
             ["curfew_end"] = curfewTime.ToString("HH:mm")
         });
 
-        SendMessage(sessionId, title, msg, isWarning: true, timeoutSeconds: 30);
+        SendMessage(sessionId, title, msg, isWarning: true, timeoutSeconds: 30, sticky: minutesRemaining <= 1);
     }
 }

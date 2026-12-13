@@ -10,7 +10,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel Margin="0,0,16,0">
                 <TextBlock Style="{StaticResource Text.Title}" FontSize="16" Text="{DynamicResource admin.status.address}" />
-                <TextBox Text="{Binding Url, Mode=OneWay}" IsReadOnly="True" Margin="0,12,0,0" TextWrapping="Wrap"
+                <TextBox Text="{Binding Url, Mode=OneWay}" IsReadOnly="True" Margin="0,16,0,0" TextWrapping="Wrap"
                          AutomationProperties.Name="{DynamicResource admin.status.address}" />
                 <Button HorizontalAlignment="Left" Margin="0,8,0,0" Command="{Binding CopyCommand}">
                     <Button.Style>
@@ -24,7 +24,7 @@
                         </Style>
                     </Button.Style>
                 </Button>
-                <TextBlock Text="{DynamicResource admin.status.scan}" Margin="0,12,0,0">
+                <TextBlock Text="{DynamicResource admin.status.scan}" Margin="0,16,0,0">
                     <TextBlock.Style>
                         <Style TargetType="TextBlock" BasedOn="{StaticResource Text.Hint}">
                             <Style.Triggers>

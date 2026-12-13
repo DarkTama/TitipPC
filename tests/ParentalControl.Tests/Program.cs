@@ -9,7 +9,11 @@ using ParentalControl.Core.Services;
 using ParentalControl.Tests.Phase2c;
 using ParentalControl.Tests.Phase3;
 using ParentalControl.Tests.Phase4;
+using ParentalControl.Tests.Phase5;
 
+TestTemp.Init();
+TestTemp.BeforeDelete = Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools;
+// loopback-only hosts, one temp parent, cleanup at exit
 Console.WriteLine("=== Running ParentalControl Self-Checks ===");
 
 // 1. Test TOTP service
@@ -27,7 +31,7 @@ var qrBytes = TotpService.GenerateQrCodePng(uri, 4);
 Debug.Assert(qrBytes != null && qrBytes.Length > 0, "QR Code PNG bytes should not be empty");
 Debug.Assert(qrBytes[0] == 0x89 && qrBytes[1] == 0x50 && qrBytes[2] == 0x4E && qrBytes[3] == 0x47, "QR should be valid PNG");
 Console.WriteLine("✅ TOTP Service & QR Generation Verification Passed.");
-var tempDir = Path.Combine(Path.GetTempPath(), "ParentalControlTest_" + Guid.NewGuid().ToString("N"));
+var tempDir = TestTemp.NewDir("data");
 Environment.SetEnvironmentVariable("PARENTAL_CONTROL_DATA_DIR", tempDir);
 try
 {
@@ -455,14 +459,14 @@ var defaultPresets = SettingsRepository.GetPromptResponsePresets();
 Debug.Assert(defaultPresets.Count >= 3, "Default prompt presets should have at least 3 items");
 Debug.Assert(defaultPresets.Any(p => p.Contains("selesai game", StringComparison.OrdinalIgnoreCase)), "Default preset should include game finish option");
 
-var promptId1 = SessionPromptRepository.Create(testSid, "TestBrother", "Mau makan siang?", "URGENT", 1, "Sekarang|Nanti 10m");
+var promptId1 = SessionPromptRepository.Create(testSid, "TestBrother", "Mau makan siang?", "URGENT", "Sekarang|Nanti 10m");
 Debug.Assert(promptId1 > 0, "Created prompt ID should be > 0");
 
 var activePrompt = SessionPromptRepository.GetActivePrompt("TestBrother");
 Debug.Assert(activePrompt != null, "Active prompt should be found");
 Debug.Assert(activePrompt!.Id == promptId1, "Active prompt ID should match");
 Debug.Assert(activePrompt.Urgency == "URGENT", "Urgency should be URGENT");
-Debug.Assert(activePrompt.TargetDisplay == 1, "Target display should be 1");
+Debug.Assert(activePrompt.IsMendesak && activePrompt.ChatMsgId == null, "URGENT is a Mendesak made on this PC");
 Debug.Assert(activePrompt.CustomOptions == "Sekarang|Nanti 10m", "Custom options should match");
 Debug.Assert(activePrompt.Status == "PENDING", "Status should be PENDING");
 
@@ -481,7 +485,7 @@ Debug.Assert(promptAfterResolve.AnsweredAt != null, "AnsweredAt should not be nu
 Debug.Assert(SessionPromptRepository.GetActivePrompt("TestBrother") == null, "Active prompt should be null after resolve");
 
 // Test timeout resolution
-var promptId2 = SessionPromptRepository.Create(testSid, "TestBrother", "Sudah selesai tugas?", "NORMAL", -1);
+var promptId2 = SessionPromptRepository.Create(testSid, "TestBrother", "Sudah selesai tugas?", "NORMAL");
 var activePrompt2 = SessionPromptRepository.GetActivePrompt("TestBrother");
 Debug.Assert(activePrompt2 != null && activePrompt2.Id == promptId2, "Second prompt should be active");
 SessionPromptRepository.ResolvePrompt(promptId2, "TIMEOUT", null, 120);
@@ -772,7 +776,9 @@ var apiRefs = Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/P
     .Where(p => p.EndsWith(".js") || p.EndsWith(".html"))
     .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"/api/[A-Za-z0-9_/-]+").Select(m => (File: p, Route: m.Value))).ToList();
 Debug.Assert(apiRefs.Count > 0 && apiRoutes.Count > 0, "Expected API references and routes");
-foreach (var (apiFile, route) in apiRefs)
+// settings-chat-model.js names the VPS's own chat routes (/api/chat/...): the dashboard calls them same-origin
+// when it is served through the VPS, so the PC has no route for them.
+foreach (var (apiFile, route) in apiRefs.Where(r => !(r.File.EndsWith("settings-chat-model.js") && r.Route.StartsWith("/api/chat/"))))
     Debug.Assert(route.EndsWith('/') ? apiRoutes.Any(r => r.StartsWith(route)) : apiRoutes.Contains(route), $"{route} in {apiFile} has no route");
 Console.WriteLine("✅ Web API Routes Passed.");
 
@@ -784,7 +790,9 @@ foreach (var declineLang in new[] { "id", "en" })
     var webRow = Regex.Match(declineJs, @"\n  " + declineLang + @": \{(.*)\}").Groups[1].Value;
     for (var preset = 0; preset < declineKeys.Length; preset++)
     {
-        var sentence = ParentalControl.Core.Platform.PopupText.DeclineReason(declineLang, preset);
+        // The web sheet keeps {admin} where Telegram already has the admin's name.
+        var sentence = ParentalControl.Core.Platform.PopupText.DeclineReason(declineLang, preset)
+            .Replace(ParentalControl.Core.Platform.PopupText.AdminName(), "{admin}");
         Debug.Assert(webRow.Contains($"{declineKeys[preset]}: '{sentence}'"), $"Web and Telegram decline reason differ ({declineLang}): {sentence}");
     }
 }
@@ -838,6 +846,7 @@ LockStateChecks.Run();
 LeftoverChecks.Run();
 TurnChecks.Run();
 AppRankChecks.Run();
+ActivityNameChecks.Run();
 ExceptionChecks.Run();
 TurnApiChecks.Run();
 PortalChecks.Run();
@@ -846,10 +855,24 @@ VpsCoreChecks.Run();
 TunnelChecks.Run();
 IdentityChecks.Run();
 AdminSessionChecks.Run();
+ParentalControl.Tests.Phase5.LoopbackChecks.Run();
 LinkChecks.Run();
 QueueApplyChecks.Run();
-EndToEndChecks.Run();
+ParentalControl.Tests.Phase4.EndToEndChecks.Run();
+ParentalControl.Tests.Phase5.EndToEndChecks.Run();
 GuardChecks4.Run();
+AllowanceChecks.Run();
+ChatBridgeChecks.Run();
+ChatAlertChecks.Run();
+NoticeChecks.Run();
+ParentalControl.Tests.Phase5.AdminNameChecks.Run();
+EnforcementChecks.Run();
+VpsMonitorChecks.Run();
+PortalIdentityChecks.Run();
+PcSessionChecks.Run();
+ParentalControl.Tests.Phase5.VpsDeclineChecks.Run();
+GuardChecks5.Run();
+ServiceDiChecks.Run();
 
 // Cleanup test user
 UserRepository.DeleteBySid(testSid);
@@ -861,14 +884,7 @@ ScheduleRepository.DeleteForUser(user.Id);
 }
 finally
 {
-    try
-    {
-        if (Directory.Exists(tempDir))
-        {
-            Directory.Delete(tempDir, true);
-        }
-    }
-    catch { }
+    TestTemp.Delete(tempDir);
 }
 
 // ---- Test helpers (file-based checks) ----

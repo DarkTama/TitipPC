@@ -34,6 +34,11 @@ public partial class WidgetWindow : Window
     private bool _savedUserCollapsed;
     private bool _isPulsing;
     private double _toastShift;
+    private int _unreadCount;
+
+    public Action? OnOpenRequest { get; set; }
+    public Action? OnOpenChat { get; set; }
+    public Action? OnOpenLink { get; set; }
 
     public WidgetWindow()
     {
@@ -152,6 +157,31 @@ public partial class WidgetWindow : Window
         });
     }
 
+    /// <summary>
+    /// The "Hubungkan HP" button while the child is not linked and the mode is Required or Ingatkan, plus in Required mode the
+    /// free minutes left. At 0 the cover is already showing, so the line goes.
+    /// </summary>
+    public void UpdateLink(LinkDto? link)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            var show = link is { linked: false, connected: true, mode: "required" or "remind" };
+            var left = link is { mode: "required" } ? Math.Max(0, link.freeMinutes - link.usedMinutes) : 0;
+            var showLeft = show && left > 0;
+            var before = ExpandedPanel.ActualHeight;
+            LinkPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            LinkLeftText.Visibility = showLeft ? Visibility.Visible : Visibility.Collapsed;
+            if (showLeft) LinkLeftText.Text = L.T("agent.widget.link_left", left);
+            // One primary action per view: while the link button is shown, "request time" steps back.
+            RequestBtn.SetResourceReference(StyleProperty, show ? "Btn.Secondary" : "Btn.Primary");
+
+            var bottom = _settings.CornerDock is CornerPreset.BottomLeft or CornerPreset.BottomRight;
+            if (!_isFullscreenActive || _isCollapsed || !bottom) return;
+            UpdateLayout();
+            Top -= ExpandedPanel.ActualHeight - before;
+        });
+    }
+
     public void ShowDeclineToast(string reason, DateTime time)
     {
         Dispatcher.Invoke(() =>
@@ -160,11 +190,37 @@ public partial class WidgetWindow : Window
                 DeclineReasonText.SetResourceReference(TextBlock.TextProperty, "agent.widget.declined_default");
             else
                 DeclineReasonText.Text = reason;
-            DeclineTimeText.Text = $"{time:HH:mm:ss}";
+            DeclineTimeText.Text = L.Time(time);
+            LimitDeclineReason();
             SetToastVisible(true);
             _toastTimer.Stop();
             _toastTimer.Start();
         });
+    }
+
+    private const double ReasonLines = 4, ReasonLineHeight = 16;
+
+    /// <summary>
+    /// The reason shows four lines and then an ellipsis. When it does not fit, "Baca selengkapnya" appears; it opens the whole
+    /// text and keeps the toast up (the child is reading it).
+    /// </summary>
+    private void LimitDeclineReason()
+    {
+        DeclineReasonText.MaxHeight = double.PositiveInfinity;
+        DeclineReasonText.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        DeclineReasonText.LineHeight = ReasonLineHeight;
+        // The toast is 240 wide: 1.5 px border and 12 + 4 px padding on both sides, 8 px right margin of the text.
+        DeclineReasonText.Measure(new System.Windows.Size(240 - 3 - 16 - 8, double.PositiveInfinity));
+        var cut = DeclineReasonText.DesiredSize.Height > ReasonLines * ReasonLineHeight + 0.5;
+        DeclineReasonText.MaxHeight = cut ? ReasonLines * ReasonLineHeight : double.PositiveInfinity;
+        DeclineMoreBtn.Visibility = cut ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void DeclineMore_Click(object sender, RoutedEventArgs e)
+    {
+        _toastTimer.Stop();
+        DeclineReasonText.MaxHeight = double.PositiveInfinity;
+        DeclineMoreBtn.Visibility = Visibility.Collapsed;
     }
 
     private void CloseToast_Click(object sender, RoutedEventArgs e)
@@ -234,7 +290,7 @@ public partial class WidgetWindow : Window
         var line = almostOut ? "--warning" : "--line";
         var time = almostOut || _isLocked ? "--warning" : "--info";
 
-        foreach (var panel in new[] { ExpandedPanel, CollapsedPanel })
+        foreach (var panel in new[] { ExpandedPanel, PillBorder })
         {
             panel.SetResourceReference(Border.BackgroundProperty, fill);
             panel.SetResourceReference(Border.BorderBrushProperty, line);
@@ -327,7 +383,7 @@ public partial class WidgetWindow : Window
         ClearToastShift();
         var w = _isCollapsed ? PillWidth : FullWidth;
         UpdateLayout(); // the expanded height follows its content
-        var h = _isCollapsed ? 36 : ExpandedPanel.ActualHeight;
+        var h = _isCollapsed ? CollapsedPanel.Height : ExpandedPanel.ActualHeight;
 
         switch (corner)
         {
@@ -451,7 +507,37 @@ public partial class WidgetWindow : Window
 
     private void RequestBtn_Click(object sender, RoutedEventArgs e)
     {
-        ServiceUrl.OpenRequestPage();
+        if (OnOpenRequest != null) OnOpenRequest();
+        else ServiceUrl.OpenRequestPage();
+    }
+
+    private void LinkBtn_Click(object sender, RoutedEventArgs e)
+    {
+        OnOpenLink?.Invoke();
+    }
+
+    private void ChatBtn_Click(object sender, RoutedEventArgs e)
+    {
+        OnOpenChat?.Invoke();
+    }
+
+    public void SetUnread(int count)
+    {
+        Dispatcher.Invoke(() =>
+        {
+            _unreadCount = Math.Max(0, count);
+            var vis = _unreadCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ChatUnreadDot.Visibility = vis;
+            MiniUnreadDot.Visibility = vis;
+            RefreshUnreadTooltip();
+        });
+    }
+
+    public void RefreshUnreadTooltip()
+    {
+        var tip = _unreadCount > 0 ? L.T("agent.chat.unread_tip", _unreadCount) : null;
+        ChatBtn.ToolTip = tip;
+        CollapsedPanel.ToolTip = tip;
     }
 
     protected override void OnClosing(CancelEventArgs e)

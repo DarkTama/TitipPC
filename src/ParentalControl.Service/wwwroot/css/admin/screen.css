@@ -17,16 +17,16 @@
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   padding: 16px; box-sizing: border-box; text-align: center; font-size: 14px;
 }
-.screen-caption { margin: 0; font-size: 13px; }
+.screen-caption { margin: 0; font-size: 14px; }
 
-.screen-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.screen-actions .btn { min-width: 0; padding: 0 10px; }
+.screen-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.screen-actions .btn { min-width: 0; padding: 0 12px; }
 
-.screen-history-title { margin: 0; font-size: 15px; }
+.screen-history-title { margin: 0; font-size: 16px; }
 .screen-thumbs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-width: 0; }
 .screen-thumb {
   display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; box-sizing: border-box;
-  border: 1px solid var(--line); border-radius: 10px; background-color: var(--surface); color: var(--fg-muted);
+  border: 1px solid var(--line-strong); border-radius: 10px; background-color: var(--surface); color: var(--fg-muted);
   font-size: 12px; touch-action: manipulation;
 }
 .screen-thumb[aria-pressed="true"] { border-color: var(--accent); }

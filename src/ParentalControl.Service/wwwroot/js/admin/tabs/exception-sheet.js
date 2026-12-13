@@ -3,6 +3,7 @@
 import { t, tn } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
 import { openSheet } from '/assets/js/components/sheet.js';
+import { formatTime } from '/assets/js/components/datetime.js';
 import { dateLabel } from '/assets/js/components/date-label.js';
 import { store } from '/assets/js/admin/store.js';
 import { api } from '/assets/js/admin/api.js';
@@ -34,8 +35,17 @@ function valueFields(values) {
     { type: 'number', inputmode: 'numeric', min: 1, max: 1440, step: 1, value: values.dailyMinutes });
   const start = field(t('admin.editor.from'), { type: 'time', value: values.scheduleStart });
   const end = field(t('admin.editor.until'), { type: 'time', value: values.scheduleEnd });
+  // "Sampai 20.00, 180 menit": what the three fields add up to, so no field has to be guessed.
+  const summary = el('p', { class: 'hint sched-summary', 'aria-live': 'polite' });
+  const refreshSummary = () => {
+    const n = Number(minutes.input.value);
+    summary.textContent = minutes.input.value.trim() !== '' && Number.isInteger(n) && start.input.value && end.input.value
+      ? t('admin.editor.summary', { from: formatTime(start.input.value), to: formatTime(end.input.value), minutes: n }) : '';
+  };
+  for (const f of [minutes, start, end]) f.input.addEventListener('input', refreshSummary);
+  refreshSummary();
   return {
-    node: el('div', { class: 'sched-fields' }, minutes.node, start.node, end.node),
+    node: el('div', { class: 'stack' }, el('div', { class: 'sched-fields' }, minutes.node, start.node, end.node), summary),
     read: () => ({
       dailyMinutes: minutes.input.value.trim() === '' ? NaN : Number(minutes.input.value),
       scheduleStart: start.input.value,
@@ -45,6 +55,7 @@ function valueFields(values) {
       minutes.input.value = next.dailyMinutes;
       start.input.value = next.scheduleStart;
       end.input.value = next.scheduleEnd;
+      refreshSummary();
     }
   };
 }

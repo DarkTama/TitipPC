@@ -35,34 +35,37 @@ public static class VpsEndpoints
             await RelayWithId(ctx, checkAuth, rpc, "devices.revoke"));
         app.MapPost("/api/admin/devices/approve", async Task<IResult> (HttpContext ctx) =>
             await RelayWithId(ctx, checkAuth, rpc, "devices.approve"));
+        // "Tolak" on the Beranda: the reason (optional, 200 characters at most) is shown on the phone's status screen.
+        app.MapPost("/api/admin/devices/decline", async Task<IResult> (HttpContext ctx) =>
+            await RelayWithId(ctx, checkAuth, rpc, "devices.decline", withReason: true));
         app.MapGet("/api/admin/passkeys", async Task<IResult> (HttpContext ctx) => await Relay(ctx, checkAuth, rpc, "passkeys.list", null));
         app.MapPost("/api/admin/passkeys/remove", async Task<IResult> (HttpContext ctx) =>
             await RelayWithId(ctx, checkAuth, rpc, "passkeys.remove"));
         app.MapPost("/api/admin/passkeys/enroll", async Task<IResult> (HttpContext ctx) => await Relay(ctx, checkAuth, rpc, "enroll.create", null));
     }
 
-    /// <summary>Phones linked in the last three days, for the Beranda strip "HP baru terhubung ke akun X".</summary>
-    public static IReadOnlyList<object> NewDevices(DateTime now) =>
-        EventRepository.GetEvents(now.AddDays(-3), now.AddMinutes(1))
-            .Where(e => e.EventType == ParentalControl.Core.Models.EventType.DEVICE_LINKED)
-            .OrderByDescending(e => e.Timestamp)
-            .Take(10)
-            .Select(e => (object)new { child = UserRepository.GetBySid(e.UserSid)?.Username ?? "", childSid = e.UserSid, device = e.Details, at = e.Timestamp })
-            .ToList();
-
-    private static async Task<IResult> RelayWithId(HttpContext ctx, Func<HttpContext, bool> checkAuth, Func<ITunnelRpc?> rpc, string op)
+    private static async Task<IResult> RelayWithId(HttpContext ctx, Func<HttpContext, bool> checkAuth, Func<ITunnelRpc?> rpc, string op, bool withReason = false)
     {
         if (!checkAuth(ctx)) return Results.Unauthorized();
         string? id = null;
+        var reason = "";
         try
         {
             using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted);
             if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("id", out var p) && p.ValueKind == JsonValueKind.String)
                 id = p.GetString();
+            if (withReason && doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("reason", out var r) && r.ValueKind == JsonValueKind.String)
+                reason = r.GetString() ?? "";
         }
         catch (JsonException) { }
         if (string.IsNullOrWhiteSpace(id) || id.Length > 200)
             return Results.Json(new { code = "bad_args" }, statusCode: StatusCodes.Status400BadRequest);
+        if (withReason)
+        {
+            reason = reason.Trim();
+            if (reason.Length > 200) reason = reason[..200].Trim();
+            return await Relay(ctx, checkAuth, rpc, op, new { id, reason });
+        }
         return await Relay(ctx, checkAuth, rpc, op, new { id });
     }
 

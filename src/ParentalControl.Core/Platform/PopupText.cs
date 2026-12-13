@@ -28,6 +28,13 @@ public static class PopupText
 
     public static string Language() => SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id");
 
+    /// <summary>The admin's own name, as the child should read it; "admin" while none is set or the settings cannot be read.</summary>
+    public static string AdminName()
+    {
+        try { return SettingsRepository.GetAdminName(); }
+        catch { return "admin"; }
+    }
+
     private static string Pick(string lang, string id, string en) => lang == "en" ? en : id;
 
     public static string Title(PopupTitle title, string lang) => "Parental Control — " + title switch
@@ -45,18 +52,23 @@ public static class PopupText
         _ => Pick(lang, "Permintaan Ditolak", "Request Declined")
     };
 
-    public static string LogonBanner(string lang, string username, int allowedMinutes, TimeOnly start, TimeOnly end)
+    /// <summary>
+    /// The one line of the sign-in card: "Halo, Dreitama · sisa 29 menit sampai 19.19".
+    /// <paramref name="seconds"/> is the effective remaining time (<see cref="Models.EffectiveRemaining"/>), <paramref name="endsAt"/> when it runs out.
+    /// </summary>
+    public static string SignInCard(string lang, string username, int seconds, TimeOnly endsAt)
     {
-        var hours = allowedMinutes / 60;
-        var mins = allowedMinutes % 60;
-        var time = hours > 0
-            ? Pick(lang, $"{hours} jam {mins} menit", $"{hours} h {mins} min")
-            : Pick(lang, $"{mins} menit", $"{mins} min");
-        var window = $"{start:HH:mm} – {end:HH:mm}";
-
-        return Pick(lang,
-            $"Halo, {username}!\n\n• Jatah Waktu Layar Hari Ini: {time}\n• Jam Yang Diizinkan: {window}\n\nAnda akan menerima peringatan otomatis sebelum waktu sesi habis.",
-            $"Hello, {username}!\n\n• Screen time today: {time}\n• Allowed hours: {window}\n\nYou will get a warning before your time runs out.");
+        var minutes = seconds / 60;
+        var hours = minutes / 60;
+        var mins = minutes % 60;
+        var time = minutes < 1
+            ? Pick(lang, "kurang dari 1 menit", "under 1 min")
+            : hours > 0
+                ? (mins == 0 ? Pick(lang, $"{hours} jam", $"{hours} h") : Pick(lang, $"{hours} jam {mins} menit", $"{hours} h {mins} min"))
+                : Pick(lang, $"{mins} menit", $"{mins} min");
+        return lang == "en"
+            ? $"Hi, {username} · {time} left, until {endsAt.ToString("HH:mm", CultureInfo.InvariantCulture)}"
+            : $"Halo, {username} · sisa {time} sampai {endsAt.ToString("HH.mm", CultureInfo.InvariantCulture)}";
     }
 
     public static string LockCountdown(string lang, string message, int seconds) =>
@@ -73,15 +85,15 @@ public static class PopupText
 
     public static string ExtraTimeApproved(string lang, int minutes, string untilText) => Pick(lang,
         $"Kabar baik! Administrator telah menyetujui tambahan waktu layar sebesar +{minutes} menit untuk hari ini{untilText}.",
-        $"Good news! Your parent approved +{minutes} minutes of extra time for today{Until(untilText, lang)}.");
+        $"Good news! {AdminName()} approved +{minutes} minutes of extra time for today{Until(untilText, lang)}.");
 
     public static string ScheduleApproved(string lang, DateOnly date, int minutes, TimeOnly start, TimeOnly end) => Pick(lang,
-        $"Jadwal khusus untuk tanggal {date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} ({minutes}m, {start:HH:mm}–{end:HH:mm}) telah disetujui orang tua.",
-        $"Your parent approved a special schedule for {date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)} ({minutes}m, {start:HH:mm}–{end:HH:mm}).");
+        $"Jadwal khusus untuk tanggal {date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} ({minutes}m, {start:HH:mm}–{end:HH:mm}) telah disetujui {AdminName()}.",
+        $"{AdminName()} approved a special schedule for {date.ToString("d MMM yyyy", CultureInfo.InvariantCulture)} ({minutes}m, {start:HH:mm}–{end:HH:mm}).");
 
     public static string WeeklyScheduleApproved(string lang, DayOfWeek day, int minutes, TimeOnly start, TimeOnly end) => Pick(lang,
-        $"Jadwal mingguan hari {IndonesianDays[(int)day]} ({minutes}m, {start:HH:mm}–{end:HH:mm}) telah diperbarui permanen oleh orang tua.",
-        $"Your parent updated the weekly schedule for {day} ({minutes}m, {start:HH:mm}–{end:HH:mm}).");
+        $"Jadwal mingguan hari {IndonesianDays[(int)day]} ({minutes}m, {start:HH:mm}–{end:HH:mm}) telah diperbarui permanen oleh {AdminName()}.",
+        $"{AdminName()} updated the weekly schedule for {day} ({minutes}m, {start:HH:mm}–{end:HH:mm}).");
 
     /// <summary>
     /// The preset decline reasons: 1 homework, 2 bedtime, 3 meal, 4 broken rule, anything else no reason.
@@ -93,7 +105,7 @@ public static class PopupText
         2 => Pick(lang, "Sudah waktunya tidur/istirahat.", "It is time to sleep and rest."),
         3 => Pick(lang, "Waktunya makan bersama keluarga.", "It is time for a family meal."),
         4 => Pick(lang, "Waktu bermain dibatasi karena melanggar aturan.", "Play time is limited because a rule was broken."),
-        _ => Pick(lang, "Permintaan ditolak oleh orang tua.", "Your parent declined the request.")
+        _ => Pick(lang, $"Permintaan ditolak oleh {AdminName()}.", $"{AdminName()} declined the request.")
     };
 
     /// <summary>Shown to the holder one minute before the screen locks for the other child.</summary>
@@ -108,6 +120,6 @@ public static class PopupText
 
     /// <summary><paramref name="reason"/> is shown as typed.</summary>
     public static string RequestDeclined(string lang, string? reason) => reason == null
-        ? Pick(lang, "Permintaan tambahan waktu layar Anda ditolak oleh administrator.", "Your parent declined your request for extra time.")
+        ? Pick(lang, "Permintaan tambahan waktu layar Anda ditolak oleh administrator.", $"{AdminName()} declined your request for extra time.")
         : Pick(lang, $"Permintaan Anda ditolak: \"{reason}\"", $"Your request was declined: \"{reason}\"");
 }

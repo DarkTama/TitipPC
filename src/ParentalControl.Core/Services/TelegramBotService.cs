@@ -22,7 +22,7 @@ public sealed class TelegramBotService
 
     public static Func<string, Task<ScreenCaptureRecord?>>? OnCaptureRequested { get; set; }
     public static Func<Task<string>>? OnStatusRequested { get; set; }
-    public static Func<string, string, string, int, string?, Task<(bool success, string message)>>? OnPromptDispatchRequested { get; set; }
+    public static Func<string, string, string, string?, Task<(bool success, string message)>>? OnPromptDispatchRequested { get; set; }
     public static Func<int, Task<bool>>? OnLockSessionRequested { get; set; }
     public static Func<string, int, Task<bool>>? OnGrantBonusMinutesRequested { get; set; }
     public static Func<Task<List<(int sessionId, string username, string sid)>>>? OnGetActiveSessionsRequested { get; set; }
@@ -240,7 +240,7 @@ public sealed class TelegramBotService
             {
                 await AnswerCallbackQueryAsync(botToken, callbackId, "Akses administrator diverifikasi.");
                 await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                    $"✅ *Login Administrator Diverifikasi oleh Orang Tua*\n"
+                    $"✅ *Login Administrator Kamu Diverifikasi*\n"
                     + $"Waktu verifikasi: `{DateTime.Now:HH:mm:ss}`\n"
                     + $"Sesi pada workstation `{Environment.MachineName}` telah dikonfirmasi aman.");
             }
@@ -307,7 +307,7 @@ public sealed class TelegramBotService
                     await AnswerCallbackQueryAsync(botToken, callbackId, "Workstation dikunci!");
                     var origText = messageNode?["text"]?.ToString() ?? "";
                     await EditMessageTextAsync(botToken, configuredChatId, messageId,
-                        origText + $"\n\n🔒 *Sesi komputer berhasil dikunci oleh orang tua.*");
+                        origText + $"\n\n🔒 *Sesi komputer berhasil kamu kunci.*");
                 }
                 else
                 {
@@ -754,17 +754,17 @@ public sealed class TelegramBotService
             return;
         }
 
-        var (success, errMsg) = await OnPromptDispatchRequested(targetUser, body, urgency, -1, customOptions);
+        var (success, errMsg) = await OnPromptDispatchRequested(targetUser, body, urgency, customOptions);
         if (success)
         {
             var optStr = !string.IsNullOrEmpty(customOptions) ? $"\n• Pilihan khusus: `{customOptions}`" : "";
-            var urgStr = urgency == "URGENT" ? "🚨 Mendesak" : "Biasa";
+            var urgStr = urgency == "URGENT" ? "🚨 Mendesak" : "Penting";
             await SendTextMessageAsync(chatId,
                 $"💬 *Pesan Terkirim ke `{EscapeMarkdown(targetUser)}`*\n"
                 + $"━━━━━━━━━━━━━━━━━━━━\n"
                 + $"• *Pesan:* _{EscapeMarkdown(body)}_\n"
                 + $"• *Prioritas:* {urgStr}{optStr}\n"
-                + $"• *Batas Waktu Respon:* 120 detik\n\n"
+                + $"• *Batas Waktu Respon:* {(urgency == "URGENT" ? "tanpa batas (1 jam jika anak belum masuk)" : "60 detik")}\n\n"
                 + $"_Menunggu respon dari komputer pengguna..._");
         }
         else
@@ -1164,20 +1164,22 @@ public sealed class TelegramBotService
         var lang = SettingsRepository.Get(SettingsRepository.KeyLanguagePreset, "id");
         var isYes = string.Equals(prompt.Response, "YES", StringComparison.OrdinalIgnoreCase);
         var isTimeout = string.Equals(prompt.Response, "TIMEOUT", StringComparison.OrdinalIgnoreCase);
+        // A Mendesak answered from the answer buttons or typed text: the answer itself is the response.
+        var isAnswer = string.Equals(prompt.Response, "ANSWER", StringComparison.OrdinalIgnoreCase);
         var durationStr = lang == "en" ? $"{prompt.TurnaroundSeconds} seconds" : $"{prompt.TurnaroundSeconds} detik";
 
         string text;
         if (lang == "en")
         {
-            var statusIcon = isYes ? "✅" : (isTimeout ? "⏳" : "❌");
-            var respText = isYes ? "Yes / Acknowledged" : (isTimeout ? "Timed Out (No Response)" : "No / Declined");
+            var statusIcon = isYes || isAnswer ? "✅" : (isTimeout ? "⏳" : "❌");
+            var respText = isYes ? "Yes / Acknowledged" : isAnswer ? EscapeMarkdown(prompt.ResponseReason ?? "") : (isTimeout ? "Timed Out (No Response)" : "No / Declined");
             text = $"💬 *Notification: User Responded to Prompt*\n"
                  + $"━━━━━━━━━━━━━━━━━━━━\n"
                  + $"• *User:* `{EscapeMarkdown(prompt.Username)}`\n"
                  + $"• *Prompt:* _{EscapeMarkdown(prompt.Message)}_\n"
                  + $"• *Response:* {statusIcon} *{respText}*\n";
 
-            if (!isYes && !isTimeout && !string.IsNullOrWhiteSpace(prompt.ResponseReason))
+            if (!isYes && !isTimeout && !isAnswer && !string.IsNullOrWhiteSpace(prompt.ResponseReason))
             {
                 text += $"• *Reason:* _{EscapeMarkdown(prompt.ResponseReason)}_\n";
             }
@@ -1186,15 +1188,15 @@ public sealed class TelegramBotService
         }
         else
         {
-            var statusIcon = isYes ? "✅" : (isTimeout ? "⏳" : "❌");
-            var respText = isYes ? "Ya / Siap" : (isTimeout ? "Waktu Habis (Tidak Ada Respon)" : "Tidak");
+            var statusIcon = isYes || isAnswer ? "✅" : (isTimeout ? "⏳" : "❌");
+            var respText = isYes ? "Ya / Siap" : isAnswer ? EscapeMarkdown(prompt.ResponseReason ?? "") : (isTimeout ? "Waktu Habis (Tidak Ada Respon)" : "Tidak");
             text = $"💬 *Pemberitahuan: Respon Pesan Pengguna*\n"
                  + $"━━━━━━━━━━━━━━━━━━━━\n"
                  + $"• *Pengguna:* `{EscapeMarkdown(prompt.Username)}`\n"
                  + $"• *Pesan:* _{EscapeMarkdown(prompt.Message)}_\n"
                  + $"• *Jawaban:* {statusIcon} *{respText}*\n";
 
-            if (!isYes && !isTimeout && !string.IsNullOrWhiteSpace(prompt.ResponseReason))
+            if (!isYes && !isTimeout && !isAnswer && !string.IsNullOrWhiteSpace(prompt.ResponseReason))
             {
                 text += $"• *Alasan:* _{EscapeMarkdown(prompt.ResponseReason)}_\n";
             }

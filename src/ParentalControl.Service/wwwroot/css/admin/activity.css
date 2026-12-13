@@ -1,6 +1,6 @@
 /* Styles for the activity view. Colours come from tokens.css only; charts use --info. */
 
-.act-filters { gap: 10px; }
+.act-filters { gap: 12px; }
 .act-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .act-filters .field { max-width: 240px; }
 /* Child names are one pill each; a very long one is cut, with the full name in its title. */
@@ -9,14 +9,14 @@
 }
 
 .act-total { display: flex; flex-direction: column; gap: 4px; }
-.act-label { margin: 0; font-size: 13px; }
+.act-label { margin: 0; font-size: 14px; }
 .act-total-value { margin: 0; color: var(--fg-strong); font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-.act-card-title { margin: 0 0 12px; color: var(--fg-strong); font-size: 15px; font-weight: 600; }
+.act-card-title { margin: 0 0 12px; color: var(--fg-strong); font-size: 16px; font-weight: 600; }
 
 /* Timeline: 24 columns, each a button so it is focusable. The column is the hit target. */
 .act-cols {
-  display: flex; align-items: stretch; gap: 2px;
+  display: flex; align-items: stretch; gap: 4px;
   height: 120px; border-bottom: 1px solid var(--line);
 }
 .act-col {
@@ -35,12 +35,12 @@
   .act-col:hover .act-bar { opacity: .85; }
 }
 
-.act-hours { display: flex; gap: 2px; margin-top: 6px; }
+.act-hours { display: flex; gap: 4px; margin-top: 8px; }
 .act-hours span {
   flex: 1 1 0; min-width: 0; max-width: 24px;
-  color: var(--fg-muted); font-size: 11px; white-space: nowrap;
+  color: var(--fg-muted); font-size: 12px; white-space: nowrap;
 }
-.act-readout { min-height: 22px; margin: 10px 0 0; color: var(--fg); font-size: 14px; }
+.act-readout { min-height: 22px; margin: 12px 0 0; color: var(--fg); font-size: 14px; }
 
 /* Top apps: one row per process, bar relative to the first row. */
 .act-apps { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
@@ -50,14 +50,14 @@
   min-width: 0; overflow: hidden; color: var(--fg-strong); font-size: 14px; font-weight: 600;
   text-overflow: ellipsis; white-space: nowrap;
 }
-.act-app-min { flex-shrink: 0; color: var(--fg); font-size: 13px; font-variant-numeric: tabular-nums; }
+.act-app-min { flex-shrink: 0; color: var(--fg); font-size: 14px; font-variant-numeric: tabular-nums; }
 .act-app-meta {
   min-width: 0; overflow: hidden; color: var(--fg-muted); font-size: 12px;
   text-overflow: ellipsis; white-space: nowrap;
 }
 .act-app-foot { min-width: 0; color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
-.act-apps-period { margin-bottom: 14px; }
-.act-apps-note { margin: 14px 0 0; }
+.act-apps-period { margin-bottom: 12px; }
+.act-apps-note { margin: 12px 0 0; }
 .act-app-track {
   display: block; height: 8px; border-radius: 4px; background-color: var(--raised); overflow: hidden;
 }
@@ -66,10 +66,36 @@
 }
 
 /* All events of the day: time column, label, then the stored detail text. */
-.act-events { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.act-events { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .act-event { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-.act-event-time { flex-shrink: 0; width: 44px; color: var(--fg-muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-.act-event-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.act-event-time { flex-shrink: 0; width: 44px; color: var(--fg-muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.act-event-main { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
 .act-event-text { color: var(--fg); font-size: 14px; overflow-wrap: anywhere; }
 .act-event-detail { color: var(--fg-muted); font-size: 12px; overflow-wrap: anywhere; }
-.act-events-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.act-events-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+
+/* The process name under the app's display name: small secondary text. */
+.act-app-proc { min-width: 0; overflow: hidden; color: var(--fg-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ═══ Two panels from 1200 px (TWO_PANEL_MIN in activity-model.js): apps on the left, events on the right ═══ */
+.act-panes { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.act-pane { min-width: 0; }
+.act-pane-title { display: none; }
+.act-events-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (min-width: 1200px) {
+  /* The content column uses the whole width of a wide screen, like the schedule tab. */
+  .app-content:has(.act-view) { max-width: none; }
+  .act-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .act-pane-title { display: block; margin: 0; color: var(--fg-strong); font-size: 18px; font-weight: 600; }
+  /* The timeline fills the full-width card instead of huddling at its left edge. */
+  .act-col, .act-hours span { max-width: none; }
+  .act-pane-events {
+    position: sticky; top: 24px; display: flex; flex-direction: column; gap: 12px;
+    height: calc(100vh - 48px); height: calc(100dvh - 48px);
+  }
+  /* No apps pane (an empty day): the events take the whole width instead of leaving the right half empty. */
+  .act-pane-apps[hidden] + .act-pane-events { grid-column: 1 / -1; }
+  .act-events-slot, .act-events-card { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+  .act-events-scroll { flex: 1; min-height: 0; padding-right: 8px; overflow-y: auto; overscroll-behavior: contain; }
+  .act-events-foot { flex-shrink: 0; }
+}

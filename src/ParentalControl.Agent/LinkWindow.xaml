@@ -17,10 +17,12 @@
             <StackPanel>
                 <TextBlock Style="{DynamicResource Text.Title}" Margin="0,0,0,8"
                            Text="{DynamicResource agent.link.title}" />
-                <TextBlock x:Name="HintText" Style="{DynamicResource Text.Body}" Margin="0,0,0,14" />
+                <TextBlock x:Name="HintText" Style="{DynamicResource Text.Body}" Margin="0,0,0,16" />
+                <TextBlock x:Name="NoteText" Style="{DynamicResource Text.Label}" Margin="0,-8,0,16" Visibility="Collapsed"
+                           Text="{DynamicResource agent.link.required_note}" />
 
                 <!-- The code is drawn black on white inside its own quiet zone, in both themes, so cameras can read it. -->
-                <Border x:Name="QrFrame" Width="282" Height="282" HorizontalAlignment="Center" Margin="0,0,0,14"
+                <Border x:Name="QrFrame" Width="282" Height="282" HorizontalAlignment="Center" Margin="0,0,0,16"
                         BorderBrush="{DynamicResource --line}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
                     <Grid>
                         <Image x:Name="QrImage" Width="280" Height="280" Stretch="Uniform"
@@ -31,21 +33,34 @@
                     </Grid>
                 </Border>
 
-                <StackPanel x:Name="CodePanel" Visibility="Collapsed" Margin="0,0,0,14">
-                    <TextBlock Style="{DynamicResource Text.Hint}" TextAlignment="Center"
-                               Text="{DynamicResource agent.link.code_label}" />
-                    <TextBlock x:Name="CodeText" Style="{DynamicResource Text.Title}" FontSize="30" TextAlignment="Center"
-                               Typography.NumeralAlignment="Tabular" Margin="0,2,0,0" />
+                <!-- A problem (not paired, VPS offline, ...): an icon, what is wrong and who can fix it. No empty QR box. -->
+                <StackPanel x:Name="ErrorPanel" Visibility="Collapsed" HorizontalAlignment="Center" MaxWidth="352" Margin="0,8,0,16">
+                    <Path Width="32" Height="32" Stretch="Uniform" HorizontalAlignment="Center" Stroke="{DynamicResource --warning}"
+                          StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          Data="M3,12 A9,9 0 1 0 21,12 A9,9 0 1 0 3,12 M12,7 V13 M12,16.5 V17" />
+                    <TextBlock Style="{DynamicResource Text.Label}" FontSize="16" TextAlignment="Center" Margin="0,16,0,8"
+                               Foreground="{DynamicResource --fg-strong}" Text="{DynamicResource agent.link.err_title}" />
+                    <TextBlock x:Name="ErrorText" Style="{DynamicResource Text.Body}" TextAlignment="Center" />
                 </StackPanel>
 
-                <TextBlock x:Name="StatusText" Style="{DynamicResource Text.Label}" FontSize="15" TextAlignment="Center"
+                <StackPanel x:Name="CodePanel" Visibility="Collapsed" Margin="0,0,0,16">
+                    <TextBlock Style="{DynamicResource Text.Hint}" TextAlignment="Center"
+                               Text="{DynamicResource agent.link.code_label}" />
+                    <TextBlock x:Name="CodeText" Style="{DynamicResource Text.Title}" FontSize="28" TextAlignment="Center"
+                               Typography.NumeralAlignment="Tabular" Margin="0,4,0,0" />
+                </StackPanel>
+
+                <TextBlock x:Name="StatusText" Style="{DynamicResource Text.Label}" FontSize="16" TextAlignment="Center"
                            Foreground="{DynamicResource --fg-strong}" />
                 <TextBlock x:Name="DetailText" Style="{DynamicResource Text.Hint}" TextAlignment="Center"
-                           Typography.NumeralAlignment="Tabular" Margin="0,2,0,16" />
+                           Typography.NumeralAlignment="Tabular" Margin="0,8,0,16" />
 
-                <Button x:Name="RegenerateButton" Style="{StaticResource Btn.Primary}" MinHeight="44" Margin="0,0,0,8"
+                <Button x:Name="RegenerateButton" Style="{StaticResource Btn.Primary}" Margin="0,0,0,8"
                         Visibility="Collapsed" Content="{DynamicResource agent.link.regenerate}" Click="Regenerate_Click" />
-                <Button x:Name="CloseButton" Style="{StaticResource Btn.Secondary}" MinHeight="44"
+                <Button x:Name="LaterButton" Style="{StaticResource Btn.Secondary}" Margin="0,0,0,8"
+                        Visibility="Collapsed" Content="{DynamicResource agent.link.later}" Click="Later_Click" />
+                <!-- Tertiary: the primary action (a new code) or the QR itself is what the child should look at. -->
+                <Button x:Name="CloseButton" Style="{StaticResource Btn.Ghost}"
                         Content="{DynamicResource agent.link.close}" Click="Close_Click" />
             </StackPanel>
         </Border>

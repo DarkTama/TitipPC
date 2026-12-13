@@ -1,7 +1,7 @@
 /* Styles for the schedule view and its editor page. Colours come from tokens.css only. */
 
 .sched-view { width: 100%; max-width: 640px; }
-.sched-heading { margin: 0; font-size: 15px; font-weight: 600; }
+.sched-heading { margin: 0; font-size: 16px; font-weight: 600; }
 .sched-list { margin: 0; padding: 0; list-style: none; }
 
 /* ═══ Tab ═══ */
@@ -10,11 +10,11 @@
 .sched-pill span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .sched-week { padding: 0; overflow: hidden; }
-.sched-week .sched-heading { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.sched-week .sched-heading { padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .sched-pager { display: flex; justify-content: space-between; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 .sched-date {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
-  width: 100%; min-height: 56px; padding: 10px 16px;
+  width: 100%; min-height: 56px; padding: 12px 16px;
   border: 0; background: transparent; color: var(--fg); font-size: 14px; text-align: left;
   touch-action: manipulation;
 }
@@ -27,17 +27,17 @@
 .sched-date.is-exception .sched-week-tag { color: var(--warning); }
 .sched-week-day { display: flex; flex-direction: column; }
 .sched-week-name { color: var(--fg-strong); font-weight: 600; }
-.sched-week-tag { color: var(--fg-strong); font-size: 11px; font-weight: 600; }
+.sched-week-tag { color: var(--fg-strong); font-size: 12px; font-weight: 600; }
 .sched-week-value { font-variant-numeric: tabular-nums; }
 
 .sched-exceptions { display: flex; flex-direction: column; gap: 8px; }
 .sched-exception {
-  display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  display: flex; align-items: center; gap: 12px; padding: 12px 12px;
   border-radius: 10px; background-color: var(--warning-bg);
 }
 .sched-exception-text { flex: 1; min-width: 0; }
 .sched-exception-date { color: var(--warning); font-size: 14px; font-weight: 600; }
-.sched-exception-detail { color: var(--fg); font-size: 13px; }
+.sched-exception-detail { color: var(--fg); font-size: 14px; }
 .sched-remove { flex-shrink: 0; width: 44px; padding: 0; }
 
 .sched-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -51,18 +51,32 @@ html:has(body[data-route="schedule-editor"]) { scroll-padding: 72px 0 96px; }
 .sched-editor-header {
   position: sticky; top: 0; z-index: 10;
   display: flex; align-items: center; gap: 8px;
-  margin: -16px -16px 0; padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+  margin: -16px -16px 0; padding: calc(12px + env(safe-area-inset-top, 0px)) 12px 12px;
   border-bottom: 1px solid var(--line); background-color: var(--surface);
 }
 .sched-back { flex-shrink: 0; width: 44px; padding: 0; }
-.sched-editor-title { flex: 1; min-width: 0; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.sched-editor-title { flex: 1; min-width: 0; margin: 0; font-size: 18px; overflow-wrap: anywhere; }
 
 .sched-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
 .sched-field { display: block; min-width: 0; }
 .sched-field .field { min-width: 0; padding-inline: 8px; }
 
-.sched-quick h3 { margin: 0 0 6px; }
-.sched-quick-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+/* ═══ Tab, desktop: the main column on the left, the standard week on the right (DB-07) ═══ */
+.sched-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sched-side { display: none; }
+.sched-overview-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; }
+.sched-overview-row + .sched-overview-row { border-top: 1px solid var(--line); }
+@media (min-width: 1024px) {
+  .sched-view.sched-tab { max-width: none; }
+  .sched-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .sched-side { display: block; position: sticky; top: 24px; }
+}
+
+.sched-quick h3 { margin: 0 0 8px; }
+.sched-quick-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+/* A long label wraps instead of being cut (DB-06). */
+.sched-quick-buttons .btn { flex: 1 1 auto; height: auto; padding-block: 8px; white-space: normal; }
+.sched-view { padding-bottom: 24px; }
 
 .sched-day + .sched-day { border-top: 1px solid var(--line); }
 .sched-day-head {
@@ -75,9 +89,9 @@ html:has(body[data-route="schedule-editor"]) { scroll-padding: 72px 0 96px; }
 .sched-day-head:focus-visible { outline-offset: -2px; }
 .sched-day-name { grid-area: name; font-weight: 600; }
 .sched-day-summary { grid-area: summary; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
-.sched-day-tag { grid-area: tag; color: var(--fg-muted); font-size: 11px; font-weight: 700; }
+.sched-day-tag { grid-area: tag; color: var(--fg-muted); font-size: 12px; font-weight: 700; }
 .sched-day-overlap {
-  grid-area: overlap; justify-self: start; max-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 3px 8px;
+  grid-area: overlap; justify-self: start; max-width: 100%; box-sizing: border-box; margin-top: 4px; padding: 4px 8px;
   border-radius: 6px; background-color: var(--warning-bg); color: var(--warning);
   font-size: 12px; font-weight: 600; white-space: pre-line; overflow-wrap: anywhere;
 }
@@ -93,21 +107,21 @@ html:has(body[data-route="schedule-editor"]) { scroll-padding: 72px 0 96px; }
 }
 .sched-day.is-open .sched-day-panel { grid-template-rows: 1fr; opacity: 1; }
 .sched-day-clip { min-height: 0; overflow: hidden; }
-.sched-day-content { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 16px; }
+.sched-day-content { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 16px; }
 .sched-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--fg-strong); font-size: 14px; }
 .sched-stepper { display: flex; align-items: center; gap: 8px; }
 .sched-step { flex-shrink: 0; width: 44px; padding: 0; font-size: 18px; }
 .sched-step-input { flex: 1; text-align: center; font-size: 18px; font-weight: 700; }
 
-.sched-error { margin: 0; color: var(--danger); font-size: 13px; }
+.sched-error { margin: 0; color: var(--danger); font-size: 14px; }
 
 .sched-savebar {
   position: sticky; bottom: 0; z-index: 10;
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 12px;
   margin: 0 -16px -16px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line); background-color: var(--surface);
 }
-.sched-savebar-text { flex: 1; min-width: 0; font-size: 13px; color: var(--fg); }
+.sched-savebar-text { flex: 1; min-width: 0; font-size: 14px; color: var(--fg); }
 .sched-savebar-text.sched-error { color: var(--danger); }
 
 @media (min-width: 900px) {

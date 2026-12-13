@@ -4,19 +4,19 @@
 // (503 vps.offline) each card says so inline instead of showing an old list.
 import { t, getLang } from '/assets/js/i18n.js';
 import { el } from '/assets/js/components/dom.js';
+import { formatDate, formatDateTime } from '/assets/js/components/datetime.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { api } from '/assets/js/admin/api.js';
 import { applyOnline, confirmSheet, runAction, isBusy, toast } from '/assets/js/admin/ui.js';
-
-const locale = () => (getLang() === 'en' ? 'en-US' : 'id-ID');
+import { deviceAction, revokeDevice } from '/assets/js/admin/tabs/device-actions.js';
 
 // Unix seconds from the VPS.
 function when(seconds) {
-  return new Date(seconds * 1000).toLocaleString(locale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return formatDateTime(new Date(seconds * 1000));
 }
 
 function day(seconds) {
-  return new Date(seconds * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
+  return formatDate(new Date(seconds * 1000));
 }
 
 // One list: states are loading, offline (VPS unreachable), failed and the rows. A late answer from
@@ -54,50 +54,54 @@ function row(main, actions) {
 }
 
 function devicesCard() {
-  async function act(key, path, id, doneKey, refresh) {
-    await runAction({
-      key, failMessage: t('admin.vps.action_failed'), doneMessage: t(doneKey),
-      run: () => api(path, { body: { id } })
-    });
+  async function approve(device, refresh) {
+    await deviceAction('/api/admin/devices/approve', device, 'admin.devices.approved');
     refresh();
   }
 
   async function revoke(device, refresh) {
-    const confirmed = await confirmSheet({
-      title: t('admin.devices.revoke_title', { device: device.name }),
-      body: t('admin.devices.revoke_body', { child: device.childName || t('admin.devices.unknown_child') }),
-      confirmLabel: t('admin.devices.revoke'), danger: true, needsPc: true
-    });
-    if (confirmed && !isBusy(`device:${device.id}`)) await act(`device:${device.id}`, '/api/admin/devices/revoke', device.id, 'admin.devices.revoked', refresh);
+    await revokeDevice(device);
+    refresh();
   }
 
   function render(list, refresh) {
-    const live = (Array.isArray(list) ? list : []).filter(d => !d.revoked);
+    // The list also carries the child's chat session on the PC (kind "pc"): it is not a phone,
+    // so it gets its own line per child instead of a row under "HP yang terhubung".
+    const live = (Array.isArray(list) ? list : []).filter(d => !d.revoked && d.status !== 'declined' && d.status !== 'expired' && d.status !== 'superseded');
     if (!live.length) return el('p', { class: 'hint' }, t('admin.devices.empty'));
     const groups = new Map();
     for (const d of live) {
       const key = d.childSid;
-      if (!groups.has(key)) groups.set(key, { name: d.childName || t('admin.devices.unknown_child'), items: [] });
-      groups.get(key).items.push(d);
+      if (!groups.has(key)) groups.set(key, { name: d.childName || t('admin.devices.unknown_child'), items: [], pc: null });
+      const g = groups.get(key);
+      if (d.kind === 'pc') { if (!g.pc || (d.expiresAt || 0) > (g.pc.expiresAt || 0)) g.pc = d; } else g.items.push(d);
     }
     return el('div', { class: 'stack' }, [...groups.values()].map(g =>
       el('div', { class: 'vps-group' },
         el('h4', { class: 'vps-child' }, g.name),
-        el('ul', { class: 'vps-list' }, g.items.map(d => row([
+        g.items.length ? el('ul', { class: 'vps-list' }, g.items.map(d => row([
           el('p', { class: 'vps-name' }, d.name),
           el('p', { class: 'vps-meta' }, t('admin.devices.linked', { date: day(d.createdAt) }), ' · ',
             d.lastSeenAt ? t('admin.devices.last_seen', { time: when(d.lastSeenAt) }) : t('admin.devices.never_seen')),
           d.status === 'pending' ? el('p', { class: 'vps-badge' }, t('admin.devices.pending')) : null
         ], [
           d.status === 'pending' ? el('button', {
-            type: 'button', class: 'btn btn-primary btn-small', 'data-needs-pc': true,
-            onClick: () => act(`device:${d.id}`, '/api/admin/devices/approve', d.id, 'admin.devices.approved', refresh)
+            type: 'button', class: 'btn btn-small', 'data-needs-pc': true,
+            onClick: () => approve(d, refresh)
           }, t('admin.devices.approve')) : null,
           el('button', {
             type: 'button', class: 'btn btn-small', 'data-needs-pc': true,
             'aria-label': `${t('admin.devices.revoke')}: ${d.name}`, onClick: () => revoke(d, refresh)
           }, t('admin.devices.revoke'))
-        ]))))));
+        ]))) : null,
+        g.pc ? el('ul', { class: 'vps-list' }, row([
+          el('p', { class: 'vps-meta' }, g.pc.expiresAt ? t('admin.devices.pc_until', { time: when(g.pc.expiresAt) }) : t('admin.devices.pc_active'))
+        ], [
+          el('button', {
+            type: 'button', class: 'btn btn-small', 'data-needs-pc': true,
+            'aria-label': `${t('admin.devices.pc_revoke')}: ${g.name}`, onClick: () => revoke(g.pc, refresh)
+          }, t('admin.devices.pc_revoke'))
+        ])) : null)));
   }
 
   return listCard({
@@ -164,7 +168,7 @@ function passkeysCard() {
   }
 
   const add = el('button', {
-    type: 'button', class: 'btn btn-primary', 'data-needs-pc': true,
+    type: 'button', class: 'btn', 'data-needs-pc': true,
     onClick: async () => {
       let url = null;
       const ok = await runAction({

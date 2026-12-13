@@ -25,6 +25,8 @@ public static class VpsNotices
                 var device = Text(a, "deviceName");
                 var pending = a.ValueKind == JsonValueKind.Object && a.TryGetProperty("pending", out var p) && p.ValueKind == JsonValueKind.True;
                 EventRepository.LogEvent(sid, EventType.DEVICE_LINKED, Clean(device));
+                // A phone that is waiting for approval does not link the child yet.
+                if (!pending) LinkEnforcement.OnLinked(sid);
                 await NotifyAsync(telegram, SettingsText(
                     $"HP baru terhubung ke akun {Clean(child)}: {Clean(device)}{(pending ? " (menunggu persetujuan)" : "")}",
                     $"New phone linked to {Clean(child)}'s account: {Clean(device)}{(pending ? " (waiting for approval)" : "")}"), logger);
@@ -32,6 +34,17 @@ public static class VpsNotices
             }
             case DeviceRevoked:
                 EventRepository.LogEvent(Text(a, "childSid"), EventType.DEVICE_REVOKED, Clean(Text(a, "deviceName")));
+                // Ask the VPS who is still linked, without holding up the notice. A failure is retried by the next tick.
+                var revokedSid = Text(a, "childSid"); // read now: the notice's JSON is gone once this returns
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        if (!await LinkEnforcement.OnRevokedAsync(revokedSid))
+                            logger.Warning("Phone list check after a revoke failed; the next tick tries again");
+                    }
+                    catch (Exception e) { logger.Warning(e, "Phone list check after a revoke failed"); }
+                });
                 return true;
             case AdminSessionStarted:
                 EventRepository.LogEvent("", EventType.ADMIN_VPS_SESSION,
@@ -41,6 +54,8 @@ public static class VpsNotices
                         "Sesi admin baru dibuka lewat VPS. Jika bukan Anda, putuskan VPS di PC.",
                         "A new admin session was opened through the VPS. If this was not you, disconnect the VPS on the PC."), logger);
                 return true;
+            case ChatAlerts.OpAlert: return await ChatAlerts.HandleAlertAsync(a, logger);
+            case ChatNotices.OpNotice: return ChatNotices.Handle(a, out _);
             default:
                 return false;
         }

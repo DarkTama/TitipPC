@@ -35,6 +35,9 @@ public sealed class SubmitOutcome
 /// </summary>
 public static class RequestSubmission
 {
+    /// <summary>What a schedule change without a reason is stored with (the family app hides it again).</summary>
+    public const string NoReason = "-";
+
     /// <summary>Whether the parent can be reached. The checks replace it so they do not depend on the internet.</summary>
     public static Func<Task<bool>> Connectivity { get; set; } = TelegramBotService.CheckConnectivityAsync;
 
@@ -51,13 +54,17 @@ public static class RequestSubmission
             var doc = JsonDocument.Parse(body);
             var requestType = doc.RootElement.TryGetProperty("requestType", out var typeProp) ? typeProp.GetString() : "extension";
             var minutes = doc.RootElement.GetProperty("minutes").GetInt32();
-            var reason = doc.RootElement.GetProperty("reason").GetString() ?? "";
+            var isSchedule = string.Equals(requestType, "schedule_change", StringComparison.OrdinalIgnoreCase);
+            // A schedule change names a day and its hours; the reason is optional. The parent's alert and the
+            // dashboard print the reason, so an empty one is stored as "-" instead of an empty italic ("__").
+            var reason = doc.RootElement.TryGetProperty("reason", out var reasonProp) ? reasonProp.GetString() ?? "" : "";
+            if (isSchedule && string.IsNullOrWhiteSpace(reason)) reason = NoReason;
             var requestedUser = forcedUser ?? (doc.RootElement.TryGetProperty("username", out var uProp) ? uProp.GetString() : null);
 
-            if (string.Equals(requestType, "schedule_change", StringComparison.OrdinalIgnoreCase))
+            if (isSchedule)
             {
-                if (minutes <= 0 || minutes > 480 || string.IsNullOrWhiteSpace(reason))
-                    return SubmitOutcome.Fail(ErrorCodes.RequestMinutesSchedule, "Jumlah menit tidak valid (1–480 menit) atau alasan harus diisi.");
+                if (minutes <= 0 || minutes > 480)
+                    return SubmitOutcome.Fail(ErrorCodes.RequestMinutesSchedule, "Jumlah menit tidak valid (1–480 menit).");
             }
             else
             {
@@ -103,9 +110,9 @@ public static class RequestSubmission
             if (requireOnline && !await Connectivity())
                 return SubmitOutcome.Offline();
 
-            if (string.Equals(requestType, "schedule_change", StringComparison.OrdinalIgnoreCase))
+            if (isSchedule)
             {
-                var targetDateStr = doc.RootElement.GetProperty("targetDate").GetString();
+                var targetDateStr = doc.RootElement.TryGetProperty("targetDate", out var tdProp) ? tdProp.GetString() : null;
                 if (!DateOnly.TryParse(targetDateStr, out var targetDate))
                     return SubmitOutcome.Fail(ErrorCodes.RequestBadDate, "Tanggal sasaran tidak valid.");
 
@@ -116,13 +123,15 @@ public static class RequestSubmission
 
                 var req = GraceRequestRepository.CreateScheduleChange(user.Id, today, targetDate, minutes, start, end, reason, queueSeq);
                 _ = telegram.SendGraceRequestAlertAsync(req, user.Username);
-                return SubmitOutcome.Done($"Pengajuan jadwal baru untuk {targetDate:dd/MM/yyyy} ({minutes}m) berhasil dikirim ke orang tua.");
+                _ = Chat.ChatBridge.UpsertCard(req, queueSeq: queueSeq);
+                return SubmitOutcome.Done($"Pengajuan jadwal baru untuk {targetDate:dd/MM/yyyy} ({minutes}m) berhasil dikirim ke {SettingsRepository.GetAdminName()}.");
             }
             else
             {
                 var req = GraceRequestRepository.Create(user.Id, today, minutes, reason, queueSeq);
                 _ = telegram.SendGraceRequestAlertAsync(req, user.Username);
-                return SubmitOutcome.Done($"Permintaan tambahan waktu +{minutes} menit berhasil dikirim ke orang tua.");
+                _ = Chat.ChatBridge.UpsertCard(req, queueSeq: queueSeq);
+                return SubmitOutcome.Done($"Permintaan tambahan waktu +{minutes} menit berhasil dikirim ke {SettingsRepository.GetAdminName()}.");
             }
         }
         catch (Exception ex)

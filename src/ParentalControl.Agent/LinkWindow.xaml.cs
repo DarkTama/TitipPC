@@ -68,8 +68,19 @@ public sealed class LinkApi(Func<Task<LinkStart>> start, Func<Task<LinkStatus?>>
 /// "Hubungkan HP": a single-use QR code for 2 minutes. It waits for the phone, counts down, and offers a new code when
 /// the time is up. Nothing here moves: the countdown is text only.
 /// </summary>
+public enum LinkWindowMode
+{
+    /// <summary>Opened from the tray or widget.</summary>
+    Manual,
+    /// <summary>Opened by itself; "Remind" mode: offers "Nanti".</summary>
+    Remind,
+    /// <summary>Opened by itself; "Required" mode: no "Nanti".</summary>
+    Required
+}
+
 public partial class LinkWindow : Window
 {
+    private readonly Action? _onLater;
     private readonly LinkApi _api;
     private readonly DispatcherTimer _timer;
     private DateTime _deadline;
@@ -77,11 +88,15 @@ public partial class LinkWindow : Window
     private bool _polling;
     private int _tick;
 
-    public LinkWindow(LinkApi api)
+    public LinkWindow(LinkApi api, LinkWindowMode mode = LinkWindowMode.Manual, Action? onLater = null)
     {
         InitializeComponent();
         ThemeManager.Attach(this);
         _api = api;
+        _onLater = onLater;
+        Mode = mode;
+        LaterButton.Visibility = mode == LinkWindowMode.Remind ? Visibility.Visible : Visibility.Collapsed;
+        NoteText.Visibility = mode == LinkWindowMode.Required ? Visibility.Visible : Visibility.Collapsed;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _timer.Tick += async (_, _) => await OnTickAsync();
         Closed += (_, _) => _timer.Stop();
@@ -101,7 +116,9 @@ public partial class LinkWindow : Window
         _waiting = false;
         RegenerateButton.Visibility = Visibility.Collapsed;
         CodePanel.Visibility = Visibility.Collapsed;
+        ShowProblem(null);
         QrImage.Source = null;
+        QrPlaceholder.Text = L.T("agent.link.loading");
         QrPlaceholder.Visibility = Visibility.Visible;
         StatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "--fg-strong");
         StatusText.Text = L.T("agent.link.loading");
@@ -110,6 +127,14 @@ public partial class LinkWindow : Window
         var start = await _api.StartAsync();
         if (start.Url == null) { ShowError(start.ErrorKey ?? "agent.link.err_generic"); return; }
         ShowCode(start.Url, start.ExpiresAt, start.Code, start.Address);
+    }
+
+    /// <summary>A problem takes the place of the QR box (icon, title, message); null brings the box back.</summary>
+    private void ShowProblem(string? message)
+    {
+        ErrorPanel.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
+        QrFrame.Visibility = message == null ? Visibility.Visible : Visibility.Collapsed;
+        if (message != null) ErrorText.Text = message;
     }
 
     /// <summary>"123456" as "123 456"; anything that is not six digits is shown as it is.</summary>
@@ -133,6 +158,7 @@ public partial class LinkWindow : Window
         CodePanel.Visibility = string.IsNullOrEmpty(code) ? Visibility.Collapsed : Visibility.Visible;
         CodeText.Text = string.IsNullOrEmpty(code) ? "" : GroupCode(code);
         HintText.Visibility = Visibility.Visible;
+        ShowProblem(null);
         QrImage.Source = LinkQr.Render(url, 280);
         QrPlaceholder.Visibility = Visibility.Collapsed;
         RegenerateButton.Visibility = Visibility.Collapsed;
@@ -151,6 +177,7 @@ public partial class LinkWindow : Window
         CodePanel.Visibility = Visibility.Collapsed;
         _waiting = false;
         _timer.Stop();
+        ShowProblem(null);
         QrImage.Source = null;
         QrPlaceholder.Visibility = Visibility.Visible;
         QrPlaceholder.Text = L.T("agent.link.linked_done");
@@ -166,6 +193,7 @@ public partial class LinkWindow : Window
         CodePanel.Visibility = Visibility.Collapsed;
         _waiting = false;
         _timer.Stop();
+        ShowProblem(null);
         QrImage.Source = null;
         QrPlaceholder.Visibility = Visibility.Collapsed;
         StatusText.Text = L.T("agent.link.expired");
@@ -179,8 +207,8 @@ public partial class LinkWindow : Window
         _waiting = false;
         _timer.Stop();
         QrImage.Source = null;
-        QrPlaceholder.Text = L.T(key);
-        QrPlaceholder.Visibility = Visibility.Visible;
+        QrPlaceholder.Visibility = Visibility.Collapsed;
+        ShowProblem(L.T(key));
         StatusText.Text = "";
         DetailText.Text = "";
         // Only a retry makes sense for errors that can pass; a pairing problem is for the parent.
@@ -215,6 +243,15 @@ public partial class LinkWindow : Window
     private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+    }
+
+    public LinkWindowMode Mode { get; }
+
+    /// <summary>"Nanti": the service stores today's date and the window stays closed until tomorrow.</summary>
+    private void Later_Click(object sender, RoutedEventArgs e)
+    {
+        _onLater?.Invoke();
+        Close();
     }
 
     private async void Regenerate_Click(object sender, RoutedEventArgs e) => await RegenerateAsync();
