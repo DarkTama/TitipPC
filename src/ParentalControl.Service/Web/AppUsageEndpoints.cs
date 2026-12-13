@@ -23,6 +23,7 @@ public static class AppUsageEndpoints
             var apps = AppUsageRepository.GetRanking(userId, today).Select(a => new
             {
                 processName = a.ProcessName,
+                displayName = a.DisplayName,
                 windowTitle = a.WindowTitle,
                 minutes7 = a.Minutes7,
                 minutes30 = a.Minutes30,

@@ -846,6 +846,7 @@ LockStateChecks.Run();
 LeftoverChecks.Run();
 TurnChecks.Run();
 AppRankChecks.Run();
+ActivityNameChecks.Run();
 ExceptionChecks.Run();
 TurnApiChecks.Run();
 PortalChecks.Run();

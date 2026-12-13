@@ -127,5 +127,8 @@
   "chat.unread": "{n} unread",
   "chat.yesterday": "Yesterday",
   "chat.you": "You",
-  "chat.done": "Done"
+  "chat.done": "Done",
+  "chat.r6.family_title": "Family",
+  "chat.r6.observed": "Chats between children (read only)",
+  "chat.r6.read_only": "Read only"
 }

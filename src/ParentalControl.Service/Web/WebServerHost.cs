@@ -479,6 +479,7 @@ public sealed class WebServerHost : BackgroundService
                 var username = doc.RootElement.GetProperty("username").GetString();
                 var processName = doc.RootElement.GetProperty("processName").GetString();
                 var windowTitle = doc.RootElement.TryGetProperty("windowTitle", out var wt) ? wt.GetString() ?? "" : "";
+                var displayName = doc.RootElement.TryGetProperty("displayName", out var dn) && dn.ValueKind == JsonValueKind.String ? dn.GetString() ?? "" : "";
                 var durationSeconds = 20;
                 if (doc.RootElement.TryGetProperty("durationSeconds", out var dsProp) && dsProp.TryGetInt32(out var dsVal) && dsVal > 0)
                 {
@@ -488,6 +489,15 @@ public sealed class WebServerHost : BackgroundService
                 if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(processName))
                 {
                     return Results.BadRequest();
+                }
+
+                // Our own windows (the Agent's notices, the Admin app) are not the child's usage, whatever Agent version sent them.
+                if (ActivityNames.IsOwnProcess(processName)) return Results.Ok(new { success = true, skipped = "own_process" });
+                // The family chat runs in an Edge/Chrome app window: it is recorded as the chat, not as the browser.
+                if (ActivityNames.IsChatWindow(processName, windowTitle))
+                {
+                    processName = ActivityNames.FamilyChatProcess;
+                    displayName = ActivityNames.FamilyChatName;
                 }
 
                 var user = UserRepository.GetByUsername(username);
@@ -501,9 +511,9 @@ public sealed class WebServerHost : BackgroundService
                         return Results.Ok(new { success = true, skipped = "session_locked" });
                     }
 
-                    _liveActivities[user.Username] = (processName, windowTitle, DateTime.Now);
+                    _liveActivities[user.Username] = (ActivityNames.Display(displayName, processName), windowTitle, DateTime.Now);
                     var today = DateOnly.FromDateTime(DateTime.Now);
-                    AppUsageRepository.AddSeconds(user.Id, today, processName, windowTitle, durationSeconds);
+                    AppUsageRepository.AddSeconds(user.Id, today, processName, windowTitle, durationSeconds, displayName: displayName);
                 }
 
                 return Results.Ok(new { success = true });
@@ -773,6 +783,7 @@ public sealed class WebServerHost : BackgroundService
                 userId = r.UserId,
                 username = users.TryGetValue(r.UserId, out var u) ? u.Username : $"User #{r.UserId}",
                 processName = r.ProcessName,
+                displayName = ActivityNames.Display(r.DisplayName, r.ProcessName),
                 windowTitle = r.WindowTitle,
                 minutes = r.Minutes,
                 percentage = totalMinutes > 0 ? (int)Math.Round((double)r.Minutes / totalMinutes * 100) : 0

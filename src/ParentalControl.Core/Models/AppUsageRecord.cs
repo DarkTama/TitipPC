@@ -8,4 +8,6 @@ public sealed class AppUsageRecord
     public string ProcessName { get; set; } = string.Empty;
     public string WindowTitle { get; set; } = string.Empty;
     public int Minutes { get; set; }
+    /// <summary>The name to show (see ActivityNames.Display); empty only on a record built by hand.</summary>
+    public string DisplayName { get; set; } = string.Empty;
 }

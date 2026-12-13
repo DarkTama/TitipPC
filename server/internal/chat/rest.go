@@ -110,6 +110,9 @@ func (c *Core) loadMe(ctx context.Context, p Principal) (string, []convView, int
 				if mr.Scan(&mv.PersonID, &mv.Name, &mv.Role, &mv.Mode, &mv.LastRead, &ref) == nil {
 					if p.Role == "admin" {
 						mv.Ref = ref
+					} else if mv.Mode == ModeObserver && mv.PersonID != p.PersonID {
+						// Nobody but the admin learns that the admin reads a chat: not in the title, header or member list.
+						continue
 					}
 					cv.Members = append(cv.Members, mv)
 				}

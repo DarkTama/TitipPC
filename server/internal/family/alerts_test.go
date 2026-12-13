@@ -36,7 +36,9 @@ func (fr *famRig) waitAlerts(n int) []AlertArgs {
 
 func (fr *famRig) directOf(sid string) int64 {
 	var conv int64
-	fr.db.QueryRow(`SELECT conv_id FROM chat_member WHERE person_id=? AND conv_id IN (SELECT id FROM chat_conv WHERE kind='direct')`, fr.person(RoleChild, sid)).Scan(&conv)
+	// The chat with the admin: a child also has private chats with the other children, where the admin only observes.
+	fr.db.QueryRow(`SELECT conv_id FROM chat_member WHERE person_id=? AND conv_id IN (SELECT conv_id FROM chat_member WHERE person_id=? AND mode='participant' AND conv_id IN (SELECT id FROM chat_conv WHERE kind='direct'))`,
+		fr.person(RoleChild, sid), fr.person(RoleAdmin, "")).Scan(&conv)
 	return conv
 }
 

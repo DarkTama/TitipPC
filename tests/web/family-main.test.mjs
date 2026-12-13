@@ -49,7 +49,12 @@ test('asks go through the outbox: sender registered, retries reuse the outbox cl
   await init({ registry, me: () => ({ role: 'child' }), meta: () => ({}) });
   assert.equal(typeof senders.ask, 'function');
 
-  assert.equal(directConvId([{ id: 1, kind: 'group' }, { id: 7, kind: 'direct' }]), 7);
+  const adm = [{ role: 'admin', mode: 'participant' }, { role: 'child', mode: 'participant' }];
+  const pair = [{ role: 'child', mode: 'participant' }, { role: 'child', mode: 'participant' }];
+  assert.equal(directConvId([{ id: 1, kind: 'group', members: adm }, { id: 7, kind: 'direct', members: adm }]), 7);
+  // The private chat with a sibling comes first by id but is not the chat with the admin.
+  assert.equal(directConvId([{ id: 3, kind: 'direct', members: pair }, { id: 7, kind: 'direct', members: adm }]), 7);
+  assert.equal(directConvId([{ id: 3, kind: 'direct', members: pair }]), 0);
   assert.equal(directConvId([]), 0);
 
   // A fake outbox storage and a flaky api: first call has no network, second works.

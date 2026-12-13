@@ -87,7 +87,9 @@ test('no hard-coded app name: names and icons come from brand.js', () => {
     if (f.endsWith('brand.js') || f.endsWith('sw.js')) continue;
     assert.ok(!/Keluarga/.test(strip(read(f))), `${f} names the app`);
   }
-  for (const f of walk(ASSETS, ['.json']).filter((p) => p.includes('i18n'))) assert.ok(!/Keluarga/.test(read(f)), `${f} names the app`);
+  // The one exception: the title of the family group is the common word "Keluarga" / "Family", not the product name.
+  const ownWord = /^\s*"chat\.r6\.family_title":.*$/m;
+  for (const f of walk(ASSETS, ['.json']).filter((p) => p.includes('i18n'))) assert.ok(!/Keluarga/.test(read(f).replace(ownWord, '')), `${f} names the app`);
   assert.ok(!/Keluarga/.test(read(path.join(ROOT, 'chat.html'))));
 });
 

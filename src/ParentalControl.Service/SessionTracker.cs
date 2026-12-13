@@ -201,7 +201,8 @@ public sealed class SessionTracker
         {
             var totalAllowed = ChildAllowance.Total(user, limit.DailyMinutes, usage).Total;
             var remaining = Math.Max(0, totalAllowed - (usage?.MinutesUsed ?? 0));
-            loginDetail = $"Remaining: {remaining / 60}h {remaining % 60}m";
+            // Structured and capped by the window end, like the widget and the sign-in card; the dashboard words it.
+            loginDetail = SignInDetail.Build(remaining, limit, eventTime.TimeOfDay);
             // A quiet card from the Agent (queued; the router starts the Agent), with the number the widget shows.
             NotificationManager.SendSignInCard(sessionId, username, remaining, limit, eventTime);
         }

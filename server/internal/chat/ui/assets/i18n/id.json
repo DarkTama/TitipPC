@@ -127,5 +127,8 @@
   "chat.unread": "{n} belum dibaca",
   "chat.yesterday": "Kemarin",
   "chat.you": "Kamu",
-  "chat.done": "Selesai"
+  "chat.done": "Selesai",
+  "chat.r6.family_title": "Keluarga",
+  "chat.r6.observed": "Obrolan antar anak (hanya dibaca)",
+  "chat.r6.read_only": "Hanya dibaca"
 }

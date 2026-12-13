@@ -4,7 +4,7 @@ using ParentalControl.Core.Models;
 namespace ParentalControl.Core.Data;
 
 /// <summary>An app in the frequently-used list: minutes over the last 7 and 30 days.</summary>
-public sealed record AppRank(string ProcessName, string WindowTitle, int Minutes7, int Minutes30, DateOnly LastUsed);
+public sealed record AppRank(string ProcessName, string WindowTitle, int Minutes7, int Minutes30, DateOnly LastUsed, string DisplayName = "");
 
 public static class AppUsageRepository
 {
@@ -21,9 +21,9 @@ public static class AppUsageRepository
         _accumulators.Clear();
     }
 
-    public static void AddSeconds(int userId, DateOnly date, string processName, string windowTitle, int seconds, int hour = -1)
+    public static void AddSeconds(int userId, DateOnly date, string processName, string windowTitle, int seconds, int hour = -1, string displayName = "")
     {
-        if (string.IsNullOrWhiteSpace(processName) || seconds <= 0) return;
+        if (string.IsNullOrWhiteSpace(processName) || seconds <= 0 || ActivityNames.IsOwnProcess(processName)) return;
 
         var key = (userId, processName.ToLowerInvariant());
         var acc = _accumulators.GetOrAdd(key, _ => new ActivityAccumulator());
@@ -46,13 +46,14 @@ public static class AppUsageRepository
 
         if (minutesToAdd > 0)
         {
-            AddMinutes(userId, date, processName, windowTitle, minutesToAdd, hour);
+            AddMinutes(userId, date, processName, windowTitle, minutesToAdd, hour, displayName);
         }
     }
 
-    public static void AddMinutes(int userId, DateOnly date, string processName, string windowTitle, int minutes, int hour = -1)
+    public static void AddMinutes(int userId, DateOnly date, string processName, string windowTitle, int minutes, int hour = -1, string displayName = "")
     {
-        if (string.IsNullOrWhiteSpace(processName) || minutes <= 0) return;
+        // Our own windows (Agent, Admin) are never the child's usage.
+        if (string.IsNullOrWhiteSpace(processName) || minutes <= 0 || ActivityNames.IsOwnProcess(processName)) return;
         if (hour < 0 || hour > 23) hour = DateTime.Now.Hour;
 
         using var connection = DatabaseManager.CreateConnection();
@@ -62,17 +63,19 @@ public static class AppUsageRepository
         {
             cmd.Transaction = transaction;
             cmd.CommandText = """
-                INSERT INTO app_usage (user_id, date, process_name, window_title, minutes)
-                VALUES (@userId, @date, @process, @title, @minutes)
+                INSERT INTO app_usage (user_id, date, process_name, window_title, minutes, display_name)
+                VALUES (@userId, @date, @process, @title, @minutes, @display)
                 ON CONFLICT(user_id, date, process_name) DO UPDATE SET
                     minutes = minutes + @minutes,
-                    window_title = @title
+                    window_title = @title,
+                    display_name = CASE WHEN @display <> '' THEN @display ELSE display_name END
                 """;
             cmd.Parameters.AddWithValue("@userId", userId);
             cmd.Parameters.AddWithValue("@date", date.ToString("yyyy-MM-dd"));
             cmd.Parameters.AddWithValue("@process", processName);
             cmd.Parameters.AddWithValue("@title", windowTitle ?? string.Empty);
             cmd.Parameters.AddWithValue("@minutes", minutes);
+            cmd.Parameters.AddWithValue("@display", displayName?.Trim() ?? string.Empty);
             cmd.ExecuteNonQuery();
         }
 
@@ -100,10 +103,10 @@ public static class AppUsageRepository
     {
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            SELECT id, user_id, date, process_name, window_title, minutes
+        cmd.CommandText = $"""
+            SELECT id, user_id, date, process_name, window_title, minutes, display_name
             FROM app_usage
-            WHERE user_id = @userId AND date = @date
+            WHERE user_id = @userId AND date = @date AND {ActivityNames.SqlNotOwn("process_name")}
             ORDER BY minutes DESC
             """;
         cmd.Parameters.AddWithValue("@userId", userId);
@@ -120,7 +123,8 @@ public static class AppUsageRepository
                 Date = DateOnly.Parse(reader.GetString(2)),
                 ProcessName = reader.GetString(3),
                 WindowTitle = reader.GetString(4),
-                Minutes = reader.GetInt32(5)
+                Minutes = reader.GetInt32(5),
+                DisplayName = ActivityNames.Display(reader.GetString(6), reader.GetString(3))
             });
         }
         return list;
@@ -133,10 +137,10 @@ public static class AppUsageRepository
 
         if (userId.HasValue)
         {
-            cmd.CommandText = """
-                SELECT user_id, process_name, MAX(window_title), SUM(minutes) as total_minutes
+            cmd.CommandText = $"""
+                SELECT user_id, process_name, MAX(window_title), SUM(minutes) as total_minutes, MAX(display_name)
                 FROM app_usage
-                WHERE user_id = @userId AND date >= @from AND date <= @to
+                WHERE user_id = @userId AND date >= @from AND date <= @to AND {ActivityNames.SqlNotOwn("process_name")}
                 GROUP BY user_id, process_name
                 ORDER BY total_minutes DESC
                 """;
@@ -144,10 +148,10 @@ public static class AppUsageRepository
         }
         else
         {
-            cmd.CommandText = """
-                SELECT user_id, process_name, MAX(window_title), SUM(minutes) as total_minutes
+            cmd.CommandText = $"""
+                SELECT user_id, process_name, MAX(window_title), SUM(minutes) as total_minutes, MAX(display_name)
                 FROM app_usage
-                WHERE date >= @from AND date <= @to
+                WHERE date >= @from AND date <= @to AND {ActivityNames.SqlNotOwn("process_name")}
                 GROUP BY user_id, process_name
                 ORDER BY total_minutes DESC
                 """;
@@ -166,10 +170,40 @@ public static class AppUsageRepository
                 ProcessName = reader.GetString(1),
                 WindowTitle = reader.IsDBNull(2) ? "" : reader.GetString(2),
                 Minutes = Convert.ToInt32(reader.GetInt64(3)),
-                Date = to
+                Date = to,
+                DisplayName = reader.IsDBNull(4) ? "" : reader.GetString(4)
             });
         }
-        return list;
+        return MergeByDisplayName(list);
+    }
+
+    /// <summary>
+    /// One row per child and app: rows of the same display name (msedge and a renamed helper, "Chrome" and "chrome") are added up.
+    /// The process name and title come from the row with the most minutes; the result is sorted by minutes.
+    /// </summary>
+    public static List<AppUsageRecord> MergeByDisplayName(IEnumerable<AppUsageRecord> rows)
+    {
+        var groups = new Dictionary<(int, string), List<AppUsageRecord>>();
+        foreach (var r in rows)
+        {
+            var name = ActivityNames.Display(r.DisplayName, r.ProcessName);
+            var key = (r.UserId, name.ToLowerInvariant());
+            if (!groups.TryGetValue(key, out var list)) groups[key] = list = [];
+            list.Add(new AppUsageRecord
+            {
+                Id = r.Id, UserId = r.UserId, Date = r.Date, ProcessName = r.ProcessName, WindowTitle = r.WindowTitle,
+                Minutes = r.Minutes, DisplayName = name
+            });
+        }
+        return groups.Values.Select(list =>
+        {
+            var main = list.OrderByDescending(r => r.Minutes).First();
+            return new AppUsageRecord
+            {
+                Id = main.Id, UserId = main.UserId, Date = main.Date, ProcessName = main.ProcessName, WindowTitle = main.WindowTitle,
+                DisplayName = main.DisplayName, Minutes = list.Sum(r => r.Minutes)
+            };
+        }).OrderByDescending(r => r.Minutes).ToList();
     }
 
     public static int[] GetHourlyDistribution(int? userId, DateOnly from, DateOnly to)
@@ -180,20 +214,20 @@ public static class AppUsageRepository
 
         if (userId.HasValue)
         {
-            cmd.CommandText = """
+            cmd.CommandText = $"""
                 SELECT hour, SUM(minutes)
                 FROM app_activity_hourly
-                WHERE user_id = @userId AND date >= @from AND date <= @to
+                WHERE user_id = @userId AND date >= @from AND date <= @to AND {ActivityNames.SqlNotOwn("process_name")}
                 GROUP BY hour
                 """;
             cmd.Parameters.AddWithValue("@userId", userId.Value);
         }
         else
         {
-            cmd.CommandText = """
+            cmd.CommandText = $"""
                 SELECT hour, SUM(minutes)
                 FROM app_activity_hourly
-                WHERE date >= @from AND date <= @to
+                WHERE date >= @from AND date <= @to AND {ActivityNames.SqlNotOwn("process_name")}
                 GROUP BY hour
                 """;
         }
@@ -220,12 +254,11 @@ public static class AppUsageRepository
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = $"""
-            SELECT user_id, process_name, MAX(window_title), SUM(minutes) as total_minutes
+            SELECT user_id, process_name, MAX(window_title), SUM(minutes) as total_minutes, MAX(display_name)
             FROM app_usage
-            WHERE user_id = @userId AND date >= @from AND date <= @to
+            WHERE user_id = @userId AND date >= @from AND date <= @to AND {ActivityNames.SqlNotOwn("process_name")}
             GROUP BY user_id, process_name
             ORDER BY total_minutes DESC
-            LIMIT {limit}
             """;
         cmd.Parameters.AddWithValue("@userId", userId);
         cmd.Parameters.AddWithValue("@from", from.ToString("yyyy-MM-dd"));
@@ -241,14 +274,15 @@ public static class AppUsageRepository
                 ProcessName = reader.GetString(1),
                 WindowTitle = reader.IsDBNull(2) ? "" : reader.GetString(2),
                 Minutes = Convert.ToInt32(reader.GetInt64(3)),
-                Date = to
+                Date = to,
+                DisplayName = reader.IsDBNull(4) ? "" : reader.GetString(4)
             });
         }
-        return list;
+        return MergeByDisplayName(list).Take(limit).ToList();
     }
 
     /// <summary>
-    /// One child's apps over the last 30 days (today−29..today), merged by process name without case.
+    /// One child's apps over the last 30 days (today−29..today), merged by display name without case.
     /// The name and window title come from the newest row; Minutes7 covers today−6..today.
     /// </summary>
     public static List<AppRank> GetRanking(int userId, DateOnly today)
@@ -258,10 +292,10 @@ public static class AppUsageRepository
 
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = """
-            SELECT process_name, window_title, date, minutes
+        cmd.CommandText = $"""
+            SELECT process_name, window_title, date, minutes, display_name
             FROM app_usage
-            WHERE user_id = @userId AND date >= @from AND date <= @to
+            WHERE user_id = @userId AND date >= @from AND date <= @to AND {ActivityNames.SqlNotOwn("process_name")}
             ORDER BY date DESC, id DESC
             """;
         cmd.Parameters.AddWithValue("@userId", userId);
@@ -273,7 +307,8 @@ public static class AppUsageRepository
         while (reader.Read())
         {
             var processName = reader.GetString(0);
-            var key = processName.ToLowerInvariant();
+            var display = ActivityNames.Display(reader.GetString(4), processName);
+            var key = display.ToLowerInvariant();
             var date = DateOnly.Parse(reader.GetString(2));
             var minutes = reader.GetInt32(3);
 
@@ -283,6 +318,7 @@ public static class AppUsageRepository
                 group = new RankAccumulator
                 {
                     ProcessName = processName,
+                    DisplayName = display,
                     WindowTitle = reader.GetString(1),
                     LastUsed = date
                 };
@@ -296,13 +332,14 @@ public static class AppUsageRepository
         return groups.Values
             .OrderByDescending(g => g.Minutes30)
             .ThenBy(g => g.ProcessName, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new AppRank(g.ProcessName, g.WindowTitle, g.Minutes7, g.Minutes30, g.LastUsed))
+            .Select(g => new AppRank(g.ProcessName, g.WindowTitle, g.Minutes7, g.Minutes30, g.LastUsed, g.DisplayName))
             .ToList();
     }
 
     private sealed class RankAccumulator
     {
         public string ProcessName = string.Empty;
+        public string DisplayName = string.Empty;
         public string WindowTitle = string.Empty;
         public int Minutes7;
         public int Minutes30;

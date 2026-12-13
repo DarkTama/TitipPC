@@ -160,7 +160,10 @@ internal static class EndToEndChecks
             adikWs = await Ws.ConnectAsync(origin, adikH.CookieContainer.GetCookieHeader(new Uri(origin)));
             var kReady = kakakWs.Wait(f => f.Type() == "ready", 15) ?? throw new InvalidOperationException("Kakak: no ready frame");
             var aReady = adikWs.Wait(f => f.Type() == "ready", 15) ?? throw new InvalidOperationException("Adik: no ready frame");
-            Check(kReady.GetProperty("convs").GetArrayLength() == 2 && aReady.GetProperty("convs").GetArrayLength() == 2, "Each child sees the group and their own direct chat");
+            // Earlier phases left other children in the VPS's list, so every child also has a private chat with each of them:
+            // the group, the chat with the admin, and one private chat per other child.
+            Check(kReady.GetProperty("convs").GetArrayLength() >= 3 && aReady.GetProperty("convs").GetArrayLength() >= 3, "Each child sees the group, their own direct chat and the private chats with the other children");
+            Check(PairConv(kReady, "E2EKakak", "E2EAdik") == PairConv(aReady, "E2EKakak", "E2EAdik"), "The private chat between the two children is one chat, and the admin is not among its members for them");
             Check(kReady.TryGetProperty("pcOnline", out var online) && online.GetBoolean(), "The ready frame says the PC is online");
             var kakakPerson = Phase4.EndToEndChecks.VpsQuery(vpsData, $"SELECT id FROM chat_person WHERE ref='{KakakSid}'");
             var kDirect = Conv(kReady, "direct");
@@ -376,8 +379,21 @@ internal static class EndToEndChecks
 
     private static string? Loc(HttpResponseMessage r) => r.Headers.Location?.OriginalString;
 
+    /// <summary>The conversation of a kind. "direct" is the child's chat with the admin; the private chat with the other child is <see cref="PairConv"/>.</summary>
     private static long Conv(JsonElement ready, string kind) =>
-        ready.GetProperty("convs").EnumerateArray().Single(c => c.GetProperty("kind").GetString() == kind).GetProperty("id").GetInt64();
+        ready.GetProperty("convs").EnumerateArray()
+            .Single(c => c.GetProperty("kind").GetString() == kind && (kind != "direct" || HasMember(c, "admin"))).GetProperty("id").GetInt64();
+
+    /// <summary>The private direct chat of two children, found by the names of its members; the admin is never listed in it for a child.</summary>
+    private static long PairConv(JsonElement ready, string nameA, string nameB) =>
+        ready.GetProperty("convs").EnumerateArray()
+            .Single(c => c.GetProperty("kind").GetString() == "direct" && !HasMember(c, "admin") && HasName(c, nameA) && HasName(c, nameB)).GetProperty("id").GetInt64();
+
+    private static bool HasName(JsonElement conv, string name) =>
+        conv.TryGetProperty("members", out var ms) && ms.EnumerateArray().Any(m => m.GetProperty("name").GetString() == name);
+
+    private static bool HasMember(JsonElement conv, string role) =>
+        conv.TryGetProperty("members", out var ms) && ms.EnumerateArray().Any(m => m.GetProperty("role").GetString() == role);
 
     /// <summary>The Agent's "Hubungkan HP" for <paramref name="sid"/>, then the phone redeems it. Returns true when the phone is pending approval.</summary>
     private static async Task<bool> LinkPhoneAsync(string sid, HttpClient phone, string origin, string name, bool expectPending = false)

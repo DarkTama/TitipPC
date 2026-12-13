@@ -124,6 +124,7 @@ button, input, textarea { font-family: inherit; }
   margin-inline-start: var(--sp-2); padding: 0 var(--sp-2); border-radius: var(--r-sm); vertical-align: middle;
   background-color: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-xs); font-weight: 700;
 }
+.conv-section { padding: var(--sp-3) var(--sp-4) var(--sp-1); color: var(--fg-muted); font-size: var(--fs-sm); font-weight: 600; }
 .conv-list .empty { padding: var(--sp-5) var(--sp-4); }
 
 .banner-slot:empty { display: none; }
