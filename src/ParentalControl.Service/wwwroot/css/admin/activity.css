@@ -1,4 +1,4 @@
-/* Styles for the activity view. Colours come from tokens.css only; charts use --info. */
+/* Styles for the activity view. Colours come from tokens.css only; charts use the --viz palette. */
 
 .act-filters { gap: 12px; }
 .act-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -14,33 +14,77 @@
 
 .act-card-title { margin: 0 0 12px; color: var(--fg-strong); font-size: 16px; font-weight: 600; }
 
-/* Timeline: 24 columns, each a button so it is focusable. The column is the hit target. */
-.act-cols {
-  display: flex; align-items: stretch; gap: 4px;
-  height: 120px; border-bottom: 1px solid var(--line);
+/* Timeline: stacked bars per hour on a Y axis in minutes. The plot is a positioned box; shading, grid lines, bars and the
+   "now" line sit in it. Every bar and every session span is a button, so it takes focus and a tap. */
+.tl-wrap { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.tl-body { padding-top: 24px; display: grid; grid-template-columns: 32px minmax(0, 1fr); column-gap: 8px; row-gap: 8px; }
+.tl-y { position: relative; height: 160px; }
+.tl-ylabel {
+  position: absolute; right: 0; transform: translateY(50%); color: var(--fg-muted); font-size: 12px; line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
-.act-col {
-  flex: 1 1 0; min-width: 0; max-width: 24px; height: 100%;
-  display: flex; align-items: flex-end; padding: 0; margin: 0;
-  border: 0; border-radius: 4px; background: none; cursor: pointer;
-  touch-action: manipulation;
+.tl-yunit { position: absolute; top: -20px; right: 0; color: var(--fg-muted); font-size: 12px; line-height: 1; }
+.tl-plot { position: relative; height: 160px; border-bottom: 1px solid var(--line-strong); }
+.tl-grid { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); }
+.tl-shade { position: absolute; top: 0; bottom: 0; background-color: color-mix(in srgb, var(--accent) 16%, transparent); }
+.tl-cols { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); }
+.tl-col {
+  display: flex; align-items: flex-end; min-width: 0; height: 100%; padding: 0 1px; margin: 0; box-sizing: border-box;
+  border: 0; border-radius: 4px; background: none; cursor: pointer; touch-action: manipulation;
 }
-.act-col:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.act-bar {
-  display: block; width: 100%; min-height: 0;
-  border-radius: 4px 4px 0 0; background-color: var(--info);
-}
-.act-col:active .act-bar { opacity: .7; }
-@media (hover: hover) and (pointer: fine) {
-  .act-col:hover .act-bar { opacity: .85; }
-}
+.tl-col:focus-visible, .tl-span:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }
+.tl-stack { display: flex; flex-direction: column-reverse; width: 100%; height: 100%; justify-content: flex-start; }
+.tl-seg { display: block; width: 100%; min-height: 0; box-shadow: inset 0 1px 0 var(--surface); }
+.tl-seg:last-child { border-radius: 3px 3px 0 0; }
+.tl-col:active .tl-seg { opacity: .7; }
+@media (hover: hover) and (pointer: fine) { .tl-col:hover .tl-seg { opacity: .85; } }
+.tl-now { position: absolute; top: -4px; bottom: 0; width: 2px; margin-left: -1px; background-color: var(--accent-text); pointer-events: none; }
+.tl-x { position: relative; grid-column: 2; height: 16px; }
+.tl-x span { position: absolute; top: 0; color: var(--fg-muted); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; transform: translateX(-50%); }
+.tl-x span:first-child { transform: none; }
+.tl-body > .tl-y { grid-column: 1; }
+.tl-body > .tl-plot { grid-column: 2; }
 
-.act-hours { display: flex; gap: 4px; margin-top: 8px; }
-.act-hours span {
-  flex: 1 1 0; min-width: 0; max-width: 24px;
-  color: var(--fg-muted); font-size: 12px; white-space: nowrap;
+
+/* Session lanes: one thin track per child on the same 0-24 h axis, above the bars. */
+.tl-lanes { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; }
+.tl-lanes > .tl-lane { grid-column: 2; }
+.tl-lane { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tl-lane-name { color: var(--fg-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-track { position: relative; height: 12px; border-radius: 6px; background-color: var(--raised); }
+.tl-track-empty { display: flex; align-items: center; padding: 0 8px; }
+.tl-lane-none { color: var(--fg); font-size: 12px; line-height: 12px; }
+.tl-span {
+  position: absolute; top: 0; bottom: 0; min-width: 4px; margin: 0; padding: 0; border: 0; border-radius: 6px;
+  background-color: var(--info); cursor: pointer; touch-action: manipulation;
 }
-.act-readout { min-height: 22px; margin: 12px 0 0; color: var(--fg); font-size: 14px; }
+.tl-gap { position: absolute; top: 3px; bottom: 3px; background-color: var(--raised); pointer-events: none; }
+
+.tl-tip {
+  position: absolute; z-index: 3; max-width: 100%; padding: 8px 12px; box-sizing: border-box;
+  border: 1px solid var(--line-strong); border-radius: 8px; background-color: var(--surface); color: var(--fg-strong);
+  font-size: 14px; line-height: 1.4; pointer-events: none; transform: translate(-50%, -100%);
+  animation: tl-fade 120ms var(--ease-out);
+}
+.tl-tip[hidden] { display: none; }
+@keyframes tl-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tl-tip { animation: none; } }
+
+.tl-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 16px 0 0; padding: 0; list-style: none; }
+.tl-key { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--fg); font-size: 14px; overflow-wrap: anywhere; }
+.tl-sw { flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.tl-sw-shade { background-color: color-mix(in srgb, var(--accent) 16%, transparent); border: 1px solid var(--line-strong); }
+.tl-sw-now { width: 2px; height: 16px; border-radius: 0; background-color: var(--accent-text); }
+.tl-sw-lane { height: 8px; border-radius: 4px; background-color: var(--info); }
+.tl-note { margin: 12px 0 0; }
+
+/* The palette: five parts and "Lainnya" (tokens.css, each at least 3:1 on the card). */
+.viz-1 { background-color: var(--viz-1); }
+.viz-2 { background-color: var(--viz-2); }
+.viz-3 { background-color: var(--viz-3); }
+.viz-4 { background-color: var(--viz-4); }
+.viz-5 { background-color: var(--viz-5); }
+.viz-6 { background-color: var(--viz-6); }
 
 /* Top apps: one row per process, bar relative to the first row. */
 .act-apps { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none; }
@@ -88,7 +132,6 @@
   .act-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
   .act-pane-title { display: block; margin: 0; color: var(--fg-strong); font-size: 18px; font-weight: 600; }
   /* The timeline fills the full-width card instead of huddling at its left edge. */
-  .act-col, .act-hours span { max-width: none; }
   .act-pane-events {
     position: sticky; top: 24px; display: flex; flex-direction: column; gap: 12px;
     height: calc(100vh - 48px); height: calc(100dvh - 48px);

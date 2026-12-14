@@ -620,7 +620,8 @@ foreach (var (themeTokens, themeName) in new[] { (darkTokens, "dark"), (lightTok
 {
     foreach (var (fgVar, bgVar) in new[] { ("--fg-strong", "--bg"), ("--fg-strong", "--surface"), ("--fg", "--surface"), ("--fg", "--raised"),
         ("--fg-muted", "--surface"), ("--fg-muted", "--bg"), ("--on-accent", "--accent"), ("--accent-text", "--surface"),
-        ("--info", "--surface"), ("--success", "--success-bg"), ("--warning", "--warning-bg"), ("--danger", "--danger-bg"), ("--on-danger", "--danger-solid") })
+        ("--info", "--surface"), ("--success", "--success-bg"), ("--warning", "--warning-bg"), ("--danger", "--danger-bg"), ("--on-danger", "--danger-solid"),
+        ("--viz-1", "--surface"), ("--viz-2", "--surface"), ("--viz-3", "--surface"), ("--viz-4", "--surface"), ("--viz-5", "--surface"), ("--viz-6", "--surface") })
         Debug.Assert(Contrast(themeTokens[fgVar], themeTokens[bgVar]) >= 4.5, $"{themeName}: {fgVar} on {bgVar} is {Contrast(themeTokens[fgVar], themeTokens[bgVar]):F2}");
 }
 Debug.Assert(darkTokens["--bg"] == "#12141F" && darkTokens["--accent"] == "#D8B46A" && lightTokens["--accent-text"] == "#7A5C1E", "Token values");

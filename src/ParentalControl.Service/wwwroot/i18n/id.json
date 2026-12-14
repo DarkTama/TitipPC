@@ -319,7 +319,6 @@
   "admin.act.yesterday": "Kemarin",
   "admin.act.week": "7 hari",
   "admin.act.date": "Pilih tanggal",
-  "admin.act.hour": "{from}:00–{to}:00 · {m} mnt",
   "admin.set.language": "Bahasa dasbor ini",
   "admin.set.theme": "Tema",
   "admin.set.notifications": "Notifikasi Telegram",
@@ -687,5 +686,19 @@
   "admin.r7.cal.edit_day": "Ubah tanggal ini",
   "admin.r7.cal.prev": "Bulan sebelumnya",
   "admin.r7.cal.next": "Bulan berikutnya",
-  "admin.r7.cal.today": "Hari ini"
+  "admin.r7.cal.today": "Hari ini",
+  "admin.r7.tl.other": "Lainnya",
+  "admin.r7.tl.minutes": "{m} mnt",
+  "admin.r7.tl.in": "masuk {time}",
+  "admin.r7.tl.out": "keluar {time}",
+  "admin.r7.tl.open": "masih masuk sampai {time}",
+  "admin.r7.tl.prev_day": "masuk sebelum 00.00",
+  "admin.r7.tl.summary": "Menit pemakaian per jam. Total {total}. Jam tersibuk {peak}, {m} mnt.",
+  "admin.r7.tl.sessions": "Jalur sesi: masuk sampai keluar, sela = terkunci",
+  "admin.r7.tl.sessions_week": "Jalur sesi hanya muncul untuk satu hari. Pilih satu hari untuk melihatnya.",
+  "admin.r7.tl.allowed": "Jam yang diizinkan",
+  "admin.r7.tl.now": "Sekarang",
+  "admin.r7.tl.y_unit": "mnt",
+  "admin.r7.tl.none": "tidak dipakai",
+  "admin.r7.tl.no_session": "Tidak ada sesi"
 }

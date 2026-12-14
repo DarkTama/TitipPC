@@ -9,6 +9,10 @@ import { formatDuration, skeleton, noChildren, applyOnline } from '/assets/js/ad
 import { formatTime } from '/assets/js/components/datetime.js';
 import { dateLabel } from '/assets/js/components/date-label.js';
 import { EVENT_KEYS } from '/assets/js/admin/tabs/home.js';
+import { timelineCard } from '/assets/js/admin/tabs/activity-timeline.js';
+import { loadSchedule } from '/assets/js/admin/tabs/schedule.js';
+import { dayRule } from '/assets/js/admin/schedule-model.js';
+import { shadeRange } from '/assets/js/admin/timeline-model.js';
 import {
   TWO_PANEL_MIN, layoutFor, topRows, appLabel, processNote, groupApps, loginRemainingSeconds
 } from '/assets/js/admin/activity-model.js';
@@ -36,24 +40,6 @@ function presetFor(preset) {
 }
 
 const pad = n => String(n).padStart(2, '0');
-
-function timelineCard(hours) {
-  const max = Math.max(1, ...hours);
-  const readout = el('p', { class: 'act-readout', 'aria-live': 'polite' });
-  const cols = hours.map((minutes, i) => {
-    const label = t('admin.act.hour', { from: pad(i), to: pad(i + 1), m: Math.round(minutes) });
-    const bar = el('span', { class: 'act-bar' });
-    bar.style.height = `${(minutes / max) * 100}%`;
-    const show = () => { readout.textContent = label; };
-    return el('button', { type: 'button', class: 'act-col', 'aria-label': label, onClick: show, onFocus: show }, bar);
-  });
-  return el('section', { class: 'card' },
-    el('h3', { class: 'act-card-title' }, t('admin.act.timeline')),
-    el('div', { class: 'act-cols' }, cols),
-    el('div', { class: 'act-hours', 'aria-hidden': 'true' },
-      hours.map((_, i) => el('span', {}, i % 3 === 0 ? pad(i) : ''))),
-    readout);
-}
 
 // "Show all (N)" under a list that was cut to the top rows.
 function showAllButton(total, onClick) {
@@ -222,6 +208,13 @@ export function mount(root) {
   let eventsShown = '';
   let lastEvents = null;
   let resultsEmpty = false;
+  // The timeline's extras: the session lane of the shown day, and the hours the schedule allows (one child, one day).
+  let lastData = null;
+  let lanes = null;
+  let laneKey = '';
+  let shade = null;
+  let shadeKey = '';
+  let timelineNode = null;
   // Children from the last dashboard answer, and the frequently used apps card state.
   let kids = [];
   let appsKey = null;
@@ -263,10 +256,13 @@ export function mount(root) {
     eventsSlot.replaceChildren();
     todaySlot.replaceChildren();
     todayExpanded = false;
+    lanes = null; laneKey = ''; shade = null; shadeKey = '';
     syncPanes();
     load();
     loadEvents();
     loadApps();
+    loadLanes();
+    loadShade();
   }
 
   // The child whose apps the card shows: the chosen one, or the only child. Null with several children and "all".
@@ -412,7 +408,7 @@ export function mount(root) {
 
   function renderResults(data) {
     const total = data.totalMinutes ?? 0;
-    const hours = data.hourlyTimeline ?? [];
+    lastData = data;
     const apps = data.appUsage ?? [];
     const wasEmpty = resultsEmpty;
     resultsEmpty = total === 0 && apps.length === 0;
@@ -420,13 +416,70 @@ export function mount(root) {
       el('section', { class: 'card act-total' },
         el('p', { class: 'muted act-label' }, t('admin.act.screen_time')),
         el('p', { class: 'act-total-value' }, formatDuration(total))),
-      timelineCard(hours)
+      drawTimeline()
     ];
     results.replaceChildren(...parts);
     applyOnline(results);
     todayApps = apps;
     renderToday();
     if (wasEmpty !== resultsEmpty) { renderApps(); paintEvents(); }
+  }
+
+  // The timeline card, built from the last dashboard answer and whatever lane and shading have arrived.
+  function drawTimeline() {
+    const oneDay = state.range !== 'week';
+    timelineNode = timelineCard({
+      breakdown: lastData?.hourlyBreakdown ?? [],
+      days: oneDay ? 1 : 7,
+      single: state.user === 'all' ? '' : state.user,
+      lanes: oneDay ? lanes : null,
+      shade: oneDay && state.user !== 'all' ? shade : null,
+      isToday: state.date === todayKey()
+    });
+    return timelineNode;
+  }
+
+  // Returns false when it left the card alone: a tooltip is open or a bar has focus (the next poll tries again).
+  function redrawTimeline() {
+    if (!timelineNode?.isConnected || !lastData) return true;
+    if (timelineNode.contains(document.activeElement) || timelineNode.querySelector('.tl-tip:not([hidden])')) return false;
+    const old = timelineNode;
+    old.replaceWith(drawTimeline());
+    return true;
+  }
+
+  // The sign-in / sign-out events of the shown day, for the lanes. A week shows no lanes (the bars add the days up).
+  async function loadLanes() {
+    if (state.range === 'week') { lanes = null; laneKey = ''; return; }
+    const want = new URLSearchParams({ user: state.user, date: state.date }).toString();
+    try {
+      const answer = await api(`/api/admin/session-lane?${want}`);
+      if (!alive || want !== new URLSearchParams({ user: state.user, date: state.date }).toString()) return;
+      // The minute is part of the key: an open session and the "now" line move on.
+      const json = JSON.stringify([answer.children, answer.now?.slice(0, 16)]);
+      if (json === laneKey) return;
+      lanes = answer;
+      if (redrawTimeline()) laneKey = json;
+    } catch (e) {
+      // The bars stay without a lane; the next poll tries again.
+    }
+  }
+
+  // The allowed hours of the shown day: the effective rule (exceptions included) of the one child chosen.
+  async function loadShade() {
+    const child = state.user === 'all' ? null : kids.find(c => c.username === state.user);
+    if (!child || state.range === 'week') { shade = null; shadeKey = ''; return; }
+    const want = `${child.userId}|${state.date}`;
+    if (want === shadeKey) return;
+    try {
+      const schedule = await loadSchedule(child.userId, { from: state.date, to: state.date });
+      if (!alive || want !== `${child.userId}|${state.date}`) return;
+      shadeKey = want;
+      shade = shadeRange(dayRule(schedule, state.date));
+      redrawTimeline();
+    } catch (e) {
+      shade = null; // no shading rather than a wrong one
+    }
   }
 
   function renderToday() {
@@ -474,8 +527,9 @@ export function mount(root) {
         buildFilters(children);
         if (first) loadEvents();
         loadApps();
+        loadShade();
       }
-      const json = JSON.stringify([data.totalMinutes, data.hourlyTimeline, data.appUsage]);
+      const json = JSON.stringify([data.totalMinutes, data.hourlyBreakdown, data.appUsage]);
       if (!quiet || json !== shown) {
         shown = json;
         renderResults(data);
@@ -501,11 +555,14 @@ export function mount(root) {
     if (state.date !== todayKey()) return;
     load({ quiet: true });
     if (names) loadEvents();
+    loadLanes();
   }, POLL_MS);
 
   load();
   if (names) loadEvents();
   loadApps();
+  loadLanes();
+  loadShade();
 
   return {
     unmount() {

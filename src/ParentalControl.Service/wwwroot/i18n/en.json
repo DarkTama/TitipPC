@@ -319,7 +319,6 @@
   "admin.act.yesterday": "Yesterday",
   "admin.act.week": "7 days",
   "admin.act.date": "Pick a date",
-  "admin.act.hour": "{from}:00–{to}:00 · {m} min",
   "admin.set.language": "This dashboard's language",
   "admin.set.theme": "Theme",
   "admin.set.notifications": "Telegram notifications",
@@ -687,5 +686,19 @@
   "admin.r7.cal.edit_day": "Edit this date",
   "admin.r7.cal.prev": "Previous month",
   "admin.r7.cal.next": "Next month",
-  "admin.r7.cal.today": "Today"
+  "admin.r7.cal.today": "Today",
+  "admin.r7.tl.other": "Others",
+  "admin.r7.tl.minutes": "{m} min",
+  "admin.r7.tl.in": "in {time}",
+  "admin.r7.tl.out": "out {time}",
+  "admin.r7.tl.open": "still signed in until {time}",
+  "admin.r7.tl.prev_day": "signed in before 00:00",
+  "admin.r7.tl.summary": "Minutes of use per hour. Total {total}. Busiest hour {peak}, {m} min.",
+  "admin.r7.tl.sessions": "Session lane: sign-in to sign-out, a gap = locked",
+  "admin.r7.tl.sessions_week": "The session lane shows for one day only. Pick a single day to see it.",
+  "admin.r7.tl.allowed": "Allowed hours",
+  "admin.r7.tl.now": "Now",
+  "admin.r7.tl.y_unit": "min",
+  "admin.r7.tl.none": "not used",
+  "admin.r7.tl.no_session": "No session"
 }

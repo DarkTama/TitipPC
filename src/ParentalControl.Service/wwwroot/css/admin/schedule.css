@@ -82,6 +82,7 @@ html:has(body[data-route="schedule-editor"]) { scroll-padding: 72px 0 96px; }
 .cal-cell.is-out { background-color: var(--bg); }
 .cal-cell.is-out .cal-num, .cal-cell.is-out .cal-rule { color: var(--fg-muted); }
 .cal-cell.is-past .cal-num, .cal-cell.is-past .cal-rule { color: var(--fg-muted); }
+.cal-cell.is-past .cal-num { font-weight: 400; }
 .cal-cell.is-exception, .cal-cell.is-band { background-color: var(--warning-bg); }
 .cal-cell.is-exception .cal-num, .cal-cell.is-exception .cal-rule { color: var(--warning); }
 /* A holiday range is one strip: no divider inside it, a bar along the top, even where the week breaks it. */

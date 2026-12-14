@@ -57,7 +57,7 @@ internal static class R7DashboardChecks
 
             // ── hourly breakdown: own processes out, one app under two process names is one part ──
             var day = today;
-            AppUsageRepository.AddMinutes(ann.Id, day, "msedge", "x", 19, hour: 9, displayName: "Brave");
+            AppUsageRepository.AddMinutes(ann.Id, day, "bravebrowser", "x", 19, hour: 9, displayName: "Brave");
             AppUsageRepository.AddMinutes(ann.Id, day, "brave_helper", "x", 4, hour: 9, displayName: "brave"); // same app, other case
             AppUsageRepository.AddMinutes(ann.Id, day, "Discord", "x", 6, hour: 9);
             AppUsageRepository.AddMinutes(ann.Id, day, "Discord", "x", 20, hour: 14);
@@ -72,7 +72,7 @@ internal static class R7DashboardChecks
             }
             var apps = AppUsageRepository.GetHourlyBreakdown(ann.Id, day, day, byChild: false);
             Debug.Assert(apps.All(p => !p.Label.Contains("ParentalControl")), "Own processes are not in the breakdown");
-            Debug.Assert(apps.Count(p => p.Hour == 9) == 2, "Hour 9 has two parts (Brave merged, Discord)");
+            Debug.Assert(apps.Count(p => p.Hour == 9) == 2, "Hour 9 has two parts (Brave merged, Discord): " + string.Join(";", apps.Where(p => p.Hour == 9).Select(p => $"{p.Label}={p.Minutes}")));
             var brave = apps.Single(p => p is { Hour: 9 } && p.Label.Equals("Brave", StringComparison.OrdinalIgnoreCase));
             Debug.Assert(brave.Minutes == 23, "Both process names of Brave are added up");
             Debug.Assert(apps.Where(p => p.Hour == 9).Sum(p => p.Minutes) == 29 && apps.Single(p => p.Hour == 14).Label == "Discord", "Totals per hour, own minutes excluded");
