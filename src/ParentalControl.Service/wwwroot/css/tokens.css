@@ -33,6 +33,13 @@
   --danger-bg: #2B1A22;
   --danger-solid: #B83D3D;
   --on-danger: #ECEAE3;
+  /* Chart palette (categorical): each at least 3:1 on --surface. 1-5 are the five biggest parts, 6 is "Lainnya". */
+  --viz-1: #6FA8DC;
+  --viz-2: #E8875A;
+  --viz-3: #6DB88B;
+  --viz-4: #C792EA;
+  --viz-5: #5CCFD4;
+  --viz-6: #9AA0B8;
 
   /* scale:begin (identical in the chat, VPS and PC dashboard tokens.css) */
   --sp-1: 4px;
@@ -98,6 +105,13 @@
   --danger-bg: #F9E7E7;
   --danger-solid: #B83D3D;
   --on-danger: #ECEAE3;
+  /* Chart palette (categorical): each at least 3:1 on --surface. 1-5 are the five biggest parts, 6 is "Lainnya". */
+  --viz-1: #2F6FB0;
+  --viz-2: #C2531F;
+  --viz-3: #2E7A50;
+  --viz-4: #8650B8;
+  --viz-5: #0E7C86;
+  --viz-6: #6B7084;
 }
 
 @media (prefers-color-scheme: light) {
@@ -123,5 +137,12 @@
     --danger-bg: #F9E7E7;
     --danger-solid: #B83D3D;
     --on-danger: #ECEAE3;
+    /* Chart palette (categorical): each at least 3:1 on --surface. 1-5 are the five biggest parts, 6 is "Lainnya". */
+    --viz-1: #2F6FB0;
+    --viz-2: #C2531F;
+    --viz-3: #2E7A50;
+    --viz-4: #8650B8;
+    --viz-5: #0E7C86;
+    --viz-6: #6B7084;
   }
 }

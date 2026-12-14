@@ -1,5 +1,5 @@
-// Settings tab. The settings sit in groups (settings-model.js has the list: one setting, one group, one
-// control), each with a heading and a one-sentence hint:
+// Settings page. The settings sit in groups (settings-model.js has the list: one setting, one group, one
+// control), one tab per group, each with a one-sentence hint (the tab is in the address: settings-route.js):
 //   Umum, Waktu & jadwal, HP & chat, Jam tenang chat, PIN chat, Riwayat & penyimpanan, Telegram, Keamanan.
 // The three chat groups after "HP & chat" are stored on the VPS (settings-chat.js); on the LAN they show
 // one line that points to the VPS address.
@@ -8,7 +8,7 @@
 // save can never write blank values over stored ones. Polls update switches and chips in place and
 // never rebuild the form, so text typed in a field survives the 10 s refresh.
 import { t, getLang, setAdminName } from '/assets/js/i18n.js';
-import { el, icon } from '/assets/js/components/dom.js';
+import { el } from '/assets/js/components/dom.js';
 import { openSheet } from '/assets/js/components/sheet.js';
 import { api } from '/assets/js/admin/api.js';
 import { store } from '/assets/js/admin/store.js';
@@ -16,8 +16,8 @@ import { runAction, isBusy, toast, confirmSheet, changeLanguage, skeleton, saveW
 import { getTheme, setTheme } from '/assets/js/theme.js';
 import { messagesSection } from '/assets/js/admin/tabs/settings-messages.js';
 import { vpsSection } from '/assets/js/admin/tabs/settings-vps.js';
-import { pickActive } from '/assets/js/admin/tabs/settings-spy.js';
-import { GROUPS, vpsGroupMode, groupSummary, groupIsOpen, parseGroupState, GROUP_STATE_KEY } from '/assets/js/admin/tabs/settings-model.js';
+import { GROUPS, vpsGroupMode } from '/assets/js/admin/tabs/settings-model.js';
+import { TAB_IDS, DEFAULT_TAB, SECTION_IDS, settingsHash, nextTab } from '/assets/js/admin/tabs/settings-route.js';
 import { quietCard, pinCard, retentionCard, storageCard, clearCard, lanNotice, lanText } from '/assets/js/admin/tabs/settings-chat.js';
 
 const LANG_OPTIONS = [
@@ -120,14 +120,14 @@ function deviceSection() {
   return {
     setChildLanguage: node => { childSlot.replaceChildren(node); childSlot.hidden = false; },
     languages: el('section', { class: 'card stack', 'aria-labelledby': 'set-languages-title' },
-      el('h4', { class: 'section-title', id: 'set-languages-title' }, t('admin.set.languages')),
+      el('h3', { class: 'section-title', id: 'set-languages-title' }, t('admin.set.languages')),
       el('div', { class: 'settings-group' },
         el('span', { class: 'field-label', id: 'set-language-title' }, t('admin.set.language')),
         el('p', { class: 'hint' }, t('admin.set.language_hint')),
         language.group),
       childSlot),
     theme: el('section', { class: 'card stack', 'aria-labelledby': 'set-theme-title' },
-      el('h4', { class: 'section-title', id: 'set-theme-title' }, t('admin.set.theme')),
+      el('h3', { class: 'section-title', id: 'set-theme-title' }, t('admin.set.theme')),
       theme.group)
   };
 }
@@ -496,7 +496,7 @@ function serverSection() {
 
   const parts = {
     adminName: el('section', { class: 'card stack', 'aria-labelledby': 'set-admin-name-title' },
-      el('h4', { class: 'section-title', id: 'set-admin-name-title' }, t('admin.set.admin_name')),
+      el('h3', { class: 'section-title', id: 'set-admin-name-title' }, t('admin.set.admin_name')),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-admin-name' }, t('admin.set.admin_name_label')),
         adminNameInput,
@@ -509,11 +509,11 @@ function serverSection() {
       childLanguage.group),
     messages: messages.root,
     telegram: el('section', { class: 'card stack', 'aria-labelledby': 'set-notify-title' },
-      el('h4', { class: 'section-title', id: 'set-notify-title' }, t('admin.set.notifications')),
+      el('h3', { class: 'section-title', id: 'set-notify-title' }, t('admin.set.notifications')),
       telegramWarning,
       toggleRows.map(r => r.row)),
     limits: el('section', { class: 'card stack', 'aria-labelledby': 'set-limits-title' },
-      el('h4', { class: 'section-title', id: 'set-limits-title' }, t('admin.set.limits')),
+      el('h3', { class: 'section-title', id: 'set-limits-title' }, t('admin.set.limits')),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-intervals' }, t('admin.set.intervals')),
         intervals,
@@ -535,13 +535,13 @@ function serverSection() {
         el('p', { class: 'hint', id: 'set-presets-hint' }, t('admin.set.presets_hint'))),
       limitsSave),
     chatEnabled: el('section', { class: 'card stack', 'aria-labelledby': 'set-chat-title' },
-      el('h4', { class: 'section-title', id: 'set-chat-title' }, t('admin.settings.chat.title')),
+      el('h3', { class: 'section-title', id: 'set-chat-title' }, t('admin.settings.chat.title')),
       el('div', { class: 'setting-row' },
         el('span', { class: 'setting-label', id: 'set-chat-enabled-label' }, t('admin.settings.chat.enabled')),
         chatSwitch),
       el('p', { class: 'hint' }, t('admin.settings.chat.hint'))),
     link: el('section', { class: 'card stack', 'aria-labelledby': 'set-link-title' },
-      el('h4', { class: 'section-title', id: 'set-link-title' }, t('admin.settings.link.title')),
+      el('h3', { class: 'section-title', id: 'set-link-title' }, t('admin.settings.link.title')),
       linkRows.length ? linkRows.map(r => r.group) : el('p', { class: 'hint' }, t('admin.settings.link.no_children')),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-link-free' }, t('admin.settings.link.free_minutes')),
@@ -564,7 +564,7 @@ function serverSection() {
       linkError,
       linkSave),
     vpsAlert: el('section', { class: 'card stack', 'aria-labelledby': 'set-vps-alert-title' },
-      el('h4', { class: 'section-title', id: 'set-vps-alert-title' }, t('admin.settings.vps_alert.section')),
+      el('h3', { class: 'section-title', id: 'set-vps-alert-title' }, t('admin.settings.vps_alert.section')),
       el('div', { class: 'settings-group' },
         el('label', { class: 'field-label', for: 'set-vps-alert' }, t('admin.settings.vps_alert.label')),
         vpsAlert,
@@ -572,7 +572,7 @@ function serverSection() {
         vpsAlertError),
       vpsAlertSave),
     updates: el('section', { class: 'card stack', 'aria-labelledby': 'set-updates-title' },
-      el('h4', { class: 'section-title', id: 'set-updates-title' }, t('admin.set.updates')),
+      el('h3', { class: 'section-title', id: 'set-updates-title' }, t('admin.set.updates')),
       el('div', { class: 'update-row' }, updateStatus, checkButton)),
     signOut
   };
@@ -597,13 +597,12 @@ function serverSection() {
 }
 
 // The cards that live on the VPS, by setting id. Built only when the page is opened through the VPS.
-// Each card reports what it knows (quiet hours, PIN counts, history, storage) for the group summaries.
-function vpsCards(report) {
-  const quiet = quietCard(undefined, report);
-  const pin = pinCard(undefined, report);
-  const retention = retentionCard(undefined, report);
-  const storage = storageCard(undefined, report);
-  const clear = clearCard(undefined, report);
+function vpsCards() {
+  const quiet = quietCard();
+  const pin = pinCard();
+  const retention = retentionCard();
+  const storage = storageCard();
+  const clear = clearCard();
   const all = [quiet, pin, retention, storage, clear];
   return {
     nodes: { quietHours: quiet.root, pin: pin.root, retention: retention.root, storage: storage.root, clear: clear.root },
@@ -611,178 +610,92 @@ function vpsCards(report) {
   };
 }
 
-// Open or closed, per device. Storage can be blocked, so every access is guarded.
-function readGroupState() {
-  try { return parseGroupState(localStorage.getItem(GROUP_STATE_KEY)); } catch { return {}; }
-}
-function writeGroupState(state) {
-  try { localStorage.setItem(GROUP_STATE_KEY, JSON.stringify(state)); } catch { /* the choice lasts for this visit */ }
-}
-
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-// One collapsible group: a heading button (name, one-line summary of the current values, chevron), then the
-// group's hint and cards. The summary stays visible while the group is closed.
-function groupBlock(group, children, { open, onToggle }) {
-  const titleId = `set-grp-${group.id}`;
-  const bodyId = `${titleId}-body`;
-  const summary = el('span', { class: 'group-summary' });
-  const toggle = el('button', {
-    type: 'button', class: 'group-toggle', 'aria-expanded': String(open), 'aria-controls': bodyId,
-    onClick: () => setOpen(toggle.getAttribute('aria-expanded') !== 'true')
-  },
-    el('span', { class: 'group-text' }, el('span', { class: 'group-name' }, t(group.title)), summary),
-    icon('back', 20));
-  const body = el('div', { class: 'group-body', id: bodyId, hidden: !open },
-    el('p', { class: 'hint group-hint' }, t(group.hint)),
-    el('div', { class: 'stack' }, children));
-  const root = el('section', { class: 'settings-block', 'aria-labelledby': titleId, id: `grp-${group.id}`, 'data-group': group.id, 'data-open': String(open) },
-    el('h3', { class: 'group-title', id: titleId }, toggle), body);
-  function setOpen(next) {
-    toggle.setAttribute('aria-expanded', String(next));
-    root.dataset.open = String(next);
-    body.hidden = !next;
-    onToggle(group.id, next);
-  }
-  return {
-    root, toggle, setOpen,
-    isOpen: () => !body.hidden,
-    setSummary: text => { if (summary.textContent !== text) summary.textContent = text; summary.hidden = !text; }
-  };
-}
-
-// The sticky row of pills that jump to a group (and open it when it is closed). The pill of the group being
-// read is marked (aria-current="true", gold): `spy` follows the page with an IntersectionObserver.
-function pillRow(blocks) {
-  // A clicked pill stays active while the page scrolls to its group, and after: the last groups may never reach
-  // the reading line. It lets go once the page has settled and the reader moves on (scrolls more than 40px).
-  let forced = null;
-  let settledY = null;
-  let settleTimer = 0;
-  const row = el('nav', { class: 'settings-pills', 'aria-label': t('admin.settings.jump') },
-    GROUPS.map(g => el('button', {
-      type: 'button', class: 'pill', 'data-jump': g.id,
-      onClick: () => {
-        const block = blocks.get(g.id);
-        if (!block) return;
-        if (!block.isOpen()) block.setOpen(true);
-        forced = g.id;
-        settledY = null;
-        clearTimeout(settleTimer);
-        settleTimer = setTimeout(() => { settledY = window.scrollY; }, 1000);
-        mark(g.id);
-        block.root.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
-        block.toggle.focus({ preventScroll: true });
-      }
-    }, t(g.title))));
-
-  let current = null;
-  function mark(id) {
-    if (id === current) return;
-    current = id;
-    for (const pill of row.children) {
-      const on = pill.dataset.jump === id;
-      if (on) pill.setAttribute('aria-current', 'true'); else pill.removeAttribute('aria-current');
-      if (on) pill.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
-    }
-  }
-
-  // Reads the group tops only when the observer says a group crossed the reading line, never on every scroll.
-  const sentinel = el('div', { class: 'settings-end', 'aria-hidden': 'true' });
-  // The line the reader is "at": under the sticky header and the pill row.
-  const readingLine = () => (parseFloat(getComputedStyle(row).top) || 0) + row.offsetHeight + 8;
-  function recompute() {
-    if (!row.isConnected) return;
-    const offset = readingLine();
-    const sections = GROUPS.map(g => blocks.get(g.id)).filter(Boolean)
-      .map(b => ({ id: b.root.dataset.group, top: b.root.getBoundingClientRect().top }));
-    const atEnd = window.scrollY > 0 && sentinel.getBoundingClientRect().top <= window.innerHeight;
-    if (forced) {
-      const arrived = sections.find(x => x.id === forced)?.top <= offset + 1;
-      if (arrived && settledY === null) settledY = window.scrollY;
-      if (settledY !== null && Math.abs(window.scrollY - settledY) > 40) forced = null;
-    }
-    mark(forced ?? pickActive(sections, offset, atEnd));
-  }
-  let observer = null; // the groups, watched through a thin band at the reading line
-  let endObserver = null; // the end of the page, watched through the whole viewport
-  let resizeTimer = 0;
-  const onResize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(observe, 150); };
-  function observe() {
-    if (typeof IntersectionObserver === 'undefined') return;
-    observer?.disconnect();
-    endObserver?.disconnect();
-    const line = Math.round(readingLine());
-    const below = Math.max(0, window.innerHeight - line - 1);
-    observer = new IntersectionObserver(recompute, { rootMargin: `-${line}px 0px -${below}px 0px` });
-    endObserver = new IntersectionObserver(recompute);
-    for (const g of GROUPS) {
-      const b = blocks.get(g.id);
-      if (b) observer.observe(b.root);
-    }
-    endObserver.observe(sentinel);
-    if (!listening) {
-      listening = true;
-      window.addEventListener('resize', onResize);
-    }
-    recompute();
-  }
-  let listening = false;
-  function stop() {
-    observer?.disconnect();
-    endObserver?.disconnect();
-    clearTimeout(resizeTimer);
-    clearTimeout(settleTimer);
-    window.removeEventListener('resize', onResize);
-    observer = endObserver = null;
-    listening = false;
-  }
-  return { row, sentinel, observe, stop };
-}
-
-export function mount(root) {
+export function mount(root, params = {}) {
   const title = el('h2', { class: 'view-title' }, t('admin.nav.settings'));
   const device = deviceSection();
-  const serverSlot = el('div', { class: 'settings-panels' }, skeleton(2));
   const vps = vpsSection();
   // The VPS component draws devices and passkeys together, after its status answer. Devices stay in
   // "HP & chat"; the passkeys card moves on to "Keamanan".
   const devicesSlot = el('div', { class: 'stack' }, vps.root);
   const passkeysSlot = el('div', { class: 'stack' });
-  const vpsInfo = {};
-  const blocks = new Map();
-  const groupState = readGroupState();
-  const onToggle = (id, open) => { groupState[id] = open; writeGroupState(groupState); };
-  const makeBlock = (group, children) => groupBlock(group, children, { open: groupIsOpen(group.id, groupState), onToggle });
-
-  const summarize = () => {
-    for (const g of GROUPS) {
-      const block = blocks.get(g.id);
-      if (!block) continue;
-      const lan = g.vps && vpsGroupMode({ viaVps: Boolean(store.settings?.viaVps) }) === 'lan';
-      block.setSummary(lan ? t('admin.settings.sum.lan') : groupSummary(g.id, {
-        settings: store.settings, dashLang: getLang(), childLang: store.settings?.languagePreset, theme: getTheme(), vps: vpsInfo, t
-      }));
-    }
-  };
-  const report = info => { Object.assign(vpsInfo, info); summarize(); };
 
   const movePasskeys = () => {
     const card = vps.root.querySelector('section[aria-labelledby="set-passkeys-title"]');
     if (card && card.parentElement !== passkeysSlot) passkeysSlot.append(card);
-    const count = passkeysSlot.querySelectorAll('.vps-row').length;
-    if (card && vpsInfo.passkeys !== count) report({ passkeys: count });
   };
   const watch = new MutationObserver(movePasskeys);
   watch.observe(vps.root, { childList: true });
-  watch.observe(passkeysSlot, { childList: true, subtree: true });
-  const spy = pillRow(blocks);
-  root.replaceChildren(title, spy.row, serverSlot, spy.sentinel);
+
+  // ─ The tabs. Every group has a tab and a panel; only the selected panel is shown. The panels stay in the page
+  // while another tab is open, so text typed in a field is still there when the tab is selected again.
+  let active = TAB_IDS.includes(params.tab) ? params.tab : DEFAULT_TAB;
+  const tabs = new Map();
+  const panels = new Map();
+  const bar = el('div', { class: 'settings-tabs', role: 'tablist', 'aria-label': t('admin.r7.set.tabs') },
+    GROUPS.map(g => {
+      const tab = el('button', {
+        type: 'button', role: 'tab', class: 'settings-tab', id: `set-tab-${g.id}`, 'aria-controls': `set-panel-${g.id}`,
+        'aria-selected': 'false', tabindex: '-1', 'data-tab': g.id,
+        onClick: () => { if (g.id !== active) location.hash = settingsHash(g.id); else select(g.id); },
+        onKeydown: e => {
+          const next = nextTab(g.id, e.key);
+          if (!next) return;
+          e.preventDefault();
+          tabs.get(next).focus();
+          location.hash = settingsHash(next);
+        }
+      }, t(g.title));
+      tabs.set(g.id, tab);
+      return tab;
+    }));
+  const panelBox = el('div', { class: 'settings-panels' });
+  for (const g of GROUPS) {
+    const panel = el('div', {
+      role: 'tabpanel', class: 'settings-panel stack', id: `set-panel-${g.id}`, 'aria-labelledby': `set-tab-${g.id}`,
+      'data-group': g.id, tabindex: '0', hidden: true
+    });
+    panels.set(g.id, panel);
+    panelBox.append(panel);
+  }
+
+  function select(id, section = null) {
+    active = TAB_IDS.includes(id) ? id : DEFAULT_TAB;
+    for (const [tabId, tab] of tabs) {
+      const on = tabId === active;
+      tab.setAttribute('aria-selected', String(on));
+      tab.tabIndex = on ? 0 : -1;
+      panels.get(tabId).hidden = !on;
+    }
+    tabs.get(active).scrollIntoView({ inline: 'center', block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    goTo(section);
+  }
+
+  // A section id of the address: scroll to that block and put the reader's place on its heading.
+  let pendingSection = null;
+  function goTo(section) {
+    pendingSection = section;
+    if (!section) return;
+    const item = Object.keys(SECTION_IDS).find(id => SECTION_IDS[id] === section);
+    const node = panels.get(active).querySelector(`[data-section="${item}"]`);
+    if (!node) return; // not built yet: build() asks again
+    pendingSection = null;
+    node.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    const heading = node.querySelector('h3');
+    if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
+  }
+
+  const sectionOf = (id, node) => {
+    node.dataset.section = id;
+    return node;
+  };
+
+  root.replaceChildren(title, bar, panelBox);
   // Language and theme are this device's own and must work before (or without) the PC answering.
-  const first = makeBlock(GROUPS[0], [device.languages, device.theme]);
-  blocks.set(GROUPS[0].id, first);
-  serverSlot.replaceChildren(first.root, skeleton(2));
-  summarize();
+  panels.get('umum').replaceChildren(sectionOf('languages', device.languages), sectionOf('theme', device.theme));
+  for (const g of GROUPS.slice(1)) panels.get(g.id).replaceChildren(skeleton(2));
+  select(active, params.section ?? null);
 
   let server = null;
   let cards = null;
@@ -797,7 +710,7 @@ export function mount(root) {
   function build() {
     if (!store.settings) return;
     const mode = vpsGroupMode({ viaVps: Boolean(store.settings.viaVps) });
-    if (mode === 'live' && !cards) cards = vpsCards(report);
+    if (mode === 'live' && !cards) cards = vpsCards();
     const lanFor = () => {
       const line = lanNotice(vpsUrl);
       lanLines.push(line);
@@ -808,16 +721,13 @@ export function mount(root) {
       languages: device.languages, theme: device.theme, devices: devicesSlot, passkeys: passkeysSlot,
       ...server.parts, ...(cards?.nodes ?? {})
     };
-    blocks.clear();
-    const built = GROUPS.map(g => {
-      const block = makeBlock(g, g.vps && mode === 'lan' ? lanFor() : g.items.map(id => nodes[id]));
-      blocks.set(g.id, block);
-      return block.root;
-    });
-    serverSlot.replaceChildren(...built);
-    spy.observe();
-    summarize();
+    for (const g of GROUPS) {
+      const lan = g.vps && mode === 'lan';
+      const children = lan ? [lanFor()] : g.items.map(id => sectionOf(id, nodes[id]));
+      panels.get(g.id).replaceChildren(el('p', { class: 'hint settings-hint' }, t(g.hint)), ...children);
+    }
     if (mode === 'live') cards.refresh();
+    goTo(pendingSection);
   }
 
   const update = () => {
@@ -826,13 +736,14 @@ export function mount(root) {
       build();
     }
     server?.sync();
-    summarize();
   };
   const unsubscribe = store.subscribe(update);
   update();
 
   return {
-    unmount: () => { unsubscribe(); watch.disconnect(); spy.stop(); vps.unmount(); },
+    unmount: () => { unsubscribe(); watch.disconnect(); vps.unmount(); },
+    // The address changed inside Pengaturan (a tab, back/forward, a deep link): no remount, so nothing typed is lost.
+    onRoute: next => select(TAB_IDS.includes(next.tab) ? next.tab : DEFAULT_TAB, next.section ?? null),
     // Unsaved warning and request edits are asked about before the view goes; a discard lets it go.
     canLeave: async () => {
       if (!server?.limitsDirty()) return true;

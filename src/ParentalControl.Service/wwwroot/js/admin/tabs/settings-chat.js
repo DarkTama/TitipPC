@@ -71,7 +71,7 @@ export function lanNotice(vpsUrl) {
 function card({ id, title, hint, label, load, onShown }) {
   const body = el('div', { class: 'stack', 'aria-live': 'polite' }, el('p', { class: 'hint' }, t('admin.chatset.loading')));
   const root = el('section', { class: 'card stack', 'aria-labelledby': title ? `${id}-title` : null, 'aria-label': title ? null : label },
-    title ? el('h4', { class: 'section-title', id: `${id}-title` }, title) : null,
+    title ? el('h3', { class: 'section-title', id: `${id}-title` }, title) : null,
     hint ? el('p', { class: 'hint' }, hint) : null,
     body);
   let serial = 0;

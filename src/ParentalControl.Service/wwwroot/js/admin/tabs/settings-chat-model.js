@@ -116,10 +116,6 @@ export const PHOTO_CHOICES = Object.freeze(['same', '1w', '2w', '1m', '3m']);
 export const PHOTO_KEYS = Object.freeze({
   same: 'admin.hist.photo.same', '1w': 'admin.hist.photo.1w', '2w': 'admin.hist.photo.2w', '1m': 'admin.hist.photo.1m', '3m': 'admin.hist.photo.3m',
 });
-export const PHOTO_SHORT_KEYS = Object.freeze({
-  same: 'admin.hist.photo.short.same', '1w': 'admin.hist.photo.short.1w', '2w': 'admin.hist.photo.short.2w',
-  '1m': 'admin.hist.photo.short.1m', '3m': 'admin.hist.photo.short.3m',
-});
 
 // The photo options that are not longer than `months` of messages ('same' is always there).
 export function photoChoicesFor(months) {
@@ -130,17 +126,6 @@ export function photoChoicesFor(months) {
 // A photo choice that is too long for `months` becomes 'same'; an unknown one too.
 export function clampPhoto(value, months) {
   return photoChoicesFor(months).includes(value) ? value : 'same';
-}
-
-// The line of the History & storage group: "Riwayat 3 bln · Foto 1 bln · 36% terpakai". `t` is the text
-// function; `vps` is what the cards reported ({ retentionMonths, photoRetention, freePercent }).
-export function historySummary(vps, t) {
-  if (!vps || vps.retentionMonths === undefined) return '';
-  const parts = [t('admin.hist.sum.history', { n: vps.retentionMonths })];
-  const photo = clampPhoto(vps.photoRetention ?? 'same', vps.retentionMonths);
-  parts.push(t('admin.hist.sum.photo', { value: t(PHOTO_SHORT_KEYS[photo]) }));
-  if (vps.freePercent !== undefined) parts.push(t('admin.hist.sum.used', { used: usedBarPercent({ freePercent: vps.freePercent }) }));
-  return parts.join(' · ');
 }
 
 // previewPhotoVars: the numbers of "{n} foto akan dihapus ({size})".

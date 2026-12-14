@@ -15,6 +15,7 @@ import * as schedule from '/assets/js/admin/tabs/schedule.js';
 import * as scheduleEditor from '/assets/js/admin/tabs/schedule-editor.js';
 import * as activity from '/assets/js/admin/tabs/activity.js';
 import * as settings from '/assets/js/admin/tabs/settings.js';
+import { parseSettingsHash } from '/assets/js/admin/tabs/settings-route.js';
 
 const VIEWS = { home, screen, schedule, 'schedule-editor': scheduleEditor, activity, settings };
 
@@ -40,7 +41,7 @@ function parseRoute(hash) {
   if (head === 'jadwal') return user ? { name: 'schedule-editor', params: { user } } : { name: 'schedule', params: {} };
   if (head === 'layar' && user) return { name: 'screen', params: { user } };
   if (head === 'aktivitas') return { name: 'activity', params: {} };
-  if (head === 'pengaturan') return { name: 'settings', params: {} };
+  if (head === 'pengaturan') return { name: 'settings', params: parseSettingsHash(hash) };
   return { name: 'home', params: {} };
 }
 
@@ -91,7 +92,7 @@ function show() {
     if (link.dataset.routes.split(' ').includes(name)) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
-  mounted = { hash: location.hash, index: position, view: {} };
+  mounted = { hash: location.hash, index: position, name, view: {} };
   window.scrollTo(0, 0);
   mounted.view = VIEWS[name].mount(root, params) || {};
   applyOnline(root);
@@ -102,6 +103,14 @@ async function onHashChange() {
   if (asking) return; // The pending question settles it.
   if (location.hash === mounted.hash) {
     mounted.index = position;
+    return;
+  }
+  // A move inside one page (a Pengaturan tab, back/forward between tabs) keeps the page: nothing typed is lost.
+  const next = parseRoute(location.hash);
+  if (next.name === mounted.name && mounted.view.onRoute) {
+    mounted.hash = location.hash;
+    mounted.index = position;
+    mounted.view.onRoute(next.params);
     return;
   }
   if (await canLeave()) show();
