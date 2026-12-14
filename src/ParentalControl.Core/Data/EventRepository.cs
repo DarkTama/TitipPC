@@ -67,6 +67,36 @@ public static class EventRepository
         return events;
     }
 
+    /// <summary>The newest events (newest first) of the given types that happened before <paramref name="before"/>.</summary>
+    public static List<EventRecord> GetRecentBefore(string userSid, DateTime before, int limit, params EventType[] types)
+    {
+        var list = new List<EventRecord>();
+        if (types.Length == 0) return list;
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        var names = types.Select((_, i) => $"@t{i}").ToArray();
+        cmd.CommandText = $"""
+            SELECT timestamp, user_sid, event_type, details FROM events
+            WHERE user_sid = @sid AND timestamp < @before AND event_type IN ({string.Join(", ", names)})
+            ORDER BY timestamp DESC LIMIT @limit
+            """;
+        cmd.Parameters.AddWithValue("@sid", userSid);
+        cmd.Parameters.AddWithValue("@before", before.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("@limit", limit);
+        for (var i = 0; i < types.Length; i++) cmd.Parameters.AddWithValue(names[i], types[i].ToString());
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (!Enum.TryParse<EventType>(reader.GetString(2), out var type)) continue;
+            list.Add(new EventRecord
+            {
+                Timestamp = DateTime.Parse(reader.GetString(0), CultureInfo.InvariantCulture),
+                UserSid = reader.GetString(1), EventType = type, Details = reader.GetString(3)
+            });
+        }
+        return list;
+    }
+
     /// <summary>Keeps only the newest <paramref name="keep"/> events; returns rows deleted.</summary>
     public static int TrimToNewest(int keep = 50_000)
     {

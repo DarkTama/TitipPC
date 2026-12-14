@@ -1,7 +1,9 @@
-// Jadwal tab (#/jadwal): child pills, presets and the dated week. A date opens its exception sheet.
+// Jadwal tab (#/jadwal): child pills, quick actions, a month calendar and the standard week. A date opens its exception sheet.
 // The bits shared with the editor page are exported from here.
 import { t } from '/assets/js/i18n.js';
-import { el } from '/assets/js/components/dom.js';
+import { el, icon } from '/assets/js/components/dom.js';
+import { openSheet } from '/assets/js/components/sheet.js';
+import { formatMonth, formatWeekday, formatTime } from '/assets/js/components/datetime.js';
 import { dateLabel } from '/assets/js/components/date-label.js';
 import { store } from '/assets/js/admin/store.js';
 import { api } from '/assets/js/admin/api.js';
@@ -16,7 +18,10 @@ export const dayName = dayOfWeek => t(DAY_KEYS[dayOfWeek]);
 export const summary = ({ dailyMinutes, scheduleStart, scheduleEnd }) =>
   t('admin.sched.summary', { m: dailyMinutes, start: scheduleStart, end: scheduleEnd });
 
-export const loadSchedule = userId => api(`/api/admin/schedule?userId=${encodeURIComponent(userId)}`);
+// loadSchedule(userId): the standard week and the upcoming exceptions. loadSchedule(userId, { from, to }): also the
+// exceptions of those dates (at most 42 days), past ones too, in `exceptions`.
+export const loadSchedule = (userId, range) =>
+  api(`/api/admin/schedule?userId=${encodeURIComponent(userId)}${range ? `&from=${range.from}&to=${range.to}` : ''}`);
 
 export function loadError(onRetry) {
   return el('div', { class: 'card stack', role: 'alert' },
@@ -30,33 +35,66 @@ export const intent = { addException: false };
 // Kept across visits, so returning from the editor shows the same child.
 let selected = null;
 
+const COMPACT = '(max-width: 599px)';
+
+// "120 mnt", "Tidak ada PC", or '' when no limit is set at all.
+function ruleText(rule) {
+  if (rule.kind === 'none') return '';
+  return rule.off ? t('admin.r7.cal.off') : t('admin.r7.cal.min', { m: rule.dailyMinutes });
+}
+
+// "08–17": the window of the day in the little room a cell has.
+function windowText(rule) {
+  if (rule.kind === 'none' || rule.off) return '';
+  return `${model.shortClock(rule.scheduleStart, formatTime)}–${model.shortClock(rule.scheduleEnd, formatTime)}`;
+}
+
 export function mount(root) {
   let userId = null;
   let data = null;
+  let dataKey = '';
   let failed = false;
   let request = 0;
   let shown = '';
-  let page = 0; // weeks ahead of today
+  const today0 = todayIso();
+  let month = { year: Number(today0.slice(0, 4)), month: Number(today0.slice(5, 7)) };
+  let pick = today0; // the date whose details the mobile panel shows
+  const compact = window.matchMedia ? window.matchMedia(COMPACT) : { matches: false };
 
   const editorHref = child => `#/jadwal/${encodeURIComponent(child.username)}`;
+  const gridOf = () => model.monthGrid(month.year, month.month, todayIso());
+  const keyOf = grid => `${userId}|${grid.from}|${grid.to}`;
 
   async function load() {
     const mine = ++request;
+    const grid = gridOf();
+    const key = keyOf(grid);
     failed = false;
     try {
-      const answer = await loadSchedule(userId);
-      if (mine === request) data = answer;
+      const answer = await loadSchedule(userId, { from: grid.from, to: grid.to });
+      if (mine === request) { data = answer; dataKey = key; }
     } catch (e) {
       if (mine === request) failed = true;
     }
     if (mine === request) render();
   }
 
-  const hasValues = date => data.hasLimit || data.days.find(d => d.dayOfWeek === model.weekdayOf(date)).isCustom;
-
   function openDate(date) {
+    if (date < todayIso()) { openPastSheet(date); return; }
     const { exceptionId, ...values } = model.effectiveFor(data, date);
     openExceptionSheet({ userId, date, values, existingId: exceptionId, onSaved: load });
+  }
+
+  // A date that has passed shows its rule, but the editor only takes today and later.
+  function openPastSheet(date) {
+    const rule = model.dayRule(data, date);
+    openSheet({
+      title: dateLabel(date),
+      content: el('div', { class: 'stack' },
+        el('p', {}, rule.kind === 'none' ? t('admin.home.no_limit') : rule.off ? t('admin.r7.cal.off') : summary(rule)),
+        rule.kind === 'exception' ? el('p', { class: 'sched-week-tag' }, t('admin.sched.exception_tag')) : null,
+        el('p', { class: 'hint' }, t('admin.r7.cal.past_note')))
+    });
   }
 
   function presets() {
@@ -85,45 +123,92 @@ export function mount(root) {
       el('p', { class: 'hint' }, t('admin.sched.no_limit_hint')));
   }
 
-  function dateRow(date) {
-    const day = model.effectiveFor(data, date);
-    const isToday = date === todayIso();
-    const isException = day.exceptionId !== null;
-    const custom = !isException && data.days.find(d => d.dayOfWeek === model.weekdayOf(date)).isCustom;
-    const tags = [
-      isToday && t('admin.sched.today'),
-      isException ? t('admin.sched.exception_tag') : custom && t('admin.sched.custom')
-    ].filter(Boolean);
-    return el('li', {},
+  function cell(c) {
+    const rule = c.rule;
+    const exception = rule.kind === 'exception';
+    const mark = exception || rule.off;
+    const text = [ruleText(rule), windowText(rule)].filter(Boolean).join(', ');
+    const label = [dateLabel(c.date), text || t('admin.home.no_limit'), c.isToday && t('admin.sched.today'), exception && t('admin.sched.exception_tag')]
+      .filter(Boolean).join(' · ');
+    const cls = ['cal-cell',
+      !c.inMonth && 'is-out', c.isPast && 'is-past', c.isToday && 'is-today', exception && 'is-exception', rule.off && 'is-off',
+      c.band && 'is-band', c.bandStart && 'band-start', c.bandEnd && 'band-end', c.date === pick && 'is-picked'].filter(Boolean).join(' ');
+    return el('button', {
+      type: 'button', class: cls, 'data-key': c.date, 'data-needs-pc': c.isPast ? null : true,
+      'aria-label': label, 'aria-current': c.isToday ? 'date' : null, 'aria-pressed': compact.matches ? String(c.date === pick) : null,
+      onClick: () => {
+        pick = c.date;
+        if (compact.matches) render(); else openDate(c.date);
+      }
+    },
+      el('span', { class: 'cal-num' }, c.day),
+      el('span', { class: 'cal-rule', 'aria-hidden': 'true' },
+        el('span', { class: 'cal-min' }, ruleText(rule)),
+        el('span', { class: 'cal-win' }, windowText(rule))),
+      mark ? el('span', { class: 'cal-dot', 'aria-hidden': 'true' }) : null);
+  }
+
+  function detail(grid) {
+    const c = model.monthCells(grid, data).flat().find(x => x.date === pick);
+    if (!c) return null;
+    const rule = c.rule;
+    const body = rule.kind === 'none' ? t('admin.home.no_limit') : rule.off ? t('admin.r7.cal.off') : summary(rule);
+    return el('section', { class: 'card stack cal-detail', 'aria-live': 'polite', 'aria-label': t('admin.r7.cal.details') },
+      el('h3', { class: 'sched-heading' }, dateLabel(c.date)),
+      el('p', { class: 'cal-detail-rule' }, body),
+      rule.kind === 'exception' ? el('p', { class: 'sched-week-tag' }, t('admin.sched.exception_tag')) : null,
+      c.isPast
+        ? el('p', { class: 'hint' }, t('admin.r7.cal.past_note'))
+        : el('button', { type: 'button', class: 'btn', 'data-needs-pc': true, onClick: () => openDate(c.date) }, t('admin.r7.cal.edit_day')));
+  }
+
+  function calendar(child) {
+    const grid = gridOf();
+    const ready = data && dataKey === keyOf(grid);
+    const step = delta => () => {
+      month = model.shiftMonth(month, delta);
+      pick = `${month.year}-${String(month.month).padStart(2, '0')}-01`;
+      if (pick.slice(0, 7) === todayIso().slice(0, 7)) pick = todayIso();
+      load();
+      render();
+    };
+    const nav = (key, label, onClick, content) => el('button', {
+      type: 'button', class: 'btn btn-small cal-nav', 'data-key': key, 'aria-label': label, onClick
+    }, content);
+    const head = el('div', { class: 'cal-head' },
+      nav('prev-month', t('admin.r7.cal.prev'), step(-1), icon('back', 18)),
+      el('h3', { class: 'cal-title', 'aria-live': 'polite' }, formatMonth(month)),
+      nav('next-month', t('admin.r7.cal.next'), step(1), el('span', { class: 'cal-next' }, icon('back', 18))),
       el('button', {
-        type: 'button', class: `sched-date${isToday ? ' is-today' : ''}${isException ? ' is-exception' : ''}`,
-        'aria-current': isToday ? 'date' : null, 'data-key': date, 'data-needs-pc': true,
-        onClick: () => openDate(date)
-      },
-        el('span', { class: 'sched-week-day' },
-          el('span', { class: 'sched-week-name' }, dateLabel(date)),
-          tags.length ? el('span', { class: 'sched-week-tag' }, tags.join(' · ')) : null),
-        el('span', { class: 'sched-week-value' },
-          isException || hasValues(date) ? summary(day) : t('admin.home.no_limit'))));
+        type: 'button', class: 'btn btn-small cal-today', 'data-key': 'this-month',
+        onClick: () => {
+          month = { year: Number(todayIso().slice(0, 4)), month: Number(todayIso().slice(5, 7)) };
+          pick = todayIso();
+          load();
+          render();
+        }
+      }, t('admin.r7.cal.today')));
+    const weekdays = el('div', { class: 'cal-weekdays', 'aria-hidden': 'true' },
+      grid.weeks[0].map(c => el('span', {}, formatWeekday(c.date))));
+    const body = !ready
+      ? el('div', { class: 'cal-loading' }, skeleton(1))
+      : el('div', { class: 'cal-grid', role: 'group', 'aria-label': formatMonth(month) },
+        model.monthCells(grid, data).map(week => el('div', { class: 'cal-week' }, week.map(cell))));
+    return [
+      el('section', { class: 'card cal', 'aria-label': t('admin.sched.week') },
+        head, weekdays, body,
+        el('div', { class: 'cal-foot' },
+          el('a', {
+            class: 'btn btn-small', href: editorHref(child), 'data-needs-pc': true,
+            // Not after a click that the offline gate has already stopped.
+            onClick: e => { if (!e.defaultPrevented) intent.addException = true; }
+          }, t('admin.sched.add_exception')))),
+      ready ? detail(grid) : null
+    ];
   }
 
-  function calendar() {
-    const first = model.addDays(todayIso(), page * 7);
-    const dates = Array.from({ length: 7 }, (_, i) => model.addDays(first, i));
-    const pager = (key, label, step, disabled) => el('button', {
-      type: 'button', class: 'btn btn-small', 'data-key': key, disabled,
-      onClick: () => { page += step; render(); }
-    }, label);
-    return el('section', { class: 'card sched-week' },
-      el('h3', { class: 'sched-heading' }, t('admin.sched.week')),
-      el('div', { class: 'sched-pager' },
-        pager('prev', t('admin.sched.prev_week'), -1, page === 0),
-        pager('next', t('admin.sched.next_week'), 1, false)),
-      el('ul', { class: 'sched-list' }, dates.map(dateRow)));
-  }
-
-  // Desktop only (CSS hides it below 1024 px): the standard week at a glance, so the right half of the screen is not empty.
-  function weekSummary() {
+  // Under the calendar: the standard week as seven short rows, with the way to change it.
+  function weekSummary(child) {
     const limited = data.hasLimit || data.days.some(d => d.isCustom);
     return el('section', { class: 'card stack sched-overview', 'aria-labelledby': 'sched-overview-title' },
       el('h3', { class: 'sched-heading', id: 'sched-overview-title' }, t('admin.sched.overview')),
@@ -131,17 +216,8 @@ export function mount(root) {
         el('li', { class: 'sched-overview-row' },
           el('span', { class: 'sched-week-name' }, dayName(d.dayOfWeek)),
           el('span', { class: 'sched-week-value' }, limited && (data.hasLimit || d.isCustom) ? summary(d) : t('admin.home.no_limit'))))),
-      el('p', { class: 'hint' }, t('admin.sched.overview_hint')));
-  }
-
-  function actions(child) {
-    return el('div', { class: 'sched-actions' },
-      el('a', { class: 'btn btn-primary', href: editorHref(child), 'data-needs-pc': true }, t('admin.sched.edit')),
-      el('a', {
-        class: 'btn', href: editorHref(child), 'data-needs-pc': true,
-        // Not after a click that the offline gate has already stopped.
-        onClick: e => { if (!e.defaultPrevented) intent.addException = true; }
-      }, t('admin.sched.add_exception')));
+      el('p', { class: 'hint' }, t('admin.sched.overview_hint')),
+      el('a', { class: 'btn btn-primary', href: editorHref(child), 'data-needs-pc': true }, t('admin.sched.edit')));
   }
 
   function render() {
@@ -149,12 +225,12 @@ export function mount(root) {
     const child = children?.find(c => c.userId === selected) || children?.[0] || null;
     if (child && child.userId !== userId) {
       userId = selected = child.userId;
-      page = 0;
       data = null;
+      dataKey = '';
       load();
     }
     // The store notifies on every poll; rebuilding then would drop focus.
-    const signature = JSON.stringify([!!store.data, children?.map(c => [c.userId, c.username]), userId, data, failed, page, todayIso()]);
+    const signature = JSON.stringify([!!store.data, children?.map(c => [c.userId, c.username]), userId, data, dataKey, failed, month, pick, compact.matches, todayIso()]);
     if (signature === shown) return;
     shown = signature;
 
@@ -162,18 +238,16 @@ export function mount(root) {
     const focused = active.user ? `[data-user="${active.user}"]` : active.key ? `[data-key="${active.key}"]` : null;
     root.replaceChildren(...[
       el('h2', { class: 'view-title' }, t('admin.nav.schedule')),
-      el('div', { class: 'sched-cols' },
-        el('div', { class: 'sched-main' }, !store.data ? skeleton() : !child ? noChildren() : [
-          el('div', { class: 'sched-pills' }, children.map(c => el('button', {
-            type: 'button', class: 'chip sched-pill', 'aria-pressed': String(c.userId === userId),
-            'data-user': c.userId, 'data-needs-pc': true,
-            onClick: () => { selected = c.userId; render(); }
-          }, el('span', {}, c.username)))),
-          failed ? loadError(() => { load(); render(); })
-            : data ? [noLimit(), presets(), calendar(), actions(child)]
-              : skeleton(1)
-        ]),
-        child && data && !failed ? el('aside', { class: 'sched-side' }, weekSummary()) : null)
+      el('div', { class: 'sched-main' }, !store.data ? skeleton() : !child ? noChildren() : [
+        el('div', { class: 'sched-pills' }, children.map(c => el('button', {
+          type: 'button', class: 'chip sched-pill', 'aria-pressed': String(c.userId === userId),
+          'data-user': c.userId, 'data-needs-pc': true,
+          onClick: () => { selected = c.userId; render(); }
+        }, el('span', {}, c.username)))),
+        failed ? loadError(() => { load(); render(); })
+          : data ? [noLimit(), presets(), calendar(child), weekSummary(child)]
+            : skeleton(1)
+      ])
     ].flat(Infinity).filter(Boolean));
     if (focused) root.querySelector(focused)?.focus();
     applyOnline(root);
@@ -182,9 +256,11 @@ export function mount(root) {
   intent.addException = false;
   root.classList.add('sched-view', 'sched-tab');
   render();
+  const onSize = () => render();
+  compact.addEventListener?.('change', onSize);
   const unsubscribe = store.subscribe(() => {
     if (failed && store.online) load();
     render();
   });
-  return { unmount: () => { request++; unsubscribe(); } };
+  return { unmount: () => { request++; unsubscribe(); compact.removeEventListener?.('change', onSize); } };
 }

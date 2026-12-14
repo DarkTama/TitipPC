@@ -35,6 +35,20 @@ export function formatDate(value, lang) {
   return fmt(lang, options).format(date);
 }
 
+// "Desember 2026" / "December 2026": the title of a month calendar. Input: { year, month 1-12 } or a date.
+export function formatMonth(value, lang) {
+  const date = value && typeof value.month === 'number' ? new Date(value.year, value.month - 1, 1) : toDate(value);
+  if (!date) return String(value ?? '');
+  return fmt(lang, { month: 'long', year: 'numeric' }).format(date);
+}
+
+// Weekday name of a date ('short': "Sen" / "Mon"; 'long': "Senin" / "Monday").
+export function formatWeekday(value, lang, style = 'short') {
+  const date = toDate(value);
+  if (!date) return String(value ?? '');
+  return fmt(lang, { weekday: style }).format(date);
+}
+
 // A Date, "HH:mm" (the service's own clock strings) or a number of milliseconds.
 export function formatTime(value, lang) {
   let date = value;

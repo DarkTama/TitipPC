@@ -91,9 +91,12 @@ export function addDays(iso, count) {
 
 export const weekdayOf = iso => utc(iso).getUTCDay();
 
+// The exceptions a schedule answer carries: the ones of a requested date range (from/to) and the upcoming ones.
+const exceptionsOf = schedule => [...(schedule.exceptions || []), ...(schedule.upcomingExceptions || [])];
+
 // What applies on a date: its exception, else that weekday (which already falls back to the standard).
 export function effectiveFor(schedule, iso) {
-  const exception = (schedule.upcomingExceptions || []).find(e => e.date === iso);
+  const exception = exceptionsOf(schedule).find(e => e.date === iso);
   const source = exception || schedule.days.find(d => d.dayOfWeek === weekdayOf(iso));
   return { ...values(source), exceptionId: exception ? exception.id : null };
 }
@@ -156,4 +159,73 @@ export function toPayload(userId, draft) {
     baseScheduleEnd: draft.base.scheduleEnd,
     days: draft.days.map(d => ({ ...d }))
   };
+}
+
+// ── Month calendar ──
+// monthGrid(year, month, today): the weeks of a month, Monday first, with the days of the neighbouring months
+// that fill the first and last week. month is 1-12. At most 6 weeks (42 days), the range the schedule endpoint serves.
+export function monthGrid(year, month, today = '') {
+  const first = `${year}-${String(month).padStart(2, '0')}-01`;
+  const lead = (weekdayOf(first) + 6) % 7; // Monday = 0
+  const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const weeks = Math.ceil((lead + length) / 7);
+  const start = addDays(first, -lead);
+  const monthKey = first.slice(0, 7);
+  const days = Array.from({ length: weeks * 7 }, (_, i) => {
+    const date = addDays(start, i);
+    return {
+      date, day: Number(date.slice(8)), weekday: weekdayOf(date),
+      inMonth: date.slice(0, 7) === monthKey, isToday: date === today, isPast: !!today && date < today
+    };
+  });
+  return {
+    year, month, from: days[0].date, to: days[days.length - 1].date,
+    weeks: Array.from({ length: weeks }, (_, w) => days.slice(w * 7, w * 7 + 7))
+  };
+}
+
+// The month that is `delta` months from { year, month }.
+export function shiftMonth({ year, month }, delta) {
+  const index = year * 12 + (month - 1) + delta;
+  return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+}
+
+// The rule on a date, from the same source as the week list (effectiveFor): its exception, else the weekday.
+//   kind: 'exception' | 'custom' (a weekday of its own) | 'standard' | 'none' (no limit is set at all)
+//   off: the day has 0 minutes (no PC at all)
+export function dayRule(schedule, iso) {
+  const day = effectiveFor(schedule, iso);
+  const custom = schedule.days.find(d => d.dayOfWeek === weekdayOf(iso))?.isCustom;
+  const limited = schedule.hasLimit || schedule.days.some(d => d.isCustom);
+  let kind = 'standard';
+  if (day.exceptionId !== null) kind = 'exception';
+  else if (custom) kind = 'custom';
+  else if (!limited) kind = 'none';
+  return { date: iso, ...day, kind, off: kind !== 'none' && Number(day.dailyMinutes) === 0 };
+}
+
+// "08" for 08:00, "08:30" otherwise (the cell has little room); `format` writes the odd ones in the language's style.
+export function shortClock(time, format = x => x) {
+  return /:00$/.test(time) ? time.slice(0, 2) : format(time);
+}
+
+// The cells of a month with their rule, and the bands of holiday ranges (two or more days in a row with the same
+// values, like groupExceptions). A band is cut at the end of a week; `bandStart` / `bandEnd` mark where it begins
+// and ends inside a row, so the CSS can draw one continuous strip.
+export function monthCells(grid, schedule) {
+  const inGrid = schedule && schedule.days ? exceptionsOf(schedule).filter(e => e.date >= grid.from && e.date <= grid.to) : [];
+  const unique = [...new Map(inGrid.map(e => [e.date, e])).values()].sort((a, b) => a.date.localeCompare(b.date));
+  const band = new Map(); // date -> index of its range
+  groupExceptions(unique).filter(g => g.ids.length > 1).forEach((g, index) => {
+    for (let i = 0; i < g.ids.length; i++) band.set(addDays(g.from, i), index);
+  });
+  return grid.weeks.map(week => week.map((cell, i) => {
+    const mine = band.get(cell.date);
+    const same = other => other !== undefined && band.get(other.date) === mine;
+    return {
+      ...cell, rule: schedule && schedule.days ? dayRule(schedule, cell.date) : null,
+      band: mine !== undefined, bandStart: mine !== undefined && !(i > 0 && same(week[i - 1])),
+      bandEnd: mine !== undefined && !(i < 6 && same(week[i + 1]))
+    };
+  }));
 }

@@ -249,6 +249,63 @@ public static class AppUsageRepository
         return distribution;
     }
 
+    /// <summary>One slice of an hour: who or what used <see cref="Minutes"/> minutes in <see cref="Hour"/>.</summary>
+    public sealed record HourlyPart(int Hour, int UserId, string Label, int Minutes);
+
+    /// <summary>
+    /// The hourly minutes split by child (<paramref name="byChild"/>, the label is empty: the caller names the child) or by app
+    /// (rows of one child; the label is the display name, merged without case like the app list). Own processes are left out.
+    /// Hours are 0-23; the sum of a day's hour is not clamped here (several days add up).
+    /// </summary>
+    public static List<HourlyPart> GetHourlyBreakdown(int? userId, DateOnly from, DateOnly to, bool byChild)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        var names = new Dictionary<(int, string), string>(); // (user, process) -> stored display name
+        using (var nameCmd = connection.CreateCommand())
+        {
+            nameCmd.CommandText = $"""
+                SELECT user_id, process_name, MAX(display_name) FROM app_usage
+                WHERE date >= @from AND date <= @to AND {ActivityNames.SqlNotOwn("process_name")}
+                GROUP BY user_id, process_name
+                """;
+            nameCmd.Parameters.AddWithValue("@from", from.ToString("yyyy-MM-dd"));
+            nameCmd.Parameters.AddWithValue("@to", to.ToString("yyyy-MM-dd"));
+            using var r = nameCmd.ExecuteReader();
+            while (r.Read()) names[(r.GetInt32(0), r.GetString(1).ToLowerInvariant())] = r.IsDBNull(2) ? "" : r.GetString(2);
+        }
+
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT hour, user_id, process_name, SUM(minutes)
+            FROM app_activity_hourly
+            WHERE date >= @from AND date <= @to AND {ActivityNames.SqlNotOwn("process_name")}
+              {(userId.HasValue ? "AND user_id = @userId" : "")}
+            GROUP BY hour, user_id, process_name
+            """;
+        if (userId.HasValue) cmd.Parameters.AddWithValue("@userId", userId.Value);
+        cmd.Parameters.AddWithValue("@from", from.ToString("yyyy-MM-dd"));
+        cmd.Parameters.AddWithValue("@to", to.ToString("yyyy-MM-dd"));
+
+        var sums = new Dictionary<(int Hour, int User, string Key), (string Label, int Minutes)>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            var hour = reader.GetInt32(0);
+            if (hour < 0 || hour > 23) continue;
+            var user = reader.GetInt32(1);
+            var process = reader.GetString(2);
+            var minutes = Math.Max(0, Convert.ToInt32(reader.GetInt64(3)));
+            var label = byChild ? "" : ActivityNames.Display(names.GetValueOrDefault((user, process.ToLowerInvariant()), ""), process);
+            var key = (hour, byChild ? user : 0, byChild ? "" : $"{user}|{label.ToLowerInvariant()}");
+            sums[key] = sums.TryGetValue(key, out var old) ? (old.Label, old.Minutes + minutes) : (label, minutes);
+        }
+        return sums
+            .Where(kv => kv.Value.Minutes > 0)
+            .Select(kv => new HourlyPart(kv.Key.Hour, byChild ? kv.Key.User : int.Parse(kv.Key.Key.Split('|')[0]), kv.Value.Label, kv.Value.Minutes))
+            .OrderBy(p => p.Hour).ThenByDescending(p => p.Minutes).ThenBy(p => p.Label, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     public static List<AppUsageRecord> GetTopApps(int userId, DateOnly from, DateOnly to, int limit = 10)
     {
         using var connection = DatabaseManager.CreateConnection();

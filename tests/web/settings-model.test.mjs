@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { GROUPS, ALL_ITEMS, groupOf, MOVED_FROM_CHAT, vpsGroupMode, groupSummary, groupIsOpen, parseGroupState, CLOSED_BY_DEFAULT } from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-model.js';
+import { GROUPS, ALL_ITEMS, groupOf, MOVED_FROM_CHAT, vpsGroupMode } from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-model.js';
 
 const WWW = 'src/ParentalControl.Service/wwwroot/';
 const read = (p) => fs.readFileSync(p, 'utf8');
@@ -13,17 +13,17 @@ const dict = (lang) => JSON.parse(read(`${WWW}i18n/${lang}.json`));
 test('each setting is in exactly one group', () => {
   assert.equal(new Set(ALL_ITEMS).size, ALL_ITEMS.length, 'a setting is listed twice: ' + ALL_ITEMS.filter((x, i) => ALL_ITEMS.indexOf(x) !== i));
   for (const id of ALL_ITEMS) assert.equal(GROUPS.filter((g) => g.items.includes(id)).length, 1, id);
-  assert.equal(groupOf('quietHours').id, 'quiet');
+  assert.equal(groupOf('quietHours').id, 'jam-tenang');
   assert.equal(groupOf('nope'), null);
 });
 
 test('the groups are the eight the owner asked for, in order, and every group holds something', () => {
-  assert.deepEqual(GROUPS.map((g) => g.id), ['general', 'time', 'phones', 'quiet', 'pin', 'history', 'telegram', 'security']);
+  assert.deepEqual(GROUPS.map((g) => g.id), ['umum', 'waktu', 'hp-chat', 'jam-tenang', 'pin', 'riwayat', 'telegram', 'keamanan']);
   for (const g of GROUPS) assert.ok(g.items.length > 0, g.id);
 });
 
 test('quiet hours, PIN and history are the VPS groups; the rest saves through the PC', () => {
-  assert.deepEqual(GROUPS.filter((g) => g.vps).map((g) => g.id), ['quiet', 'pin', 'history']);
+  assert.deepEqual(GROUPS.filter((g) => g.vps).map((g) => g.id), ['jam-tenang', 'pin', 'riwayat']);
   assert.equal(vpsGroupMode({ viaVps: true }), 'live');
   assert.equal(vpsGroupMode({ viaVps: false }), 'lan');
 });
@@ -83,44 +83,17 @@ test('nothing in the chat app still has an admin settings section', () => {
   assert.ok(!/mountAdminSettings/.test(read('server/internal/family/ui/assets/js/screens.js')));
 });
 
-test('rarely used groups start closed, the rest open, and a saved choice wins', () => {
-  assert.deepEqual([...CLOSED_BY_DEFAULT], ['history', 'telegram', 'security']);
-  for (const g of GROUPS) assert.equal(groupIsOpen(g.id, {}), !CLOSED_BY_DEFAULT.includes(g.id), g.id);
-  assert.equal(groupIsOpen('telegram', { telegram: true }), true);
-  assert.equal(groupIsOpen('general', { general: false }), false);
-  assert.deepEqual(parseGroupState('{"a":true,"b":"x","c":false}'), { a: true, c: false });
-  assert.deepEqual(parseGroupState('not json'), {});
-  assert.deepEqual(parseGroupState(null), {});
-  assert.deepEqual(parseGroupState('[1]'), {});
-});
-
-test('every group has a one-line summary in both languages, built from its current values', () => {
-  for (const lang of ['id', 'en']) {
-    const d = dict(lang);
-    const tr = (k, v = {}) => String(d[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n]);
-    const settings = {
-      languagePreset: 'id', alertIntervals: '15,5,1', maxDailyRequests: 3, chatEnabled: true, linkModes: { a: 'required' },
-      telegramConfigured: true, telegramNotifySignIn: true, telegramNotifySignOut: false, telegramNotifyAdminLogon: true
-    };
-    const vps = { quiet: [{ name: 'Kakak', from: '21:00', to: '06:00' }], pinTotal: 2, pinned: 1, retentionMonths: 3, freePercent: 80.4, passkeys: 2 };
-    for (const g of GROUPS) {
-      const text = groupSummary(g.id, { settings, dashLang: 'id', childLang: 'id', theme: 'system', vps, t: tr });
-      assert.ok(text && !/\{|admin\./.test(text) && !text.includes('\n'), `${lang} ${g.id}: ${text}`);
-    }
-    assert.match(groupSummary('time', { settings, dashLang: 'id', theme: 'system', t: tr }), /15, 5, 1/);
-    assert.match(groupSummary('telegram', { settings, dashLang: 'id', theme: 'system', t: tr }), /2/);
-  }
-  // Before the PC or the VPS has answered there is nothing to show yet, never "undefined".
-  const tr = (k) => k;
-  assert.equal(groupSummary('pin', { settings: null, dashLang: 'id', theme: 'system', t: tr }), '');
-  assert.equal(groupSummary('security', { settings: null, dashLang: 'id', theme: 'system', t: tr }), '');
-});
-
-test('the settings page has pills, collapsible groups and no permanent gold Save', () => {
+test('the settings page is tabs: no collapsibles, no group summaries, no scroll-spy, and no permanent gold Save', () => {
   const src = read(`${WWW}js/admin/tabs/settings.js`) + read(`${WWW}js/admin/tabs/settings-chat.js`);
-  assert.ok(/settings-pills/.test(src) && /aria-expanded/.test(src));
+  assert.ok(/role: 'tablist'/.test(src) && /role: 'tab'/.test(src) && /role: 'tabpanel'/.test(src) && /'aria-controls'/.test(src));
+  for (const gone of ['aria-expanded', 'group-toggle', 'group-summary', 'IntersectionObserver', 'groupSummary', 'GROUP_STATE_KEY', 'settings-pills']) {
+    assert.ok(!src.includes(gone), `${gone} is back`);
+  }
   assert.ok(!/btn-primary btn-block[^\n]*t\('common\.save'\)/.test(src), 'a gold Simpan is back');
   assert.ok((src.match(/saveWhenDirty\(/g) || []).length >= 5);
   const css = read(`${WWW}css/admin/settings.css`);
-  assert.ok(/\.settings-pills \{[^}]*position: sticky/.test(css));
+  assert.ok(/\.settings-tabs \{[^}]*position: sticky/.test(css));
+  assert.ok(/\.settings-tabs \{[^}]*overflow-x: auto/.test(css) && !/\.settings-tabs \{[^}]*flex-wrap/.test(css), 'the bar scrolls sideways, it does not wrap');
+  assert.ok(/\.settings-tab \{[^}]*min-height: 44px/.test(css));
+  assert.ok(!fs.existsSync(`${WWW}js/admin/tabs/settings-spy.js`));
 });

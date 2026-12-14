@@ -52,52 +52,38 @@
   .vps-actions .btn { flex: 1 1 auto; }
 }
 
-/* Groups: ONE bordered panel per group. Heading button (name, one-line summary, chevron), a divider while open,
-   then the hint and the group's cards as lighter sub-cards. Panels are 32px apart, content is 16px apart. */
-.settings-panels { display: flex; flex-direction: column; gap: 32px; min-width: 0; margin-top: 16px; }
-.settings-end { height: 1px; }
-.settings-block {
-  display: flex; flex-direction: column; min-width: 0; overflow: hidden;
-  border: 1px solid var(--line-strong); border-radius: var(--radius-card); background-color: var(--surface);
-  scroll-margin-top: calc(var(--header-h) + 72px);
-}
-.group-title { margin: 0; font-size: 18px; }
-.group-toggle {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px;
-  padding: 12px 16px; box-sizing: border-box; text-align: left;
-  border: 0; border-radius: 0; background-color: transparent; color: var(--fg-strong);
-  font: inherit; font-size: 18px; font-weight: 700;
-}
-.settings-block[data-open="true"] > .group-title { border-bottom: 1px solid var(--line); }
-.group-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.group-name { overflow-wrap: anywhere; }
-.group-summary { color: var(--fg-muted); font-size: 14px; font-weight: 400; overflow-wrap: anywhere; }
-.group-toggle .icon { flex-shrink: 0; transform: rotate(-90deg); transition: transform 200ms var(--ease-out); } /* closed: points down */
-.group-toggle[aria-expanded="true"] .icon { transform: rotate(90deg); } /* open: points up */
-.group-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding: 16px; }
-.group-body[hidden] { display: none; }
-.group-hint { margin: 0; }
-.group-body > .stack { gap: 16px; }
-/* Sub-cards: no heavy border, one surface step above the panel; their titles are a step below the group title. */
-.group-body .card { border-color: transparent; border-radius: var(--radius-control); background-color: var(--raised); }
-.group-body .card .section-title { font-size: 16px; }
-.group-body .vps-lan { background-color: transparent; }
-@media (prefers-reduced-motion: reduce) { .group-toggle .icon { transition: none; } }
-
-/* The row of pills under the title: always in reach, jumps to a group. */
-.settings-pills {
+/* Tabs: one per group, in the address (#/pengaturan/<group>). The bar sticks under the header and scrolls sideways on
+   a narrow screen (no wrapping into rows); the panel below shows that group's settings directly, with plain
+   sub-headings and a thin divider between the blocks. */
+.settings-tabs {
   position: sticky; top: var(--header-h); z-index: 5;
-  display: flex; gap: 8px; margin: 0 -16px; padding: 8px 16px; overflow-x: auto; scrollbar-width: none;
+  display: flex; gap: 4px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none;
   background-color: var(--bg); border-bottom: 1px solid var(--line);
+  scroll-snap-type: x proximity; overscroll-behavior-x: contain;
 }
-.settings-pills::-webkit-scrollbar { display: none; }
-.pill {
-  flex: none; min-height: 44px; padding: 0 16px; box-sizing: border-box;
-  border: 1px solid var(--line-strong); border-radius: 22px;
-  background-color: var(--surface); color: var(--fg-strong); font-size: 14px; font-weight: 600; white-space: nowrap;
+.settings-tabs::-webkit-scrollbar { display: none; }
+.settings-tab {
+  flex: none; min-height: 44px; padding: 0 16px; box-sizing: border-box; scroll-snap-align: center;
+  border: 0; border-bottom: 3px solid transparent; border-radius: 0; background-color: transparent;
+  color: var(--fg-muted); font-size: 14px; font-weight: 600; white-space: nowrap;
 }
-.pill[aria-current="true"] { background-color: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-@media (min-width: 900px) { .settings-pills { margin: 0 -32px; padding: 8px 32px; } }
+.settings-tab[aria-selected="true"] { border-bottom-color: var(--accent); color: var(--fg-strong); }
+.settings-tab:focus-visible { outline-offset: -3px; }
+@media (min-width: 900px) { .settings-tabs { margin: 0 -32px; padding: 0 32px; } }
+
+.settings-panels { min-width: 0; margin-top: 16px; }
+.settings-panel.stack { gap: 24px; min-width: 0; }
+.settings-panel:focus-visible { outline-offset: 4px; }
+.settings-hint { margin: 0; }
+/* The blocks of a group are plain sections: no card, a divider and a heading. */
+.settings-panel > [data-section] {
+  scroll-margin-top: calc(var(--header-h) + 60px);
+  padding: 0; border: 0; border-radius: 0; background: none;
+}
+.settings-panel > [data-section] + [data-section] { padding-top: 24px; border-top: 1px solid var(--line); }
+.settings-panel .section-title { font-size: 18px; }
+.settings-panel .section-title:focus-visible { outline-offset: 4px; }
+.settings-panel .vps-lan { background-color: transparent; }
 .vps-lan { padding: 12px 12px; border: 1px dashed var(--line); border-radius: 12px; }
 
 /* Quiet hours: "dari – sampai" stays on one row, whatever the screen. */
@@ -113,4 +99,3 @@
 .storage-bar > span { display: block; height: 100%; border-radius: 5px; background-color: var(--success); }
 .storage-amber > span { background-color: var(--warning); }
 .storage-red > span { background-color: var(--danger); }
-.group-toggle:focus-visible { outline-offset: -3px; } /* the panel clips an outside ring */

@@ -872,6 +872,7 @@ PortalIdentityChecks.Run();
 PcSessionChecks.Run();
 ParentalControl.Tests.Phase5.VpsDeclineChecks.Run();
 GuardChecks5.Run();
+ParentalControl.Tests.Phase5.R7DashboardChecks.Run();
 ServiceDiChecks.Run();
 
 // Cleanup test user

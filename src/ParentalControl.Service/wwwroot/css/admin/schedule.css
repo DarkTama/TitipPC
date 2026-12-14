@@ -11,21 +11,6 @@
 
 .sched-week { padding: 0; overflow: hidden; }
 .sched-week .sched-heading { padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.sched-pager { display: flex; justify-content: space-between; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
-.sched-date {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px;
-  width: 100%; min-height: 56px; padding: 12px 16px;
-  border: 0; background: transparent; color: var(--fg); font-size: 14px; text-align: left;
-  touch-action: manipulation;
-}
-.sched-date:active { transform: none; }
-.sched-date:focus-visible { outline-offset: -2px; }
-.sched-date:disabled { cursor: default; }
-.sched-list > li + li > .sched-date { border-top: 1px solid var(--line); }
-.sched-date.is-today { background-color: var(--accent-soft); }
-.sched-date.is-exception { background-color: var(--warning-bg); box-shadow: inset 3px 0 0 var(--warning); }
-.sched-date.is-exception .sched-week-tag { color: var(--warning); }
-.sched-week-day { display: flex; flex-direction: column; }
 .sched-week-name { color: var(--fg-strong); font-weight: 600; }
 .sched-week-tag { color: var(--fg-strong); font-size: 12px; font-weight: 600; }
 .sched-week-value { font-variant-numeric: tabular-nums; }
@@ -61,15 +46,60 @@ html:has(body[data-route="schedule-editor"]) { scroll-padding: 72px 0 96px; }
 .sched-field { display: block; min-width: 0; }
 .sched-field .field { min-width: 0; padding-inline: 8px; }
 
-/* ═══ Tab, desktop: the main column on the left, the standard week on the right (DB-07) ═══ */
-.sched-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.sched-side { display: none; }
-.sched-overview-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; font-size: 14px; }
+/* ═══ Tab: quick actions, the month calendar, then the standard week ═══ */
+.sched-view.sched-tab { max-width: 960px; }
+.sched-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.sched-overview-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 32px; font-size: 14px; }
 .sched-overview-row + .sched-overview-row { border-top: 1px solid var(--line); }
-@media (min-width: 1024px) {
-  .sched-view.sched-tab { max-width: none; }
-  .sched-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
-  .sched-side { display: block; position: sticky; top: 24px; }
+.sched-overview .btn { align-self: flex-start; }
+@media (max-width: 599px) { .sched-overview .btn { align-self: stretch; } }
+
+/* Month calendar. Seven columns, Monday first. Cells hold the date and, from 600 px, the day's rule; below that the
+   date and a dot, and the details of the picked date sit in a panel under the grid. */
+.cal { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.cal-head { display: flex; align-items: center; gap: 8px; }
+.cal-title { flex: 1; min-width: 0; margin: 0; font-size: 18px; text-align: center; text-transform: capitalize; overflow-wrap: anywhere; }
+.cal-nav { flex: none; width: 44px; min-height: 44px; padding: 0; }
+.cal-today { flex: none; min-height: 44px; }
+.cal-next .icon { transform: rotate(180deg); }
+.cal-weekdays, .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-weekdays span { padding: 0 4px; color: var(--fg-muted); font-size: 12px; font-weight: 600; }
+.cal-grid { border: 1px solid var(--line); border-radius: var(--radius-control); overflow: hidden; }
+.cal-week + .cal-week { border-top: 1px solid var(--line); }
+.cal-loading { min-height: 240px; }
+.cal-cell {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; min-height: 44px;
+  padding: 4px; box-sizing: border-box; border: 0; border-left: 1px solid var(--line); border-radius: 0;
+  background-color: transparent; color: var(--fg); text-align: left; touch-action: manipulation;
+}
+.cal-week > .cal-cell:first-child { border-left: 0; }
+.cal-cell:active { transform: none; }
+.cal-cell:focus-visible { outline-offset: -3px; }
+.cal-num { color: var(--fg-strong); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-rule { display: none; flex-direction: column; gap: 4px; min-width: 0; max-width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cal-min, .cal-win { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-dot { position: absolute; right: 6px; top: 8px; width: 8px; height: 8px; border-radius: 50%; background-color: var(--warning); }
+.cal-cell.is-out { background-color: var(--bg); }
+.cal-cell.is-out .cal-num, .cal-cell.is-out .cal-rule { color: var(--fg-muted); }
+.cal-cell.is-past .cal-num, .cal-cell.is-past .cal-rule { color: var(--fg-muted); }
+.cal-cell.is-exception, .cal-cell.is-band { background-color: var(--warning-bg); }
+.cal-cell.is-exception .cal-num, .cal-cell.is-exception .cal-rule { color: var(--warning); }
+/* A holiday range is one strip: no divider inside it, a bar along the top, even where the week breaks it. */
+.cal-cell.is-band { box-shadow: inset 0 4px 0 var(--warning); }
+.cal-cell.is-band:not(.band-start) { border-left-color: transparent; }
+.cal-cell.is-today { box-shadow: inset 0 0 0 2px var(--accent-text); }
+.cal-cell.is-today.is-band { box-shadow: inset 0 0 0 2px var(--accent-text), inset 0 4px 0 var(--warning); }
+.cal-cell[aria-pressed="true"] .cal-num { text-decoration: underline; text-underline-offset: 3px; }
+@media (hover: hover) and (pointer: fine) { .cal-cell:hover { background-color: var(--accent-soft); } }
+.cal-foot { display: flex; justify-content: flex-end; }
+section.cal-detail { gap: 8px; }
+.cal-detail-rule { margin: 0; color: var(--fg-strong); font-variant-numeric: tabular-nums; }
+@media (min-width: 600px) {
+  section.cal-detail, .cal-dot { display: none; }
+  .cal { padding: 16px; }
+  .cal-weekdays span { padding: 0 8px; }
+  .cal-cell { min-height: 76px; padding: 8px; }
+  .cal-rule { display: flex; }
 }
 
 .sched-quick h3 { margin: 0 0 8px; }
