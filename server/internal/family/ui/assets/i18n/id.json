@@ -216,5 +216,9 @@
   "fam.r6.sumChange": "{from} menit → {to} menit · {fromStart}–{fromEnd} → {toStart}–{toEnd}",
   "fam.r6.sumFromOff": "Libur → {minutes} menit · {start}–{end}",
   "fam.r6.sumSame": "Belum ada yang berubah dari jadwal sekarang.",
-  "error.turn_not_for_pc": "Giliran tidak bisa diminta dari PC yang sedang kamu pakai."
+  "error.turn_not_for_pc": "Giliran tidak bisa diminta dari PC yang sedang kamu pakai.",
+  "fam.r7.pc_off_child": "PC mati · pesan tetap terkirim, permintaan menunggu PC menyala",
+  "fam.r7.pc_off_admin": "PC mati · dasbor tidak bisa dibuka",
+  "fam.r7.at_pc": "di PC",
+  "fam.r7.dash_off": "Dasbor (PC mati)"
 }

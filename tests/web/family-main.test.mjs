@@ -24,7 +24,7 @@ test('init plugs the family layer into every chat hook', async () => {
   };
   await init({ registry, me: () => ({ role: 'child' }), meta: () => ({ pcOnline: true }) });
   assert.deepEqual(got.kinds.sort(), ['card', 'system']);
-  assert.deepEqual([...new Set(got.frames)].sort(), ['card', 'ready', 'snapshot']);
+  assert.deepEqual([...new Set(got.frames)].sort(), ['atpc', 'card', 'ready', 'snapshot']);
   assert.deepEqual(got.routes, [], 'the tab owns #/fam and #/ask');
   assert.equal(got.tabs.length, 1);
   assert.equal(got.tabs[0].id, 'fam');

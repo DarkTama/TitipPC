@@ -1,6 +1,7 @@
 import { loadI18n, t } from '/v/assets/js/i18n.js';
 import { mountPrefs } from '/v/assets/js/prefs.js';
 import { postJSON } from '/v/assets/js/webauthn.js';
+import { nextPath, offlineView } from '/v/assets/js/offlinecore.js';
 
 const status = document.getElementById('status');
 
@@ -49,6 +50,9 @@ async function load() {
   if (res.status === 401) { location.replace('/v/login.html?next=%2Fadmin'); return; }
   if (!res.ok) { say('error', 'offline.error'); return; }
   const data = await res.json();
+  const view = offlineView(data);
+  document.getElementById('open-chat').hidden = !view.chat;
+  document.getElementById('lead').textContent = t(view.leadKey);
   fill(document.getElementById('queue'),
     (data.queuedByChild || []).filter(c => c.queued > 0).map(c => line(t('offline.queue_line', { name: c.name, n: c.queued }))),
     'offline.queue_empty');
@@ -65,19 +69,13 @@ mountPrefs();
 await load();
 
 // When the PC comes back, leave for where the visitor was going; the server's / routing does the rest.
-function nextPath() {
-  const n = new URLSearchParams(location.search).get('next') || '';
-  const ok = /^\/(admin|request)(\/|$)/.test(n);
-  return ok ? n : '/';
-}
-
 let checking = false;
 async function checkOnline() {
   if (checking || document.visibilityState !== 'visible') return;
   checking = true;
   try {
     const res = await fetch('/api/vps/online', { credentials: 'same-origin', cache: 'no-store' });
-    if (res.ok && (await res.json()).online === true) location.replace(nextPath());
+    if (res.ok && (await res.json()).online === true) location.replace(nextPath(location.search));
   } catch (e) { /* network blip: try again on the next tick */ }
   checking = false;
 }

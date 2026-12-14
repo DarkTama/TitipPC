@@ -106,6 +106,9 @@ type Env struct {
 	// OnCredentialGone runs when a credential is revoked or logged out, after
 	// the core removed what hung off it (its push subscriptions).
 	OnCredentialGone []func(credentialID string)
+	// OnSocket runs when a person's socket opened (open true) or ended, after the hub's own books were
+	// updated. An adapter that cares how a person connects (Principal.Method) can follow it here.
+	OnSocket []func(p Principal, open bool)
 
 	// Disabled says the deployment switched chat off (nil: always on). While it
 	// is true, sockets are refused and the message, read, delete and image

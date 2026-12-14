@@ -32,6 +32,7 @@ export function createStore({ outbox = null } = {}) {
   const convs = new Map();
   const listeners = new Set();
   const noticeListeners = new Set();
+  const presenceListeners = new Set();
   let me = null;
   let meta = {};
   let batch = 0;
@@ -185,6 +186,29 @@ export function createStore({ outbox = null } = {}) {
     },
 
     // A person's display name changed (the admin renamed themselves).
+    // {personId, online, lastSeenAt}: updates that person in every conversation they are listed in.
+    // Presence changes often and only touches the headers and the list, so it has its own listeners
+    // instead of re-rendering whole threads.
+    applyPresence(frame) {
+      if (!frame || typeof frame.personId !== 'number') return;
+      for (const c of convs.values()) {
+        for (const m of c.members) {
+          if (m.personId !== frame.personId) continue;
+          m.online = Boolean(frame.online);
+          if (typeof frame.lastSeenAt === 'number' && frame.lastSeenAt > 0) m.lastSeenAt = frame.lastSeenAt;
+        }
+      }
+      for (const fn of [...presenceListeners]) fn();
+    },
+    onPresence(fn) {
+      presenceListeners.add(fn);
+      return () => presenceListeners.delete(fn);
+    },
+    // For a layer that adds its own presence facts ("di PC"): tell the headers to draw again.
+    touchPresence() {
+      for (const fn of [...presenceListeners]) fn();
+    },
+
     applyPerson(frame) {
       batched(() => {
         if (me && me.personId === frame.personId) me = { ...me, name: frame.name };

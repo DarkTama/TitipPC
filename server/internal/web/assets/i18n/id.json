@@ -110,5 +110,7 @@
   "link.status.hint": "Halaman ini memeriksa sendiri tiap 5 detik. Tidak perlu ditutup.",
   "link.status.cancel": "Batalkan permintaan",
   "enroll.name_placeholder": "mis. Ponsel Bunda",
-  "enroll.next_step": "Buka lagi tautan tambah passkey dari dasbor di PC."
+  "enroll.next_step": "Buka lagi tautan tambah passkey dari dasbor di PC.",
+  "vps.r7.offline_lead_chat": "Dasbor ada di PC, jadi belum bisa dibuka. Chat dan pesan keluarga tetap jalan. Permintaan menunggu sampai PC menyala.",
+  "vps.r7.open_chat": "Buka Chat"
 }

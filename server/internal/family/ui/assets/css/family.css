@@ -165,3 +165,5 @@ textarea { min-height: 96px; }
 .field-error[hidden] { display: none; }
 input[aria-invalid="true"] { border-color: var(--danger); }
 @media (prefers-reduced-motion: reduce) { .week-btn { transition: none; } }
+.dash-link.dash-off { color: var(--fg-muted); cursor: default; }
+.dash-link.dash-off:hover { background-color: transparent; }

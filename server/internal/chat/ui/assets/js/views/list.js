@@ -2,7 +2,11 @@ import { el, clear, iconButton } from '../dom.js';
 import { t } from '../i18n.js';
 import { BRAND } from '../brand.js';
 import { headerActionList } from '../registry.js';
-import { convTitle, titleBadge, nameNodes, isObserved } from './thread.js';
+import { convTitle, titleBadge, nameNodes, isObserved, otherMember } from './thread.js';
+import { avatar } from './avatar.js';
+
+// The other person of a direct chat the viewer takes part in (null for groups and for chats only read).
+const directOther = (c, me) => (c.kind === 'direct' && !isObserved(c, me) ? otherMember(c, me) : null);
 
 function preview(conv, store) {
   const th = store.thread(conv.id);
@@ -18,9 +22,9 @@ export function createList(ctx) {
   const { store } = ctx;
   const title = el('h1', { class: 'list-title', text: BRAND.appName });
   const actions = el('div', { class: 'list-actions' });
-  const net = el('p', { class: 'netbar', role: 'status', hidden: true });
+  const strip = ctx.statusNode();
   const body = el('ul', { class: 'conv-list' });
-  const root = el('nav', { class: 'list', 'aria-label': t('chat.conversations') }, el('header', { class: 'list-head' }, title, actions), net, body);
+  const root = el('nav', { class: 'list', 'aria-label': t('chat.conversations') }, el('header', { class: 'list-head' }, title, actions), strip, body);
   let activeId = 0;
 
   function renderActions() {
@@ -52,6 +56,7 @@ export function createList(ctx) {
       const a = el(
         'a',
         { class: 'conv' + (c.id === activeId ? ' active' : ''), href: '#/c/' + c.id, 'aria-current': c.id === activeId ? 'true' : undefined },
+        avatar(convTitle(c, me), directOther(c, me)),
         el('span', { class: 'conv-main' }, el('span', { class: 'conv-name' }, ...nameNodes(convTitle(c, me), titleBadge(c, me))), el('span', { class: 'conv-prev muted', text: preview(c, store) })),
         unread > 0 ? el('span', { class: 'badge', 'aria-label': t('chat.unread', { n: unread }), text: unread > 99 ? '99+' : String(unread) }) : null,
       );
@@ -61,6 +66,7 @@ export function createList(ctx) {
   }
 
   store.subscribe(render);
+  store.onPresence(render);
   renderActions();
   return {
     root,
@@ -69,10 +75,6 @@ export function createList(ctx) {
     setActive(id) {
       activeId = id;
       render();
-    },
-    setNet(text) {
-      net.hidden = !text;
-      net.textContent = text || '';
     },
   };
 }
