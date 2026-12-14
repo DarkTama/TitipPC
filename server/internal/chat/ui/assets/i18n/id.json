@@ -145,5 +145,11 @@
   "chat.r7.seen_today": "terakhir dilihat hari ini {time}",
   "chat.r7.seen_yesterday": "terakhir dilihat kemarin {time}",
   "chat.r7.seen_date": "terakhir dilihat {when}",
-  "chat.r7.members": "Anggota"
+  "chat.r7.members": "Anggota",
+  "chat.r7.photo_only": "Hanya foto (JPG, PNG, WebP, GIF)",
+  "chat.r7.caption": "Tambahkan keterangan…",
+  "chat.r7.tray_label": "Foto yang akan dikirim",
+  "chat.r7.tray_remove": "Hapus foto",
+  "chat.r7.tray_thumb": "Pratinjau foto",
+  "chat.r7.drop_here": "Lepas foto di sini"
 }

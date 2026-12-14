@@ -145,5 +145,11 @@
   "chat.r7.seen_today": "last seen today {time}",
   "chat.r7.seen_yesterday": "last seen yesterday {time}",
   "chat.r7.seen_date": "last seen {when}",
-  "chat.r7.members": "Members"
+  "chat.r7.members": "Members",
+  "chat.r7.photo_only": "Photos only (JPG, PNG, WebP, GIF)",
+  "chat.r7.caption": "Add a caption…",
+  "chat.r7.tray_label": "Photo to send",
+  "chat.r7.tray_remove": "Remove photo",
+  "chat.r7.tray_thumb": "Photo preview",
+  "chat.r7.drop_here": "Drop the photo here"
 }

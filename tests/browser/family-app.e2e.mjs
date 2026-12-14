@@ -900,6 +900,108 @@ try {
   db.exec(`UPDATE server_kv SET v='1' WHERE k='chat_enabled'`);
 
 
+  // ---- Round 7: photo tray (pick, paste, drop; caption; one photo per message) ----
+  {
+    const other = (me.convs.find((c) => c.id !== direct) || {}).id;
+    const fv = (b) => b.evalJs(`Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); 1`);
+    await kid.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+    await kid.goto(O + '/chat#/c/' + direct, 2500);
+    await fv(kid);
+    await kid.until(`document.querySelector('textarea')`, 6000);
+    // Page helpers: a generated PNG, a file set on the input, a paste and a drop with a DataTransfer.
+    const helperJs = `(() => {
+      window.__png = (w, h, name) => new Promise((res) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#c0392b'); g.addColorStop(1, '#2980b9'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '28px sans-serif'; x.fillText(name, 16, 48); c.toBlob((b) => res(new File([b], name, { type: 'image/png' })), 'image/png'); });
+      window.__dt = (f) => { const d = new DataTransfer(); d.items.add(f); return d; };
+      window.__pick = async (f) => { const i = document.querySelector('.composer input[type=file]'); i.files = window.__dt(f).files; i.dispatchEvent(new Event('change', { bubbles: true })); };
+      return 1; })()`;
+    await kid.evalJs(helperJs);
+    const imgCount = () => db.prepare(`SELECT COUNT(*) n FROM chat_msg WHERE conv_id=? AND kind='image'`).get(direct).n;
+    const trayInfo = () => kid.evalJs(`JSON.stringify({ shown: !!document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden, thumbs: document.querySelectorAll('.photo-tray-thumb').length, src: document.querySelector('.photo-tray-thumb')?.src || '', size: document.querySelector('.photo-tray-size')?.textContent || '', xLabel: document.querySelector('.photo-tray-x')?.getAttribute('aria-label') || '', xTag: document.querySelector('.photo-tray-x')?.tagName || '', ph: document.querySelector('textarea').placeholder, toast: document.querySelector('.toast-host')?.innerText || '' })`).then(JSON.parse);
+    const before = imgCount();
+
+    check('photo: the file input lists the explicit photo types, not image/*', await kid.evalJs(`(() => { const a = document.querySelector('.composer input[type=file]').accept; return !a.includes('*') && ['image/jpeg','image/png','image/webp','image/gif'].every((t) => a.includes(t)) && !/heic|heif/i.test(a); })()`));
+    await kid.evalJs(`window.__png(480, 300, 'eins.png').then(window.__pick)`);
+    check('photo: picking a photo shows the tray, with a size and a labelled remove button', Boolean(await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`, 8000)));
+    let ti = await trayInfo();
+    check('photo: the tray has one thumbnail, the packed size, a keyboard-reachable X and the caption placeholder', ti.thumbs === 1 && /^\d+(\.\d)? (B|KB|MB)$/.test(ti.size) && ti.xTag === 'BUTTON' && ti.xLabel === 'Hapus foto' && ti.ph === 'Tambahkan keterangan…', JSON.stringify(ti));
+    await sleep(1500);
+    check('photo: attaching sends nothing', imgCount() === before);
+    const firstSrc = ti.src;
+    await kid.evalJs(`window.__png(200, 120, 'zwei.png').then(window.__pick)`);
+    await kid.until(`document.querySelector('.photo-tray-thumb') && document.querySelector('.photo-tray-thumb').src !== ${JSON.stringify(firstSrc)}`, 8000);
+    ti = await trayInfo();
+    check('photo: a second pick replaces the first (one photo per message)', ti.thumbs === 1 && ti.src !== firstSrc, JSON.stringify(ti));
+    await kid.evalJs(`document.querySelector('.photo-tray-x').click()`);
+    ti = await trayInfo();
+    check('photo: the X empties the tray and brings the normal placeholder back', !ti.shown && ti.thumbs === 0 && ti.ph !== 'Tambahkan keterangan…', JSON.stringify(ti));
+
+    // paste: an image attaches, a text paste does not
+    const textPaste = await kid.evalJs(`(() => { const d = new DataTransfer(); d.setData('text/plain', 'teks biasa'); const e = new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }); document.querySelector('textarea').dispatchEvent(e); return e.defaultPrevented; })()`);
+    check('photo: a text paste is left to the browser', textPaste === false && !(await trayInfo()).shown);
+    await kid.evalJs(`window.__png(320, 200, 'paste.png').then((f) => { const e = new ClipboardEvent('paste', { clipboardData: window.__dt(f), bubbles: true, cancelable: true }); document.querySelector('textarea').dispatchEvent(e); window.__pasteCancelled = e.defaultPrevented; })`);
+    check('photo: Ctrl+V of a PNG attaches it to the tray', Boolean(await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden && window.__pasteCancelled === true`, 8000)));
+
+    // send with a caption: one image message whose body is the caption
+    const caption = 'Keterangan ' + randomBytes(2).toString('hex');
+    await kid.evalJs(`(() => { const ta = document.querySelector('textarea'); ta.value = ${JSON.stringify(caption)}; ta.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.composer-send').click(); return 1; })()`);
+    const sent = await waitFor(() => db.prepare(`SELECT id, body, kind FROM chat_msg WHERE conv_id=? AND kind='image' AND body=?`).get(direct, caption), 10000);
+    check('photo: Send creates one image message whose body is the caption', Boolean(sent) && imgCount() === before + 1, JSON.stringify(sent));
+    ti = await trayInfo();
+    check('photo: after Send the tray and the input are empty', !ti.shown && (await kid.evalJs(`document.querySelector('textarea').value`)) === '', JSON.stringify(ti));
+
+    // refused files: a text file by the picker and by a drop
+    await kid.evalJs(`window.__pick(new File(['hallo'], 'catatan.txt', { type: 'text/plain' }))`);
+    await sleep(600);
+    ti = await trayInfo();
+    check('photo: a .txt file gets the toast with the real list and no tray', ti.toast === 'Hanya foto (JPG, PNG, WebP, GIF)' && !ti.shown, JSON.stringify(ti));
+    // drop: the veil shows while dragging; a photo drops into the tray; a text file gets the toast
+    const dropEv = (type, f) => `(() => { const d = window.__dt(${f}); const e = new DragEvent('${type}', { dataTransfer: d, bubbles: true, cancelable: true }); document.querySelector('.thread').dispatchEvent(e); return e.defaultPrevented; })()`;
+    await kid.evalJs(`window.__png(300, 200, 'drop.png').then((f) => { window.__dropFile = f; })`);
+    await kid.until(`window.__dropFile`, 4000);
+    await kid.evalJs(dropEv('dragenter', 'window.__dropFile'));
+    check('photo: dragging a file over the conversation shows the drop target', (await kid.evalJs(`!!document.querySelector('.drop-veil') && !document.querySelector('.drop-veil').hidden`)) === true);
+    await kid.evalJs(dropEv('drop', 'window.__dropFile'));
+    check('photo: dropping a photo puts it in the tray and hides the drop target', Boolean(await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden && document.querySelector('.drop-veil').hidden`, 8000)));
+    await kid.evalJs(`document.querySelector('.photo-tray-x').click(); document.querySelector('.toast-host')?.replaceChildren(); 1`);
+    await kid.evalJs(dropEv('dragenter', `new File(['x'], 'a.txt', { type: 'text/plain' })`));
+    await kid.evalJs(dropEv('drop', `new File(['x'], 'a.txt', { type: 'text/plain' })`));
+    await sleep(400);
+    ti = await trayInfo();
+    check('photo: dropping a text file gets the same toast and no tray', ti.toast === 'Hanya foto (JPG, PNG, WebP, GIF)' && !ti.shown, JSON.stringify(ti));
+
+    // the tray is cleared on a conversation switch, the typed draft is kept
+    await kid.evalJs(`window.__png(200, 140, 'switch.png').then(window.__pick)`);
+    await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`, 8000);
+    if (other) {
+      await kid.evalJs(`location.hash = '#/c/${other}'; 1`);
+      await sleep(900);
+      check('photo: switching conversation clears the tray', !(await trayInfo()).shown);
+      await kid.evalJs(`location.hash = '#/c/${direct}'; 1`);
+      await sleep(600);
+    }
+    if (shots) {
+      for (const [w, h, mobile] of [[360, 740, true], [1100, 760, false]]) {
+        for (const theme of ['light', 'dark']) {
+          await kid.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile });
+          await kid.evalJs(`localStorage.setItem('pc.theme', '${theme}')`);
+          await kid.goto('about:blank', 200);
+          await kid.goto(O + '/chat#/c/' + direct, 2500);
+          await fv(kid);
+          await kid.until(`document.querySelector('textarea')`, 6000);
+          await kid.evalJs(helperJs);
+          await kid.evalJs(`window.__png(480, 300, 'foto.png').then(window.__pick)`);
+          await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`, 8000);
+          await kid.evalJs(`(() => { const ta = document.querySelector('textarea'); ta.value = 'Ini keterangannya'; ta.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+          await sleep(300);
+          await kid.shot(join(shots, `photo-tray-${w}-${theme}.png`));
+        }
+      }
+      await kid.evalJs(`localStorage.removeItem('pc.theme')`);
+    }
+    await kid.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
+    await kid.goto('about:blank', 300);
+  }
+
   // ---- Round 7 I: online and "terakhir dilihat", "di PC" (PC still online) ----
   // Several roles share one browser window, so only one tab is really "visible": the presence checks make
   // each page report itself visible (the page code under test reads document.visibilityState).

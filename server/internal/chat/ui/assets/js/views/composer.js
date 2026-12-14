@@ -2,6 +2,8 @@ import { el, icon, iconButton } from '../dom.js';
 import { t, errorText } from '../i18n.js';
 import { CHAT } from '../config.js';
 import { pack } from '../imagepack.js';
+import { OUTBOX_LIMITS } from '../outbox.js';
+import { ACCEPT_ATTR, isImageFile, pickImage, formatBytes, createTray } from '../attach.js';
 import { toast } from './sheet.js';
 import { createAlertState, takeChatOpen, LEVELS, MAX_OPTION_CHARS } from '../alerts.js';
 
@@ -16,6 +18,8 @@ export function createComposer(ctx) {
   let reply = null;
   let busy = false;
   let canAlert = false;
+  const tray = createTray();
+  let trayUrl = '';
   const alertState = createAlertState(() => (ctx.store.meta().promptPresets || []));
 
   // ---- the level picker (admin only) and the answer options of a Mendesak ----
@@ -76,11 +80,12 @@ export function createComposer(ctx) {
   });
   const counter = el('span', { class: 'composer-count muted', hidden: true });
   const replyBar = el('div', { class: 'reply-bar', hidden: true });
-  const fileInput = el('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
+  const fileInput = el('input', { type: 'file', accept: ACCEPT_ATTR, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
   const status = el('div', { class: 'composer-status muted', role: 'status', hidden: true });
   const attachBtn = iconButton('attach', t('chat.attach'), () => fileInput.click(), { class: 'icon-btn composer-attach' });
   const sendBtn = el('button', { type: 'button', class: 'btn btn-primary composer-send', 'aria-label': t('chat.send') }, icon('send'));
-  const root = el('div', { class: 'composer' }, levelBar, optionsRow, replyBar, status, el('div', { class: 'composer-row' }, attachBtn, el('div', { class: 'composer-field' }, area, counter), sendBtn), fileInput);
+  const trayBar = el('div', { class: 'photo-tray', role: 'group', 'aria-label': t('chat.r7.tray_label'), hidden: true });
+  const root = el('div', { class: 'composer' }, levelBar, optionsRow, replyBar, trayBar, status, el('div', { class: 'composer-row' }, attachBtn, el('div', { class: 'composer-field' }, area, counter), sendBtn), fileInput);
 
   function grow() {
     area.style.height = 'auto';
@@ -98,6 +103,11 @@ export function createComposer(ctx) {
       el('div', { class: 'reply-text' }, el('strong', { text: reply.name }), el('span', { text: reply.preview })),
       iconButton('close', t('chat.reply_cancel'), () => composer.setReply(null)),
     );
+  }
+
+  // Send button and Enter: a photo in the tray goes with the text as its caption, otherwise plain text.
+  function submit() {
+    return tray.has() ? sendTray() : sendText();
   }
 
   async function sendText() {
@@ -126,22 +136,61 @@ export function createComposer(ctx) {
     }
   }
 
-  async function sendImage(file) {
+  // ---- the photo tray: one packed photo waits above the input until Send ----
+  const outboxCode = (e) => (e && e.code && ['outbox_full', 'images_full', 'image_too_large'].includes(e.code) ? e.code : '');
+
+  function renderTray() {
+    while (trayBar.firstChild) trayBar.removeChild(trayBar.firstChild);
+    if (trayUrl) URL.revokeObjectURL(trayUrl);
+    trayUrl = '';
+    const it = tray.item();
+    trayBar.hidden = !it;
+    root.classList.toggle('has-photo', !!it);
+    const ph = it ? t('chat.r7.caption') : t('chat.placeholder');
+    area.placeholder = ph;
+    area.setAttribute('aria-label', ph);
+    if (!it) return;
+    trayUrl = URL.createObjectURL(it.packed.file);
+    trayBar.append(
+      el('img', { class: 'photo-tray-thumb', src: trayUrl, alt: t('chat.r7.tray_thumb'), width: 56, height: 56 }),
+      el('span', { class: 'photo-tray-size muted', text: formatBytes(it.packed.file.size) }),
+      iconButton('close', t('chat.r7.tray_remove'), () => { composer.clearTray(); area.focus(); }, { class: 'icon-btn photo-tray-x' }),
+    );
+  }
+
+  // Pick, paste or drop: the photo is packed now (so Send is quick and its errors show now) and waits in the tray.
+  async function attachFile(file) {
     if (!file || !convId) return;
+    if (!isImageFile(file)) {
+      toast(t('chat.r7.photo_only'), { kind: 'error' });
+      return;
+    }
+    const cid = convId;
+    const tok = tray.begin();
     busy = true;
     status.hidden = false;
     status.textContent = t('chat.image.preparing');
     try {
-      const packed = await pack(file);
-      const caption = area.value.trim();
-      const replyTo = reply ? reply.id : 0;
-      await ctx.send({ conv: convId, kind: 'image', body: caption, replyTo, blob: packed.file, payload: { thumb: packed.thumb, w: packed.w, h: packed.h, mime: packed.mime } });
-      area.value = '';
-      drafts.delete(convId);
-      composer.setReply(null);
-      grow();
-    } catch (e) {
-      toast(e && e.code && ['outbox_full', 'images_full', 'image_too_large'].includes(e.code) ? t('chat.outbox.' + e.code) : t('chat.image.failed'), { kind: 'error' });
+      let packed;
+      try {
+        packed = await pack(file);
+      } catch {
+        toast(t('chat.r7.photo_only'), { kind: 'error' }); // the browser could not decode it
+        return;
+      }
+      if (tray.token() !== tok || convId !== cid) return; // a newer pick, a removal or another conversation took over
+      if (packed.file.size > OUTBOX_LIMITS.imageBytes) {
+        toast(t('chat.outbox.image_too_large'), { kind: 'error' });
+        return;
+      }
+      const full = ctx.imageRoom ? await ctx.imageRoom() : '';
+      if (full) {
+        toast(t('chat.outbox.' + full), { kind: 'error' });
+        return;
+      }
+      if (tray.token() !== tok || convId !== cid) return;
+      tray.attach({ packed, name: file.name || '' });
+      renderTray();
     } finally {
       busy = false;
       status.hidden = true;
@@ -149,7 +198,38 @@ export function createComposer(ctx) {
     }
   }
 
-  sendBtn.addEventListener('click', sendText);
+  async function sendTray() {
+    const it = tray.item();
+    if (!it || !convId || busy) return;
+    busy = true;
+    const caption = area.value.trim();
+    const replyTo = reply ? reply.id : 0;
+    const p = it.packed;
+    try {
+      await ctx.send({ conv: convId, kind: 'image', body: caption, replyTo, blob: p.file, payload: { thumb: p.thumb, w: p.w, h: p.h, mime: p.mime } });
+      tray.take();
+      renderTray();
+      area.value = '';
+      drafts.delete(convId);
+      composer.setReply(null);
+      grow();
+    } catch (e) {
+      const code = outboxCode(e); // the photo stays in the tray so the person can retry or remove it
+      toast(code ? t('chat.outbox.' + code) : t('chat.image.failed'), { kind: 'error' });
+    } finally {
+      busy = false;
+    }
+  }
+
+  // Several files at once: the first photo wins (one photo per message); only non-photos get the toast.
+  function takeFiles(files) {
+    const { image, refused } = pickImage(files);
+    if (image) return attachFile(image);
+    if (refused) toast(t('chat.r7.photo_only'), { kind: 'error' });
+    return null;
+  }
+
+  sendBtn.addEventListener('click', submit);
   area.addEventListener('input', () => {
     if (convId) drafts.set(convId, area.value);
     grow();
@@ -158,10 +238,18 @@ export function createComposer(ctx) {
     // Enter sends with a hardware keyboard; on a phone the key makes a new line.
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && ctx.hasFinePointer()) {
       e.preventDefault();
-      sendText();
+      submit();
     }
   });
-  fileInput.addEventListener('change', () => sendImage(fileInput.files && fileInput.files[0]));
+  fileInput.addEventListener('change', () => takeFiles(fileInput.files));
+  // Ctrl+V of an image (a screenshot) attaches it; a text paste is left alone.
+  area.addEventListener('paste', (e) => {
+    const items = Array.from((e.clipboardData && e.clipboardData.items) || []);
+    const files = items.filter((i) => i.kind === 'file' && /^image\//i.test(i.type)).map((i) => i.getAsFile()).filter(Boolean);
+    if (!files.length) return;
+    e.preventDefault();
+    takeFiles(files);
+  });
 
   // The dashboard's Pesan button ('#/to/<sid>?level=important', see to-route.js) opens the chat with that level
   // already chosen: read it when this conversation opens, or at once when it is the one that is open.
@@ -176,6 +264,7 @@ export function createComposer(ctx) {
     open(id, { canPost }) {
       if (convId) drafts.set(convId, area.value);
       convId = id;
+      composer.clearTray();
       area.value = drafts.get(id) || '';
       reply = null;
       renderReply();
@@ -199,6 +288,41 @@ export function createComposer(ctx) {
       if (r) area.focus();
     },
     focus: () => area.focus(),
+    clearTray() {
+      tray.remove();
+      renderTray();
+    },
+    // Dragging a photo file over the conversation shows a drop target; dropping attaches it.
+    bindDrop(host) {
+      const veil = el('div', { class: 'drop-veil', 'aria-hidden': 'true', hidden: true }, el('span', { text: t('chat.r7.drop_here') }));
+      host.append(veil);
+      let depth = 0;
+      const hasFiles = (e) => !!e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+      const show = (on) => { veil.hidden = !on; host.classList.toggle('drop-on', on); };
+      host.addEventListener('dragenter', (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        depth++;
+        if (!root.hidden) show(true);
+      });
+      host.addEventListener('dragover', (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault(); // allows the drop, and keeps the browser from opening the file
+        e.dataTransfer.dropEffect = root.hidden ? 'none' : 'copy';
+      });
+      host.addEventListener('dragleave', (e) => {
+        if (!hasFiles(e)) return;
+        depth = Math.max(0, depth - 1);
+        if (!depth) show(false);
+      });
+      host.addEventListener('drop', (e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        depth = 0;
+        show(false);
+        if (!root.hidden) takeFiles(e.dataTransfer.files);
+      });
+    },
   };
   return composer;
 }

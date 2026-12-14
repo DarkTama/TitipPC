@@ -89,6 +89,7 @@ export function createThread(ctx) {
   const scroller = el('div', { class: 'thread-scroll', tabindex: '0', role: 'log', 'aria-live': 'polite' });
   const empty = el('p', { class: 'thread-empty muted', hidden: true, text: t('chat.empty') });
   const root = el('section', { class: 'thread', hidden: true }, head, strip, scroller, empty, composer.root);
+  composer.bindDrop(root);
 
   let convId = 0;
   let stick = true;

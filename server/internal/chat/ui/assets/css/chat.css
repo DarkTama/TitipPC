@@ -355,3 +355,12 @@ button, input, textarea { font-family: inherit; }
 .thread-sub .member { display: inline-flex; align-items: center; }
 .member-note { margin-inline-start: var(--sp-1); color: var(--accent-text); font-weight: 600; }
 .presence.is-online, .presence-count.is-online { color: var(--success); font-weight: 600; }
+
+/* ---- photo tray and drop target (R7 photo caption) ---- */
+.photo-tray { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); background-color: var(--raised); }
+.photo-tray-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: var(--r-sm); flex: none; background-color: var(--surface); }
+.photo-tray-size { flex: 1; min-width: 0; font-size: var(--fs-sm); }
+.photo-tray-x { width: var(--tap); height: var(--tap); flex: none; }
+.thread { position: relative; }
+.drop-veil { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background-color: color-mix(in srgb, var(--bg) 82%, transparent); border: 3px dashed var(--accent); border-radius: var(--r-sm); pointer-events: none; font-size: var(--fs-lg); font-weight: 600; color: var(--fg-strong); }
+.drop-veil[hidden] { display: none; }

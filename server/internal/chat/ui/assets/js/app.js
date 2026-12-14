@@ -8,7 +8,7 @@
 import { createApi, imageUrl } from './api.js';
 import { createSocket } from './socket.js';
 import { createStore, syncAfter } from './store.js';
-import { createOutbox, idbStorage } from './outbox.js';
+import { createOutbox, idbStorage, OUTBOX_LIMITS } from './outbox.js';
 import { el, clear, icon, iconButton } from './dom.js';
 import { t, addStrings, setVars, loadStrings, pickLang, errorText } from './i18n.js';
 import { CHAT } from './config.js';
@@ -170,6 +170,14 @@ const ctx = {
     flush();
     return i;
   }),
+  // Is there room in the outbox for one more photo? Asked when a photo is attached, so a full outbox
+  // shows before Send. Resolves to an outbox error code, or '' when there is room.
+  imageRoom: async () => {
+    const items = await outbox.list();
+    if (items.length >= OUTBOX_LIMITS.items) return 'outbox_full';
+    if (items.filter((i) => i.kind === 'image').length >= OUTBOX_LIMITS.images) return 'images_full';
+    return '';
+  },
   retryLocal: async (id) => {
     await store.retry(id);
     flush();
