@@ -700,5 +700,9 @@
   "admin.r7.tl.now": "Sekarang",
   "admin.r7.tl.y_unit": "mnt",
   "admin.r7.tl.none": "tidak dipakai",
-  "admin.r7.tl.no_session": "Tidak ada sesi"
+  "admin.r7.tl.no_session": "Tidak ada sesi",
+  "admin.r7.gif.label": "Izinkan GIF animasi",
+  "admin.r7.gif.max": "Batas ukuran GIF",
+  "admin.r7.gif.mib": "{n} MiB",
+  "admin.r7.gif.hint": "GIF memakai ruang di VPS dan ikut aturan \"Simpan foto selama\". Kalau dimatikan, GIF yang dipilih dikirim sebagai gambar diam."
 }

@@ -12,7 +12,7 @@ import { openSheet } from '/assets/js/components/sheet.js';
 import { isBusy, runAction, toast, saveWhenDirty } from '/assets/js/admin/ui.js';
 import {
   VPS_PATHS, RETENTION_CHOICES, quietPayload, inQuietHours, storageLevel, usedBarPercent, storageVars, freePercent, formatBytes,
-  previewVars, vpsHost, PHOTO_CHOICES, photoChoicesFor, clampPhoto, previewPhotoVars, CLEAR_WHAT, CLEAR_RANGES, clearQuery, clearBody,
+  previewVars, vpsHost, GIF_CHOICES, gifState, gifBody, PHOTO_CHOICES, photoChoicesFor, clampPhoto, previewPhotoVars, CLEAR_WHAT, CLEAR_RANGES, clearQuery, clearBody,
   clearVars, clearEmpty, convLabel, PHOTO_KEYS, CLEAR_WHAT_KEYS, CLEAR_RANGE_KEYS
 } from '/assets/js/admin/tabs/settings-chat-model.js';
 
@@ -291,11 +291,35 @@ export function retentionCard(call = makeVpsCall(), report = () => {}) {
       const ok = await save({ photoRetention: photo }, () => { savedPhoto = photo; });
       if (!ok || savedPhoto !== photo) { photoSelect.value = savedPhoto; showPreview(); }
     });
+    // Animated GIFs: a switch and a size limit, each saved the moment it changes. A refused save puts the old value back.
+    let gif = gifState(res.body);
+    const gifSwitch = el('button', { type: 'button', role: 'switch', class: 'switch', id: 'set-gif-enabled', 'aria-labelledby': 'set-gif-enabled-label', 'aria-checked': String(gif.enabled) });
+    const gifMax = el('select', { id: 'set-gif-max', class: 'field', disabled: !gif.enabled },
+      GIF_CHOICES.map(m => el('option', { value: String(m) }, t('admin.r7.gif.mib', { n: m }))));
+    gifMax.value = String(gif.mib);
+    const paintGif = () => {
+      gifSwitch.setAttribute('aria-checked', String(gif.enabled));
+      gifMax.value = String(gif.mib);
+      gifMax.disabled = !gif.enabled;
+    };
+    async function saveGif(change) {
+      const body = gifBody(change);
+      if (!body) return;
+      const next = { ...gif, ...change };
+      await save(body, () => { gif = next; });
+      paintGif();
+    }
+    gifSwitch.addEventListener('click', () => saveGif({ enabled: !gif.enabled }));
+    gifMax.addEventListener('change', () => saveGif({ mib: Number(gifMax.value) }));
     return {
       node: el('div', { class: 'stack' },
         el('div', { class: 'settings-group' }, el('label', { class: 'field-label', for: 'set-retention' }, t('admin.chatset.retention.label')), select, preview),
         el('div', { class: 'settings-group' }, el('label', { class: 'field-label', for: 'set-photo-retention' }, t('admin.hist.photo.label')), photoSelect,
-          el('p', { class: 'hint' }, t('admin.hist.photo.hint')), photoPreview))
+          el('p', { class: 'hint' }, t('admin.hist.photo.hint')), photoPreview),
+        el('div', { class: 'settings-group' },
+          el('div', { class: 'setting-row' }, el('span', { class: 'setting-label', id: 'set-gif-enabled-label' }, t('admin.r7.gif.label')), gifSwitch),
+          el('label', { class: 'field-label', for: 'set-gif-max' }, t('admin.r7.gif.max')), gifMax,
+          el('p', { class: 'hint' }, t('admin.r7.gif.hint'))))
     };
   }
   return card({ id: 'set-retention', title: t('admin.chatset.retention.title'), hint: t('admin.chatset.retention.hint'), load });

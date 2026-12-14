@@ -59,6 +59,8 @@ type QuietPrefEntry struct {
 type adminSettingsResp struct {
 	RetentionMonths int              `json:"retentionMonths"`
 	PhotoRetention  string           `json:"photoRetention"` // "same", "1w", "2w", "1m" or "3m"; never longer than the messages
+	GIFEnabled      bool             `json:"gifEnabled"`     // animated GIFs allowed in the chat
+	GIFMaxMiB       int              `json:"gifMaxMiB"`      // 2, 5 or 10
 	AdminName       string           `json:"adminName"`
 	QuietDefaults   []QuietPrefEntry `json:"quietDefaults"`
 }
@@ -69,6 +71,7 @@ func (c *Core) loadAdminSettings(ctx context.Context, adminPersonID int64) (admi
 		QuietDefaults:   []QuietPrefEntry{},
 	}
 	resp.PhotoRetention = c.photoRetentionFor(ctx, resp.RetentionMonths)
+	resp.GIFEnabled, resp.GIFMaxMiB = c.GIFSettings(ctx)
 	if err := c.env.DB.QueryRowContext(ctx, `SELECT display_name FROM chat_person WHERE id=?`, adminPersonID).Scan(&resp.AdminName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return resp, err
 	}
@@ -123,6 +126,8 @@ func (c *Core) handleAdminSettingsPost(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		RetentionMonths *int             `json:"retentionMonths"`
 		PhotoRetention  *string          `json:"photoRetention"`
+		GIFEnabled      *bool            `json:"gifEnabled"`
+		GIFMaxMiB       *int             `json:"gifMaxMiB"`
 		AdminName       *string          `json:"adminName"`
 		QuietDefaults   []QuietPrefEntry `json:"quietDefaults"`
 	}
@@ -136,6 +141,10 @@ func (c *Core) handleAdminSettingsPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.PhotoRetention != nil && !AllowedPhotoRetention(*req.PhotoRetention) {
 		fail(w, http.StatusBadRequest, "bad_photo_retention")
+		return
+	}
+	if req.GIFMaxMiB != nil && !AllowedGIFMiB(*req.GIFMaxMiB) {
+		fail(w, http.StatusBadRequest, "bad_gif_max")
 		return
 	}
 	var cleanName string
@@ -194,6 +203,22 @@ func (c *Core) handleAdminSettingsPost(w http.ResponseWriter, r *http.Request) {
 	if req.PhotoRetention != nil {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO server_kv(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`,
 			photoKVKey, ClampPhotoRetention(*req.PhotoRetention, months)); err != nil {
+			fail(w, http.StatusInternalServerError, "server")
+			return
+		}
+	}
+	if req.GIFEnabled != nil {
+		v := "0"
+		if *req.GIFEnabled {
+			v = "1"
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO server_kv(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, gifKVEnabled, v); err != nil {
+			fail(w, http.StatusInternalServerError, "server")
+			return
+		}
+	}
+	if req.GIFMaxMiB != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO server_kv(k, v) VALUES(?, ?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, gifKVMaxMiB, strconv.Itoa(*req.GIFMaxMiB)); err != nil {
 			fail(w, http.StatusInternalServerError, "server")
 			return
 		}

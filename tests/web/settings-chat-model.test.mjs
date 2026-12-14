@@ -115,3 +115,19 @@ test('conversation names are the ones the chat shows', () => {
   assert.equal(convLabel({ title: 'Keluarga', members: [] }, 1, '?'), 'Keluarga');
   assert.equal(convLabel({ title: '', members: [] }, 1, 'Tanpa nama'), 'Tanpa nama');
 });
+
+test('GIF setting: defaults are on and 5 MiB, unknown values fall back, only 2, 5 and 10 are posted', async () => {
+  const { GIF_CHOICES, DEFAULT_GIF_MIB, gifState, gifBody } = await import('../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-chat-model.js');
+  assert.deepEqual([...GIF_CHOICES], [2, 5, 10]);
+  assert.equal(DEFAULT_GIF_MIB, 5);
+  assert.deepEqual(gifState({}), { enabled: true, mib: 5 });
+  assert.deepEqual(gifState(undefined), { enabled: true, mib: 5 });
+  assert.deepEqual(gifState({ gifEnabled: false, gifMaxMiB: 10 }), { enabled: false, mib: 10 });
+  assert.deepEqual(gifState({ gifEnabled: true, gifMaxMiB: 7 }), { enabled: true, mib: 5 });
+  assert.deepEqual(gifBody({ enabled: false }), { gifEnabled: false });
+  assert.deepEqual(gifBody({ mib: 2 }), { gifMaxMiB: 2 });
+  assert.deepEqual(gifBody({ enabled: true, mib: '10' }), { gifEnabled: true, gifMaxMiB: 10 });
+  assert.equal(gifBody({ mib: 3 }), null);
+  assert.equal(gifBody({}), null);
+  assert.equal(gifBody(null), null);
+});

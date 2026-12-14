@@ -1,9 +1,9 @@
 import { el, icon, iconButton } from '../dom.js';
 import { t, errorText } from '../i18n.js';
 import { CHAT } from '../config.js';
-import { pack } from '../imagepack.js';
+import { pack, packGif } from '../imagepack.js';
 import { OUTBOX_LIMITS } from '../outbox.js';
-import { ACCEPT_ATTR, isImageFile, pickImage, formatBytes, createTray } from '../attach.js';
+import { acceptAttr, isImageFile, pickImage, formatBytes, createTray, gifDecision } from '../attach.js';
 import { toast } from './sheet.js';
 import { createAlertState, takeChatOpen, LEVELS, MAX_OPTION_CHARS } from '../alerts.js';
 
@@ -80,9 +80,11 @@ export function createComposer(ctx) {
   });
   const counter = el('span', { class: 'composer-count muted', hidden: true });
   const replyBar = el('div', { class: 'reply-bar', hidden: true });
-  const fileInput = el('input', { type: 'file', accept: ACCEPT_ATTR, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
+  const fileInput = el('input', { type: 'file', accept: acceptAttr(), hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
   const status = el('div', { class: 'composer-status muted', role: 'status', hidden: true });
-  const attachBtn = iconButton('attach', t('chat.attach'), () => fileInput.click(), { class: 'icon-btn composer-attach' });
+  // The admin's GIF setting reaches this page with the ready frame and /api/chat/me, so the picker is set up when it opens.
+  const gifCfg = () => (ctx.gifConfig ? ctx.gifConfig() : { enabled: true, mib: 5 });
+  const attachBtn = iconButton('attach', t('chat.attach'), () => { fileInput.accept = acceptAttr({ gif: gifCfg().enabled }); fileInput.click(); }, { class: 'icon-btn composer-attach' });
   const sendBtn = el('button', { type: 'button', class: 'btn btn-primary composer-send', 'aria-label': t('chat.send') }, icon('send'));
   const trayBar = el('div', { class: 'photo-tray', role: 'group', 'aria-label': t('chat.r7.tray_label'), hidden: true });
   const root = el('div', { class: 'composer' }, levelBar, optionsRow, replyBar, trayBar, status, el('div', { class: 'composer-row' }, attachBtn, el('div', { class: 'composer-field' }, area, counter), sendBtn), fileInput);
@@ -171,15 +173,22 @@ export function createComposer(ctx) {
     status.hidden = false;
     status.textContent = t('chat.image.preparing');
     try {
+      // An animated GIF goes up as it is (a canvas would keep only its first frame); with GIF off it is a still like any photo.
+      const cfg = gifCfg();
+      const gd = gifDecision(file, cfg);
+      if (gd.mode === 'too_big') {
+        toast(t('chat.r7.gif_too_big', { n: gd.mib }), { kind: 'error' });
+        return;
+      }
       let packed;
       try {
-        packed = await pack(file);
-      } catch {
-        toast(t('chat.r7.photo_only'), { kind: 'error' }); // the browser could not decode it
+        packed = gd.mode === 'animated' ? await packGif(file) : await pack(file);
+      } catch (e) {
+        toast(e && e.code === 'gif_dims' ? t('chat.r7.gif_dims') : t('chat.r7.photo_only'), { kind: 'error' }); // too big in pixels, or the browser could not decode it
         return;
       }
       if (tray.token() !== tok || convId !== cid) return; // a newer pick, a removal or another conversation took over
-      if (packed.file.size > OUTBOX_LIMITS.imageBytes) {
+      if (packed.mime !== 'image/gif' && packed.file.size > OUTBOX_LIMITS.imageBytes) {
         toast(t('chat.outbox.image_too_large'), { kind: 'error' });
         return;
       }
@@ -268,6 +277,7 @@ export function createComposer(ctx) {
       area.value = drafts.get(id) || '';
       reply = null;
       renderReply();
+      fileInput.accept = acceptAttr({ gif: gifCfg().enabled });
       root.hidden = !canPost;
       const me = ctx.store.me();
       canAlert = !!canPost && !!me && me.role === 'admin';

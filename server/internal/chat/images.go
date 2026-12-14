@@ -37,8 +37,11 @@ func init() {
 }
 
 func imgExt(mime string) string {
-	if mime == "image/webp" {
+	switch mime {
+	case "image/webp":
 		return "webp"
+	case "image/gif":
+		return "gif"
 	}
 	return "jpg"
 }
@@ -68,9 +71,9 @@ type upload struct {
 	clientID    string
 }
 
-func (c *Core) readUpload(w http.ResponseWriter, r *http.Request) (*upload, bool) {
+func (c *Core) readUpload(w http.ResponseWriter, r *http.Request, fileMax int64) (*upload, bool) {
 	lim := c.env.Limits
-	r.Body = http.MaxBytesReader(w, r.Body, lim.ImageMaxBytes+lim.ThumbMaxBytes+64<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, fileMax+lim.ThumbMaxBytes+64<<10)
 	mr, err := r.MultipartReader()
 	if err != nil {
 		fail(w, http.StatusBadRequest, "bad_request")
@@ -94,7 +97,7 @@ func (c *Core) readUpload(w http.ResponseWriter, r *http.Request) (*upload, bool
 		var limit int64 = 128
 		switch part.FormName() {
 		case "file":
-			limit = lim.ImageMaxBytes
+			limit = fileMax
 		case "thumb":
 			limit = lim.ThumbMaxBytes
 		}
@@ -130,7 +133,7 @@ func (c *Core) readUpload(w http.ResponseWriter, r *http.Request) (*upload, bool
 // cap), strips its metadata and returns the clean bytes.
 func checkImage(b []byte, maxSide int) (clean []byte, format string, w, h int, status int, code string) {
 	format = sniffImage(b)
-	if format == "" {
+	if format == "" || format == imgGIF { // a GIF has its own check (checkGIF); a thumbnail is never one
 		return nil, "", 0, 0, http.StatusUnsupportedMediaType, "unsupported_type"
 	}
 	cfg, err := decodeConfig(format, b)
@@ -189,11 +192,16 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusTooManyRequests, "busy")
 		return
 	}
-	u, ok := c.readUpload(w, r)
+	ctx := r.Context()
+	gifOn, gifMiB := c.GIFSettings(ctx)
+	fileMax := c.env.Limits.ImageMaxBytes
+	if gifOn && int64(gifMiB)<<20 > fileMax {
+		fileMax = int64(gifMiB) << 20
+	}
+	u, ok := c.readUpload(w, r, fileMax)
 	if !ok {
 		return
 	}
-	ctx := r.Context()
 	convID, err := strconv.ParseInt(u.conv, 10, 64)
 	if err != nil || convID <= 0 || len(u.file) == 0 {
 		fail(w, http.StatusBadRequest, "bad_request")
@@ -228,7 +236,28 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clean, format, iw, ih, status, code := checkImage(u.file, c.env.Limits.ImageMaxSide)
+	var (
+		clean  []byte
+		format string
+		iw, ih int
+		status int
+		code   string
+	)
+	if sniffImage(u.file) == imgGIF {
+		format = imgGIF
+		switch {
+		case !gifOn:
+			status, code = http.StatusUnsupportedMediaType, "gif_off"
+		case int64(len(u.file)) > int64(gifMiB)<<20:
+			status, code = http.StatusRequestEntityTooLarge, "too_large"
+		default:
+			clean, iw, ih, status, code = checkGIF(u.file)
+		}
+	} else if int64(len(u.file)) > c.env.Limits.ImageMaxBytes {
+		status, code = http.StatusRequestEntityTooLarge, "too_large"
+	} else {
+		clean, format, iw, ih, status, code = checkImage(u.file, c.env.Limits.ImageMaxSide)
+	}
 	if status != 0 {
 		fail(w, status, code)
 		return
@@ -237,7 +266,8 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 	if len(u.thumb) > 0 {
 		var tf string
 		cleanThumb, tf, _, _, status, code = checkImage(u.thumb, c.env.Limits.ThumbMaxSide)
-		if status == 0 && tf != format {
+		// a GIF keeps a still first frame as its thumbnail, JPEG or WebP; every other photo's thumb has the photo's own format
+		if status == 0 && format != imgGIF && tf != format {
 			status, code = http.StatusUnprocessableEntity, "bad_image"
 		}
 		if status != 0 {
@@ -253,8 +283,11 @@ func (c *Core) handleImageUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	id := hex.EncodeToString(raw[:])
 	mime := "image/jpeg"
-	if format == imgWebP {
+	switch format {
+	case imgWebP:
 		mime = "image/webp"
+	case imgGIF:
+		mime = "image/gif"
 	}
 	ext := imgExt(mime)
 	if err := s.store(id, ext, clean, cleanThumb); err != nil {
@@ -442,7 +475,21 @@ func (c *Core) handleImageServe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := w.Header()
-	h.Set("Content-Type", mime)
+	ctype := mime
+	if thumb && mime == "image/gif" { // the thumbnail of a GIF is a still JPEG or WebP kept under the GIF's name
+		var head [12]byte
+		n, _ := io.ReadFull(f, head[:])
+		if sniffImage(head[:n]) == imgWebP {
+			ctype = "image/webp"
+		} else {
+			ctype = "image/jpeg"
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			fail(w, http.StatusNotFound, "not_found")
+			return
+		}
+	}
+	h.Set("Content-Type", ctype)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Cache-Control", "private, max-age=31536000, immutable")
 	h.Set("Content-Security-Policy", "sandbox; default-src 'none'")
@@ -491,7 +538,7 @@ func (c *Core) DeleteImageFiles(ids []string) error {
 		err := c.env.DB.QueryRow(`SELECT mime FROM chat_image WHERE id=?`, id).Scan(&mime)
 		if errors.Is(err, sql.ErrNoRows) {
 			// row gone: try both extensions so a leftover file does not stay
-			for _, ext := range []string{"webp", "jpg"} {
+			for _, ext := range []string{"webp", "jpg", "gif"} {
 				s.remove(id, ext)
 			}
 			continue

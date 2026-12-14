@@ -223,14 +223,13 @@ func TestUploadAcceptsWebPAndJPEGWithinLimits(t *testing.T) {
 	}
 }
 
-func TestUploadRejectsSVGPNGGIFAndRenamedFiles(t *testing.T) {
+func TestUploadRejectsSVGPNGAndRenamedFiles(t *testing.T) {
 	e := newImgEnv(t, nil)
 	var pngB bytes.Buffer
 	png.Encode(&pngB, image.NewRGBA(image.Rect(0, 0, 4, 4)))
 	cases := map[string][]byte{
 		"png named webp": pngB.Bytes(),
 		"svg":            []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`),
-		"gif":            []byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;"),
 		"html as jpeg":   []byte("<html>FF D8 FF</html>"),
 	}
 	for name, b := range cases {
