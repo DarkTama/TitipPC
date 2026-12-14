@@ -151,5 +151,9 @@
   "chat.r7.tray_label": "Foto yang akan dikirim",
   "chat.r7.tray_remove": "Hapus foto",
   "chat.r7.tray_thumb": "Pratinjau foto",
-  "chat.r7.drop_here": "Lepas foto di sini"
+  "chat.r7.drop_here": "Lepas foto di sini",
+  "chat.r7.gif_too_big": "GIF terlalu besar (maksimal {n} MiB)",
+  "chat.r7.gif_dims": "GIF terlalu besar ukurannya (maksimal 1024 px)",
+  "chat.r7.gif_badge": "GIF",
+  "chat.r7.gif_play": "Putar GIF"
 }

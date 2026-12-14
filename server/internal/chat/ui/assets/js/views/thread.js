@@ -95,6 +95,7 @@ export function createThread(ctx) {
   let stick = true;
   let loadingOlder = false;
   const blobUrls = new Map();
+  const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function blobUrl(item) {
     if (!item.blob) return '';
@@ -156,13 +157,26 @@ export function createThread(ctx) {
       return gone;
     }
     if (m.kind === 'image') {
-      const src = m.local ? blobUrl(m) : m.imageId ? imageUrl(m.imageId, true) : '';
+      // A GIF plays in the bubble (its own file, not the still thumbnail). With reduced motion it shows the
+      // first frame with a play control; the tap on the control plays it.
+      const gif = !!(m.payload && m.payload.mime === 'image/gif');
+      const still = gif && !m.local && reducedMotion();
+      const src = m.local ? blobUrl(m) : m.imageId ? imageUrl(m.imageId, !gif || still) : '';
       const wrap = el('div', { class: 'bubble-body' });
       if (src) {
         const img = el('img', { class: 'chat-img', src, alt: t('chat.image.alt'), loading: 'lazy', decoding: 'async' });
-        const btn = el('button', { type: 'button', class: 'img-btn', 'aria-label': t('chat.image.open'), onclick: () => (m.imageId ? openImage({ imageId: m.imageId, caption: m.body }) : openImage({ src, caption: m.body })) }, img);
+        const btn = el('button', { type: 'button', class: 'img-btn', 'aria-label': t('chat.image.open'), onclick: () => (m.imageId ? openImage({ imageId: m.imageId, caption: m.body, gif }) : openImage({ src, caption: m.body, gif })) }, img);
         img.addEventListener('error', () => btn.replaceWith(el('p', { class: 'img-gone muted', text: t('chat.image.gone') })));
-        wrap.append(btn);
+        if (gif) {
+          const box = el('div', { class: 'gif-box' }, btn, el('span', { class: 'gif-badge', 'aria-hidden': 'true', text: t('chat.r7.gif_badge') }));
+          if (still) {
+            const play = el('button', { type: 'button', class: 'gif-play', 'aria-label': t('chat.r7.gif_play'), onclick: () => { img.src = imageUrl(m.imageId, false); play.remove(); } }, icon('play', 24));
+            box.append(play);
+          }
+          wrap.append(box);
+        } else {
+          wrap.append(btn);
+        }
       } else {
         wrap.append(el('p', { class: 'img-gone muted', text: t('chat.image.gone') }));
       }

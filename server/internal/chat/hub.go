@@ -70,13 +70,21 @@ func (c *Core) Hub() *Hub {
 
 // ReadyMeta is what the ready frame would carry for p besides the core's own keys.
 func (h *Hub) ReadyMeta(p Principal) map[string]any {
+	return h.metaFor(context.Background(), p)
+}
+
+// metaFor is the callback's keys plus the core's own (the GIF setting), for the ready frame and /api/chat/me.
+func (h *Hub) metaFor(ctx context.Context, p Principal) map[string]any {
 	h.mu.RLock()
 	fn := h.readyMeta
 	h.mu.RUnlock()
-	if fn == nil {
-		return nil
+	out := h.core.gifMeta(ctx)
+	if fn != nil {
+		for k, v := range fn(p) {
+			out[k] = v
+		}
 	}
-	return fn(p)
+	return out
 }
 
 // SetReadyMeta registers an optional callback whose returned keys are merged
@@ -417,13 +425,7 @@ func (h *Hub) handleWS(w http.ResponseWriter, r *http.Request) {
 		fail(w, status, code)
 		return
 	}
-	h.mu.RLock()
-	metaFn := h.readyMeta
-	h.mu.RUnlock()
-	var extra map[string]any
-	if metaFn != nil {
-		extra = metaFn(p)
-	}
+	extra := h.metaFor(r.Context(), p)
 	readyBytes, err := marshalReady(readyFrame{
 		T: frameReady, V: wsVersion,
 		Me:         meView{PersonID: p.PersonID, Role: p.Role, Name: name, Method: p.Method},

@@ -151,5 +151,9 @@
   "chat.r7.tray_label": "Photo to send",
   "chat.r7.tray_remove": "Remove photo",
   "chat.r7.tray_thumb": "Photo preview",
-  "chat.r7.drop_here": "Drop the photo here"
+  "chat.r7.drop_here": "Drop the photo here",
+  "chat.r7.gif_too_big": "That GIF is too big (maximum {n} MiB)",
+  "chat.r7.gif_dims": "That GIF is too large in pixels (maximum 1024 px)",
+  "chat.r7.gif_badge": "GIF",
+  "chat.r7.gif_play": "Play GIF"
 }

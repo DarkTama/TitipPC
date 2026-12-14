@@ -700,5 +700,9 @@
   "admin.r7.tl.now": "Now",
   "admin.r7.tl.y_unit": "min",
   "admin.r7.tl.none": "not used",
-  "admin.r7.tl.no_session": "No session"
+  "admin.r7.tl.no_session": "No session",
+  "admin.r7.gif.label": "Allow animated GIFs",
+  "admin.r7.gif.max": "GIF size limit",
+  "admin.r7.gif.mib": "{n} MiB",
+  "admin.r7.gif.hint": "GIFs use space on the VPS and follow \"Keep photos for\". When this is off, a picked GIF is sent as a still image."
 }

@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { makeGif, inspectGif } from './gifs.mjs';
 import { launch, sleep, findBrowser, makeDir, trackProc, stopProc, keepFolders, cleanup, leftovers, startedPids, runDir } from './cdp.mjs';
 import { connectFakePC } from './fakepc.mjs';
 import { realDashboardPages } from './realdash.mjs';
@@ -450,6 +451,42 @@ try {
   check('clear: a request for the removed photo is 404 or 410, never 500', [404, 410].includes(await kid.evalJs(`fetch('/api/chat/img/${photoId}').then(r => r.status)`)));
   check('clear: a child cannot clear (403)', (await kid.evalJs(`fetch('/api/chat/admin/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: 'all', conv: 0, range: 'all' }) }).then(r => r.status)`)) === 403);
   check('dashboard: each setting has one control (no chat on/off, admin-name or device list twin in the chat app)', await admin.evalJs(`document.querySelectorAll('#set-admin-name').length === 1 && document.querySelectorAll('#set-chat-enabled-label').length === 1`) === true);
+
+  // ---- Round 7: the dashboard's "Izinkan GIF animasi" and "Batas ukuran GIF" (Riwayat & penyimpanan) ----
+  {
+    const gifUi = () => admin.evalJs(`JSON.stringify({ on: document.getElementById('set-gif-enabled')?.getAttribute('aria-checked'), max: document.getElementById('set-gif-max')?.value, maxDisabled: document.getElementById('set-gif-max')?.disabled, label: document.getElementById('set-gif-enabled-label')?.textContent, hint: document.querySelector('#set-gif-max')?.closest('.settings-group')?.querySelector('.hint')?.textContent || '', opts: [...(document.getElementById('set-gif-max')?.options || [])].map(o => o.textContent) })`).then(JSON.parse);
+    const kv = (k) => db.prepare(`SELECT v FROM server_kv WHERE k=?`).get(k)?.v;
+    await admin.until(`document.getElementById('set-gif-enabled')`, 8000);
+    let g = await gifUi();
+    check('dashboard gif: the card shows the switch on, 5 MiB, and the choices 2, 5 and 10 MiB', g.on === 'true' && g.max === '5' && g.maxDisabled === false && g.opts.join() === '2 MiB,5 MiB,10 MiB' && g.label === 'Izinkan GIF animasi', JSON.stringify(g));
+    check('dashboard gif: the hint says GIFs use VPS space and follow the photo retention', /ruang di VPS/.test(g.hint) && /Simpan foto selama/.test(g.hint), g.hint);
+    await admin.evalJs(`document.getElementById('set-gif-max').value = '10'; document.getElementById('set-gif-max').dispatchEvent(new Event('change', { bubbles: true })); 1`);
+    check('dashboard gif: picking 10 MiB saves on the VPS', Boolean(await waitFor(() => kv('chat_gif_max_mib') === '10', 8000)));
+    await admin.evalJs(`document.getElementById('set-gif-enabled').click(); 1`);
+    check('dashboard gif: the switch saves off and the limit select is disabled', Boolean(await waitFor(() => kv('chat_gif_enabled') === '0', 8000)) && (await admin.until(`document.getElementById('set-gif-max').disabled`, 4000)) === true);
+    const meJson = await kid.evalJs(`fetch('/api/chat/me').then(r => r.json()).then(j => JSON.stringify({ on: j.meta.gifEnabled, mib: j.meta.gifMaxMiB }))`);
+    check('dashboard gif: the chat app learns both values from /api/chat/me', meJson === JSON.stringify({ on: false, mib: 10 }), meJson);
+    if (shots) {
+      for (const [w, h] of [[360, 760], [1100, 800]]) {
+        await admin.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: w < 600 });
+        for (const scheme of ['light', 'dark']) {
+          await admin.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+          await admin.evalJs(`document.getElementById('set-gif-enabled').scrollIntoView({ block: 'center' }); 1`);
+          await sleep(500);
+          await admin.shot(join(shots, `gif-setting-${w}-${scheme}.png`));
+        }
+      }
+      await admin.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+      await admin.send('Emulation.clearDeviceMetricsOverride');
+    }
+    await admin.evalJs(`document.getElementById('set-gif-enabled').click(); 1`);
+    await waitFor(() => kv('chat_gif_enabled') === '1', 8000);
+    await sleep(600); // the first save must be over before the next change is taken
+    await admin.evalJs(`document.getElementById('set-gif-max').value = '5'; document.getElementById('set-gif-max').dispatchEvent(new Event('change', { bubbles: true })); 1`);
+    g = await gifUi();
+    check('dashboard gif: switching back on and 5 MiB restores the defaults', Boolean(await waitFor(() => kv('chat_gif_enabled') === '1' && kv('chat_gif_max_mib') === '5', 8000)));
+    check('dashboard gif: a child cannot change it (403)', (await kid.evalJs(`fetch('/api/chat/admin/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gifEnabled: false }) }).then(r => r.status)`)) === 403);
+  }
   lanMode.on = true; // the PC now says: not through the VPS
   await admin.goto('about:blank', 300);
   await admin.goto(O + '/admin/dash#/pengaturan', 3500);
@@ -975,6 +1012,110 @@ try {
       }
       await kid.evalJs(`localStorage.removeItem('pc.theme')`);
     }
+    await kid.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
+    await kid.goto('about:blank', 300);
+  }
+
+  // ---- Round 7: animated GIF (setting on/off, limit, metadata, playing, reduced motion) ----
+  {
+    const fvG = (b) => b.evalJs(`Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); 1`);
+    const setGifKv = (on, mib) => {
+      for (const [k, v] of [['chat_gif_enabled', on ? '1' : '0'], ['chat_gif_max_mib', String(mib)]]) db.prepare(`INSERT INTO server_kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`).run(k, v);
+    };
+    const b64 = (u8) => Buffer.from(u8).toString('base64');
+    const gifHelpers = `(() => {
+      window.__pickB64 = (b64, name, type) => { const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const f = new File([u], name, { type }); const i = document.querySelector('.composer input[type=file]'); const d = new DataTransfer(); d.items.add(f); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); return f.size; };
+      window.__bytes = (url) => fetch(url).then(async (r) => ({ type: r.headers.get('content-type'), b64: btoa(String.fromCharCode(...new Uint8Array(await r.arrayBuffer()))) }));
+      return 1; })()`;
+    const openChatG = async () => {
+      await kid.goto(O + '/chat#/c/' + direct, 2500);
+      await fvG(kid);
+      await kid.until(`document.querySelector('textarea')`, 6000);
+      await kid.evalJs(gifHelpers);
+    };
+    const pickGif = (bytes, name = 'anim.gif', type = 'image/gif') => kid.evalJs(`window.__pickB64(${JSON.stringify(b64(bytes))}, ${JSON.stringify(name)}, ${JSON.stringify(type)})`);
+    const trayShown = () => kid.evalJs(`!!document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`);
+    const toastText = () => kid.evalJs(`document.querySelector('.toast-host')?.innerText || ''`);
+    const sendWith = (caption) => kid.evalJs(`(() => { const ta = document.querySelector('textarea'); ta.value = ${JSON.stringify(caption)}; ta.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.composer-send').click(); return 1; })()`);
+    const rowByCaption = async (c) => { for (let t = 0; t < 12000; t += 250) { const r = db.prepare(`SELECT m.id, m.payload, i.id iid, i.mime, i.bytes FROM chat_msg m JOIN chat_image i ON i.id = m.image_id WHERE m.conv_id=? AND m.body=?`).get(direct, c); if (r) return r; await sleep(250); } return null; };
+    const fetched = async (url) => { const r = await kid.evalJs(`window.__bytes(${JSON.stringify(url)}).then(JSON.stringify)`); const o = JSON.parse(r); return { type: o.type, bytes: Buffer.from(o.b64, 'base64') }; };
+
+    await kid.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+    setGifKv(true, 5);
+    await openChatG();
+    check('gif: while GIF is allowed the picker lists image/gif once', await kid.evalJs(`(() => { const l = document.querySelector('.composer input[type=file]').accept.split(','); return l.includes('image/gif') && new Set(l).size === l.length && l.every((x) => x.startsWith('image/')); })()`));
+
+    // 1. on: an animated GIF keeps every frame, loses its metadata, keeps its loop count
+    const anim = makeGif({ frames: 4, w: 48, h: 32, loop: 3, comment: 'SECRET-NOTE', xmp: 'gps=42' });
+    await pickGif(anim);
+    check('gif: picking an animated GIF puts it in the tray, sends nothing', Boolean(await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`, 8000)));
+    const cap1 = 'Gif ' + randomBytes(2).toString('hex');
+    await sendWith(cap1);
+    const row1 = await rowByCaption(cap1);
+    check('gif: the stored image is image/gif and the message payload says so', Boolean(row1) && row1.mime === 'image/gif' && JSON.parse(row1.payload || '{}').mime === 'image/gif', JSON.stringify(row1));
+    const back = row1 ? await fetched('/api/chat/img/' + row1.iid) : null;
+    const info = back ? inspectGif(back.bytes) : {};
+    check('gif: downloaded back it is served as image/gif with all 4 frames and the loop count 3', Boolean(back) && back.type === 'image/gif' && info.frames === 4 && info.loop === 3, JSON.stringify({ type: back?.type, frames: info.frames, loop: info.loop }));
+    check('gif: the comment and the XMP-like extension are gone', Boolean(back) && !info.hasComment && !info.hasXmp && !info.text.includes('SECRET-NOTE') && !info.text.includes('gps=42'));
+    const th = row1 ? await fetched('/api/chat/img/' + row1.iid + '?t=1') : null;
+    check('gif: its thumbnail is a still image of the first frame', Boolean(th) && /^image\/(jpeg|webp)$/.test(th.type) && th.bytes.length > 0 && th.bytes.slice(0, 3).toString('latin1') !== 'GIF');
+    check('gif: the bubble shows the GIF file itself (not the thumbnail) with a GIF badge', Boolean(await kid.until(`(() => { const b = [...document.querySelectorAll('.gif-box')].pop(); return b && b.querySelector('.gif-badge')?.textContent === 'GIF' && !/t=1/.test(b.querySelector('img').src) && b.querySelector('img').src.includes('/api/chat/img/'); })()`, 8000)));
+    await kid.evalJs(`[...document.querySelectorAll('.gif-box .img-btn')].pop().click()`);
+    check('gif: the viewer opens on the GIF with the badge', Boolean(await kid.until(`document.querySelector('.viewer .viewer-badge') && /t=1/.test(document.querySelector('.viewer-img').src) === false`, 5000)));
+    if (shots) await kid.shot(join(shots, 'gif-viewer-360-light.png'));
+    await kid.evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`);
+
+    // 2. over the limit: the toast names the limit and nothing enters the tray
+    setGifKv(true, 2);
+    await openChatG();
+    await pickGif(makeGif({ frames: 2, commentBytes: 2 * 1024 * 1024 + 2000 }), 'big.gif');
+    await sleep(900);
+    check('gif: over the limit gets a toast with the limit in MiB and no tray', (await toastText()) === 'GIF terlalu besar (maksimal 2 MiB)' && !(await trayShown()), await toastText());
+
+    // 3. off: the picker leaves GIF out, a picked GIF goes as a still (no error), live without a reload
+    setGifKv(false, 5);
+    await fvG(kid); // foreground: the page re-reads /api/chat/me
+    await sleep(1200);
+    await kid.evalJs(`document.querySelector('.composer-attach').click(); 1`);
+    check('gif: with GIF off the picker leaves image/gif out (after a foreground refresh, no reload)', await kid.evalJs(`!document.querySelector('.composer input[type=file]').accept.includes('image/gif')`));
+    await kid.evalJs(`document.querySelector('.toast-host')?.replaceChildren(); 1`); // the limit toast of the step before may still be showing
+    await pickGif(makeGif({ frames: 3, w: 40, h: 40, loop: 0 }));
+    check('gif: with GIF off a picked GIF still enters the tray, with no error', Boolean(await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`, 8000)) && (await toastText()) === '');
+    const cap3 = 'Still ' + randomBytes(2).toString('hex');
+    await sendWith(cap3);
+    const row3 = await rowByCaption(cap3);
+    const still = row3 ? await fetched('/api/chat/img/' + row3.iid) : null;
+    check('gif: with GIF off it was stored as a still JPEG or WebP', Boolean(row3) && row3.mime !== 'image/gif' && still.bytes.slice(0, 3).toString('latin1') !== 'GIF' && JSON.parse(row3.payload || '{}').mime !== 'image/gif', JSON.stringify(row3));
+    check('gif: the server refuses a GIF upload while GIF is off (415 gif_off)', (await kid.evalJs(`(async () => { const f = new FormData(); f.append('conv', '${direct}'); f.append('file', new File([Uint8Array.from(atob(${JSON.stringify(b64(anim))}), (c) => c.charCodeAt(0))], 'a.gif', { type: 'image/gif' })); const r = await fetch('/api/chat/images', { method: 'POST', body: f }); return r.status + ' ' + (await r.json()).code; })()`)) === '415 gif_off');
+
+    // 4. reduced motion: the first frame with a play control; a tap plays
+    setGifKv(true, 5);
+    await kid.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await openChatG();
+    const still4 = await kid.until(`(() => { const b = [...document.querySelectorAll('.gif-box')].pop(); return b && b.querySelector('.gif-play') && /t=1/.test(b.querySelector('img').src) ? 'yes' : ''; })()`, 8000);
+    check('gif: with reduced motion the bubble shows the first frame and a play button', still4 === 'yes');
+    if (shots) await kid.shot(join(shots, 'gif-reduced-360-light.png'));
+    await kid.evalJs(`[...document.querySelectorAll('.gif-box .gif-play')].pop().click()`);
+    check('gif: the play button loads and plays the GIF and goes away', Boolean(await kid.until(`(() => { const b = [...document.querySelectorAll('.gif-box')].pop(); return b && !b.querySelector('.gif-play') && !/t=1/.test(b.querySelector('img').src); })()`, 5000)));
+    await kid.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+
+    if (shots) {
+      for (const [w, h, mobile] of [[360, 740, true], [1100, 760, false]]) {
+        for (const theme of ['light', 'dark']) {
+          await kid.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile });
+          await kid.evalJs(`localStorage.setItem('pc.theme', '${theme}')`);
+          await kid.goto('about:blank', 200);
+          await openChatG();
+          await kid.until(`document.querySelector('.gif-box')`, 6000);
+          await kid.shot(join(shots, `gif-bubble-${w}-${theme}.png`));
+          await kid.evalJs(`[...document.querySelectorAll('.gif-box .img-btn')].pop().click()`);
+          await sleep(500);
+          await kid.shot(join(shots, `gif-viewer-${w}-${theme}.png`));
+        }
+      }
+      await kid.evalJs(`localStorage.removeItem('pc.theme')`);
+    }
+    setGifKv(true, 5);
     await kid.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
     await kid.goto('about:blank', 300);
   }

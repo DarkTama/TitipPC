@@ -136,6 +136,30 @@ export function previewPhotoVars({ photoImages, photoBytes }) {
   };
 }
 
+// ---- animated GIF ("Izinkan GIF animasi", "Batas ukuran GIF") ----
+
+// The limits in MiB the admin may choose; the server rejects any other value.
+export const GIF_CHOICES = Object.freeze([2, 5, 10]);
+export const DEFAULT_GIF_MIB = 5;
+
+// gifState: what the settings reply says about GIFs. Unknown or missing values mean the defaults (on, 5 MiB).
+export function gifState(body) {
+  const mib = Number(body?.gifMaxMiB);
+  return { enabled: body?.gifEnabled !== false, mib: GIF_CHOICES.includes(mib) ? mib : DEFAULT_GIF_MIB };
+}
+
+// gifBody: the one field a change posts (the switch or the limit), checked against the choices.
+export function gifBody(change) {
+  const out = {};
+  if (typeof change?.enabled === 'boolean') out.gifEnabled = change.enabled;
+  if (change && 'mib' in change) {
+    const mib = Number(change.mib);
+    if (!GIF_CHOICES.includes(mib)) return null;
+    out.gifMaxMiB = mib;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 // ---- manual clear ("Hapus sekarang") ----
 
 export const CLEAR_WHAT = Object.freeze(['all', 'photos']);

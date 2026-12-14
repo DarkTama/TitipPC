@@ -170,6 +170,12 @@ const ctx = {
     flush();
     return i;
   }),
+  // The admin's GIF setting, as the ready frame or /api/chat/me last said (live on the next reconnect or refresh).
+  gifConfig: () => {
+    const m = store.meta() || {};
+    const mib = Number(m.gifMaxMiB);
+    return { enabled: m.gifEnabled !== false, mib: mib > 0 ? mib : 5 };
+  },
   // Is there room in the outbox for one more photo? Asked when a photo is attached, so a full outbox
   // shows before Send. Resolves to an outbox error code, or '' when there is room.
   imageRoom: async () => {
@@ -617,7 +623,7 @@ document.addEventListener('visibilitychange', () => {
     if (workerReg) workerReg.update().catch(() => {});
     if (socket) socket.reconnectNow();
     syncAll().then(flush);
-    if (!gate.enabled()) refreshMe(); // learn whether the admin switched chat back on
+    refreshMe(); // learn whether the admin switched chat back on, and the GIF setting
   }
 });
 window.addEventListener('offline', () => strips.update());
