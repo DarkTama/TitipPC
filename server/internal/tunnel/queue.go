@@ -376,7 +376,7 @@ func (s *Server) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 func (s *Server) handleOffline(w http.ResponseWriter, r *http.Request) {
 	var pcID string
 	s.d.DB.QueryRow(`SELECT pc_id FROM pcs WHERE revoked_at IS NULL ORDER BY created_at LIMIT 1`).Scan(&pcID)
-	out := map[string]any{"queuedByChild": s.queue.byChild(pcID), "devices": []any{}, "passkeys": []any{}}
+	out := map[string]any{"queuedByChild": s.queue.byChild(pcID), "devices": []any{}, "passkeys": []any{}, "chatEnabled": ChatOn != nil && ChatOn()}
 	for key, op := range map[string]string{"devices": OpDevicesList, "passkeys": OpPasskeysList} {
 		if h := opFor(op); h != nil {
 			if v, err := h(r.Context(), pcID, json.RawMessage(`{}`)); err == nil {

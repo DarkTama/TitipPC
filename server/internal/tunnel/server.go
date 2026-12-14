@@ -25,10 +25,14 @@ import (
 // DefaultForwardTimeout is how long Forward waits for the PC's res.
 const DefaultForwardTimeout = 25 * time.Second
 
+// DefaultProbeTimeout is how long the ping sent after a forward timed out waits for its pong.
+const DefaultProbeTimeout = 3 * time.Second
+
 // Server is the live tunnel: at most one PC connection at a time.
 type Server struct {
 	d       app.Deps
 	timeout time.Duration
+	probe   time.Duration // how long a ping after a timed-out forward may take
 	limit   *ratelimit.Limiter // per-IP: failed or bursty tunnel/pair attempts
 
 	mu  sync.Mutex
@@ -58,7 +62,7 @@ func newServer(d app.Deps) *Server {
 	if d.Limits.MaxBodyBytes == 0 {
 		d.Limits = app.DefaultLimits()
 	}
-	return &Server{d: d, timeout: DefaultForwardTimeout, limit: ratelimit.New(ratelimit.PerMinute(30), 10), queue: newQueue(d)}
+	return &Server{d: d, timeout: DefaultForwardTimeout, probe: DefaultProbeTimeout, limit: ratelimit.New(ratelimit.PerMinute(30), 10), queue: newQueue(d)}
 }
 
 func (s *Server) mount(mux *http.ServeMux) {
@@ -196,6 +200,21 @@ func (s *Server) pingLoop(ctx context.Context, p *peer) {
 		}
 		p.lastPong.Store(s.d.Now().UnixNano())
 	}
+}
+
+// probeAfterTimeout runs when a request to the PC got no answer. A healthy PC that was merely
+// slow still pongs at once, so the tunnel stays; a dead one (power cut, sleep, network gone)
+// is dropped now instead of at the next missed heartbeat, so Online turns false and the next
+// request goes straight to the offline page.
+func (s *Server) probeAfterTimeout(p *peer) {
+	ctx, cancel := context.WithTimeout(context.Background(), s.probe)
+	defer cancel()
+	if err := p.ws.Ping(ctx); err != nil {
+		p.finish() // Online is false from here on
+		go p.ws.Close(websocket.StatusGoingAway, "no pong after timeout")
+		return
+	}
+	p.lastPong.Store(s.d.Now().UnixNano())
 }
 
 // Online is true only while a tunnel is live and a pong came recently.
@@ -381,6 +400,7 @@ func (s *Server) Forward(ctx context.Context, r app.Req) (app.Res, error) {
 	case <-p.done:
 		return app.Res{}, ErrOffline
 	case <-t.C:
+		s.probeAfterTimeout(p)
 		return app.Res{}, ErrTimeout
 	case <-ctx.Done():
 		return app.Res{}, ctx.Err()
@@ -418,6 +438,7 @@ func (s *Server) Call(ctx context.Context, op string, args any) (json.RawMessage
 	case <-p.done:
 		return nil, ErrOffline
 	case <-t.C:
+		s.probeAfterTimeout(p)
 		return nil, ErrTimeout
 	case <-ctx.Done():
 		return nil, ctx.Err()

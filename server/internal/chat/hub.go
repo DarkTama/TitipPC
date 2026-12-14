@@ -42,6 +42,7 @@ type Hub struct {
 	byPerson  map[int64]map[*client]struct{}
 	byCred    map[string]map[*client]struct{}
 	readyMeta func(Principal) map[string]any
+	pres      *presenceBook
 }
 
 // Hub returns the WebSocket hub for this Core, creating it and wiring its
@@ -56,6 +57,7 @@ func (c *Core) Hub() *Hub {
 		conns:      map[*client]struct{}{},
 		byPerson:   map[int64]map[*client]struct{}{},
 		byCred:     map[string]map[*client]struct{}{},
+		pres:       newPresenceBook(),
 	}
 	if v, loaded := hubs.LoadOrStore(c, h); loaded {
 		return v.(*Hub)
@@ -97,6 +99,23 @@ func (h *Hub) HasVisibleSocket(personID int64) bool {
 		default:
 		}
 		if cl.visible.Load() {
+			return true
+		}
+	}
+	return false
+}
+
+// HasSocket is true when the person has a live socket that signed in with the given method.
+func (h *Hub) HasSocket(personID int64, method string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	for cl := range h.byPerson[personID] {
+		select {
+		case <-cl.done:
+			continue
+		default:
+		}
+		if cl.principal.Method == method {
 			return true
 		}
 	}
@@ -435,6 +454,9 @@ func (h *Hub) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	h.promoteClient(cl)
 	reserved = false
+	for _, fn := range h.core.env.OnSocket {
+		fn(p, true)
+	}
 
 	h.wg.Add(1)
 	defer h.wg.Done()
@@ -468,6 +490,10 @@ func (cl *client) closeNow() {
 		close(cl.done)
 		cl.hub.removeClient(cl)
 		_ = cl.ws.CloseNow()
+		cl.hub.refreshPresence(cl.principal.PersonID)
+		for _, fn := range cl.hub.core.env.OnSocket {
+			fn(cl.principal, false)
+		}
 	})
 }
 
@@ -539,7 +565,9 @@ func (h *Hub) handleFrame(ctx context.Context, cl *client, data []byte) bool {
 	case frameFocus:
 		var f focusFrame
 		if json.Unmarshal(data, &f) == nil {
-			cl.visible.Store(f.Visible)
+			if cl.visible.Swap(f.Visible) != f.Visible {
+				h.refreshPresence(cl.principal.PersonID)
+			}
 		}
 	case frameSend:
 		var req sendReq

@@ -213,6 +213,12 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrOffline):
 			s.offline(w, r, kind, path)
 		case errors.Is(err, ErrTimeout):
+			// A page navigation never gets JSON: the offline page explains and waits. (Forward has
+			// already pinged the tunnel, so a dead PC is offline by now.)
+			if kind != routePublic && !isAPI(path) && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+				redirect(w, r, offlineTarget(path))
+				return
+			}
 			jsonErr(w, http.StatusGatewayTimeout, "pc_timeout")
 		case errors.Is(err, ErrTooLarge):
 			jsonErr(w, http.StatusRequestEntityTooLarge, "too_large")
