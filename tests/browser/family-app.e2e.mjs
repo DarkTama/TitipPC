@@ -843,7 +843,7 @@ try {
     const listText = await kid.evalJs(`document.body.innerText`);
     const listNames = await kid.evalJs(`JSON.stringify([...document.querySelectorAll('.conv-name')].map(e => e.innerText))`).then(JSON.parse);
     check('no conversation says the admin can read all chats (child, every conversation and the list)', meConvs.length >= 3 && !readerText && !/dapat membaca semua|can read all/i.test(listText), JSON.stringify(meConvs));
-    check('a child never sees the admin (observer) in a sibling conversation: title, header and list', titles[sibId] === 'Adik | Adik, Kakak' && listNames.includes('Adik'), JSON.stringify({ titles, listNames }));
+    check('a child never sees the admin (observer) in a sibling conversation: title, header and list', /^Adik \| /.test(titles[sibId]) && !/admin|bunda/i.test(titles[sibId]) && listNames.includes('Adik'), JSON.stringify({ titles, listNames }));
     check('family group: a child sees it titled "Keluarga", not a list of names', /^Keluarga \|/.test(titles[meConvs.find((c) => c.kind === 'group')?.id] || '') && listNames.includes('Keluarga'), JSON.stringify({ titles, listNames }));
     check('pair chat: the child receives no admin among the members of the private chat (API)', !meConvs.find((c) => c.id === sibId).members.some((m) => /Bunda Rina/.test(m)), JSON.stringify(meConvs.find((c) => c.id === sibId)));
     await admin.goto(O + '/chat#/c/' + sibId, 2200);
@@ -899,10 +899,158 @@ try {
   check('chat off: the message API refuses', (await kid.evalJs(`fetch('/api/chat/msgs?conv=${direct}').then(r => r.status)`)) === 403);
   db.exec(`UPDATE server_kv SET v='1' WHERE k='chat_enabled'`);
 
+
+  // ---- Round 7 I: online and "terakhir dilihat", "di PC" (PC still online) ----
+  // Several roles share one browser window, so only one tab is really "visible": the presence checks make
+  // each page report itself visible (the page code under test reads document.visibilityState).
+  const forceVisible = (b) => b.evalJs(`Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); 1`);
+  const go = async (b, url, ms = 3000) => { await b.goto(url, ms); await forceVisible(b); await sleep(600); };
+  const matrix = async (b, name, url, ready) => {
+    if (!shots) return;
+    for (const [w, h, mobile] of [[360, 740, true], [1100, 760, false]]) {
+      for (const theme of ['light', 'dark']) {
+        await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile });
+        await b.evalJs(`localStorage.setItem('pc.theme', '${theme}')`);
+        await b.goto('about:blank', 200); // a real reload, so the theme is read again
+        await b.goto(url, 2500);
+        await forceVisible(b);
+        if (ready) await b.until(ready, 6000);
+        await b.shot(join(shots, `r7-${name}-${w}-${theme}.png`));
+      }
+    }
+    await b.evalJs(`localStorage.removeItem('pc.theme')`);
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
+  };
+  const visibleStrips = (b) => b.evalJs(`JSON.stringify([...document.querySelectorAll('.status-strip')].filter(x => !x.hidden && x.offsetParent !== null).map(x => ({ text: x.innerText.trim(), role: x.getAttribute('role'), spin: Boolean(x.querySelector('.strip-spin')), close: x.querySelector('.strip-close') ? Math.round(x.querySelector('.strip-close').getBoundingClientRect().height) : 0 })))`).then(JSON.parse);
+  {
+    for (const b of phones) b.close(); // other windows of the same children would keep them "online"
+    // The PC's snapshot as the earlier checks left it; only Kakak's "signed in" flag is changed, and put back after.
+    const snapRow = db.prepare('SELECT json FROM fam_snapshot').get();
+    const baseSnap = snapRow ? JSON.parse(snapRow.json) : { children: [] };
+    const snap = (active) => fake.rpc('fam.snapshot', { ...baseSnap, asOf: now(), children: baseSnap.children.map((c) => (c.sid === 'S-KAKAK' ? { ...c, active } : c)) });
+    await snap(false); // nobody is at the PC yet
+    await go(admin, O + '/chat#/c/' + direct, 3500);
+    await go(kid, O + '/chat#/c/' + direct, 3500);
+    const sub = (b) => b.evalJs(`document.querySelector('.thread-sub')?.innerText.trim() || ''`);
+    check('presence: the admin\'s thread header says "online" with a green dot while the child has the chat open',
+      Boolean(await admin.until(`/^online/.test(document.querySelector('.thread-sub')?.innerText.trim() || '') && Boolean(document.querySelector('.thread-head .pdot'))`, 8000)), await sub(admin));
+    check('presence: the child sees the admin online too (children and admin see each other)',
+      Boolean(await kid.until(`/^online/.test(document.querySelector('.thread-sub')?.innerText.trim() || '')`, 8000)), (await sub(kid)) + ' / admin page ' + (await admin.evalJs(`document.visibilityState + ' focus=' + document.hasFocus()`)));
+    await matrix(admin, 'presence-thread', O + '/chat#/c/' + direct, `/^online/.test(document.querySelector('.thread-sub')?.innerText.trim() || '')`);
+    await go(admin, O + '/chat#/c/' + direct, 3000);
+
+    // The child's page goes away: its socket closes and the admin sees "terakhir dilihat" without any reload.
+    await kid.goto('about:blank', 300);
+    check('presence: when the child\'s socket closes, the admin\'s header says "terakhir dilihat ..." and the dot goes',
+      Boolean(await admin.until(`/^terakhir dilihat/.test(document.querySelector('.thread-sub')?.innerText.trim() || '') && !document.querySelector('.thread-head .pdot')`, 8000)), await sub(admin));
+    await matrix(admin, 'lastseen-thread', O + '/chat#/c/' + direct, `/terakhir dilihat/.test(document.querySelector('.thread-sub')?.innerText || '')`);
+    await go(admin, O + '/chat#/chat', 3000);
+    check('presence: no green dot in the list while the child is away', (await admin.evalJs(`document.querySelectorAll('.conv-list .pdot').length`)) === 0);
+
+    // The child comes back: the admin, sitting on the list, gets the green dot at once.
+    await go(kid, O + '/chat#/c/' + direct, 3000);
+    check('presence: a child\'s socket opening gives the admin\'s list a green dot', Boolean(await admin.until(`document.querySelectorAll('.conv-list .pdot').length >= 1`, 8000)));
+    await matrix(admin, 'presence-list', O + '/chat#/chat', `document.querySelectorAll('.conv-list .pdot').length >= 1`);
+
+    // "Di PC": the PC's snapshot says Kakak is signed in; only the admin sees it.
+    await go(admin, O + '/chat#/c/' + direct, 3000);
+    await snap(true);
+    check('"di PC": the admin\'s header says "online · di PC" while the PC reports the child signed in', Boolean(await admin.until(`/di PC/.test(document.querySelector('.thread-sub')?.innerText || '')`, 8000)), await sub(admin));
+    check('"di PC": the child never sees it', !/di PC/.test(await sub(kid)) && !/di PC/.test(await kid.evalJs('document.body.innerText')));
+    if (shots) await admin.shot(join(shots, 'r7-atpc-header.png'));
+    await fake.rpc('fam.snapshot', baseSnap);
+
+    // The family group: the number online and a dot per member.
+    const grp = me.convs.find((c) => c.kind === 'group').id;
+    await go(admin, O + '/chat#/c/' + grp, 3500);
+    const grpSub = await admin.until(`document.querySelector('.thread-sub')?.innerText || ''`, 6000);
+    check('group: the header shows "N online" and a member list with dots', /\d+ online/.test(grpSub) && (await admin.evalJs(`document.querySelectorAll('.thread-sub .member .pdot').length`)) >= 2, grpSub);
+    await matrix(admin, 'presence-group', O + '/chat#/c/' + grp, `/\\d+ online/.test(document.querySelector('.thread-sub')?.innerText || '')`);
+
+    // The dashboard tab that will outlive the PC.
+    dash.state.real = true; // the real dashboard files, not the plain fake page
+    await admin.goto(O + '/admin#/aktivitas', 4000);
+    check('offline flow: the real dashboard is open at /admin through the VPS', (await admin.evalJs('location.pathname')) === '/admin');
+  }
+
+  const dashAt = await admin.evalJs('location.pathname + location.hash');
   fake.close();
   check('fake PC: the VPS notices the PC gone (offline)', await (async () => { for (let i = 0; i < 20; i++) { if ((await onlineNow()) === false) return true; await sleep(250); } return false; })());
+  // ---- Round 7 I: the open dashboard goes to the offline page; Chat from there; the "PC mati" strip ----
+  {
+    // The tab that was open when the PC went away makes its next call (the dashboard does this on a timer).
+    await admin.evalJs(`Object.defineProperty(document, 'hidden', { get: () => false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); location.href`); // the dashboard refreshes when its tab is shown again: its own api() call
+    check('offline flow: the open dashboard tab ends on the offline page by itself', Boolean(await admin.until(`location.pathname === '/v/offline.html'`, 10000)), await admin.evalJs('location.href'));
+    check('offline flow: it remembers where it was (path and hash)', (await admin.evalJs(`new URLSearchParams(location.search).get('next')`)) === dashAt, `${await admin.evalJs('location.search')} vs ${dashAt}`);
+    const off = () => admin.evalJs(`(() => { const b = document.getElementById('open-chat'); const r = b ? b.getBoundingClientRect() : null; return JSON.stringify({ shown: Boolean(b) && !b.hidden && b.offsetParent !== null, href: b?.getAttribute('href'), h: r ? Math.round(r.height) : 0, primary: b ? b.classList.contains('btn-primary') : false, primaries: [...document.querySelectorAll('.btn-primary')].filter(x => x.offsetParent !== null).length, lead: document.getElementById('lead')?.innerText || '' }); })()`).then(JSON.parse);
+    await admin.until(`document.getElementById('lead')?.innerText.includes('Chat dan pesan keluarga')`, 6000);
+    const o1 = await off();
+    check('offline page, chat on: one primary "Buka Chat" button to /chat (44 px) and the new lead text', o1.shown && o1.href === '/chat' && o1.h >= 44 && o1.primary && o1.primaries === 1 && /Chat dan pesan keluarga tetap jalan/.test(o1.lead) && /menunggu sampai PC menyala/.test(o1.lead), JSON.stringify(o1));
+    await matrix(admin, 'offline', await admin.evalJs('location.href'), `Boolean(document.getElementById('open-chat'))`);
+    // Chat off: no button, the old text.
+    db.exec(`UPDATE server_kv SET v='0' WHERE k='chat_enabled'`);
+    await admin.goto(O + '/v/offline.html?next=' + encodeURIComponent(dashAt), 3000);
+    const o2 = await off();
+    check('offline page, chat off: no button and the old lead text', !o2.shown && /mencabut HP/.test(o2.lead) && o2.primaries === 0, JSON.stringify(o2));
+    db.exec(`UPDATE server_kv SET v='1' WHERE k='chat_enabled'`);
+
+    // The PC comes back: the offline page sends the visitor back to where they were, hash included.
+    fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: fakeChildren, pages: { ...dash.pages, ...settingsDashPages() },
+      handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}) } });
+    fakeRef.fake = fake;
+    check('offline flow: with the PC back, the offline page returns to the dashboard, hash kept', Boolean(await admin.until(`location.pathname + location.hash === ${JSON.stringify(dashAt)}`, 20000, 500)), await admin.evalJs('location.href'));
+    await sleep(6000); // let the dashboard finish loading its files before the PC goes again
+    fake.close();
+    check('offline flow: the VPS notices the PC gone again', await (async () => { for (let i = 0; i < 20; i++) { if ((await onlineNow()) === false) return true; await sleep(250); } return false; })());
+
+    // "Buka Chat" opens the chat.
+    const trig = await admin.evalJs(`Object.defineProperty(document, 'hidden', { get: () => false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); location.href`);
+    const reachedOff = await admin.until(`location.pathname === '/v/offline.html' && Boolean(document.getElementById('open-chat')) && !document.getElementById('open-chat').hidden`, 12000);
+    check('offline flow: the dashboard tab opened again ends on the offline page once more', Boolean(reachedOff), trig + ' | ' + await admin.evalJs(`fetch('/api/admin/dashboard').then(async r => r.status + ' ' + (await r.text()).slice(0, 80)) .then(x => location.href + ' | api -> ' + x + ' | online ' + document.hidden)`) + ' | vps online=' + await onlineNow());
+    await admin.evalJs(`document.getElementById('open-chat')?.click(); 1`);
+    check('offline flow: "Buka Chat" opens /chat', Boolean(await admin.until(`location.pathname === '/chat'`, 8000)), await admin.evalJs('location.href'));
+  }
   await admin.goto(O + '/', 3500);
   check('admin: / lands in the chat app (/chat) while the PC is offline, so chat still works', (await admin.evalJs('location.pathname')) === '/chat', await admin.evalJs('location.pathname'));
+
+  {
+    // The strip: "PC mati" on the list, in a thread and in the settings; the connection note first.
+    await admin.goto(O + '/chat#/c/' + direct, 3500);
+    await kid.goto(O + '/chat#/c/' + direct, 3500);
+    const sa = await visibleStrips(admin);
+    check('strip: the admin sees "PC mati · dasbor tidak bisa dibuka" inside a thread (role=status)', sa.length === 1 && sa[0].text === 'PC mati · dasbor tidak bisa dibuka' && sa[0].role === 'status' && sa[0].close >= 44, JSON.stringify(sa));
+    const sk = await visibleStrips(kid);
+    check('strip: the child sees "PC mati · pesan tetap terkirim, permintaan menunggu PC menyala" inside a thread', sk.length === 1 && sk[0].text === 'PC mati · pesan tetap terkirim, permintaan menunggu PC menyala', JSON.stringify(sk));
+    await matrix(admin, 'strip-thread', O + '/chat#/c/' + direct, `document.querySelector('.status-strip:not([hidden])')`);
+    await matrix(admin, 'strip-list', O + '/chat#/chat', `document.querySelector('.status-strip:not([hidden])')`);
+    await admin.goto(O + '/chat#/chat', 3000);
+    check('strip: also on the list, with no old "Menghubungkan" line next to it', (await visibleStrips(admin)).length === 1 && (await admin.evalJs(`document.querySelectorAll('.netbar').length`)) === 0);
+    const dashLink = await admin.evalJs(`(() => { const x = document.querySelector('.dash-link'); return x ? JSON.stringify({ tag: x.tagName, text: x.innerText.trim(), disabled: x.getAttribute('aria-disabled'), href: x.getAttribute('href') }) : 'null'; })()`);
+    check('the Dasbor link says "Dasbor (PC mati)" and is not a link while the PC is off', dashLink !== 'null' && JSON.parse(dashLink).tag === 'SPAN' && JSON.parse(dashLink).text === 'Dasbor (PC mati)' && JSON.parse(dashLink).disabled === 'true' && !JSON.parse(dashLink).href, dashLink);
+    await admin.evalJs(`location.hash = '#/settings'`);
+    check('strip: the settings sheet carries it too', Boolean(await admin.until(`document.querySelector('.sheet .status-strip:not([hidden])')`, 5000)));
+    await admin.evalJs(`location.hash = '#/chat'`);
+    await sleep(500);
+    // Closing it holds for the session, on every view of the page.
+    await admin.evalJs(`document.querySelector('.list .status-strip .strip-close').click()`);
+    await admin.evalJs(`location.hash = '#/c/${direct}'`);
+    await sleep(800);
+    check('strip: closed once, it stays closed on the other views', (await visibleStrips(admin)).length === 0);
+
+    // The connection: server gone for a moment, then the browser offline.
+    stopProc(server);
+    check('strip: after the socket is down for 2 s the child sees "Menghubungkan ke server…" with a spinner',
+      Boolean(await kid.until(`[...document.querySelectorAll('.status-strip')].some(x => !x.hidden && x.offsetParent !== null && x.innerText.includes('Menghubungkan ke server') && x.querySelector('.strip-spin'))`, 12000, 500)), JSON.stringify(await visibleStrips(kid)));
+    if (shots) await kid.shot(join(shots, 'r7-strip-net.png'));
+    await kid.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    check('strip: and "Tidak ada koneksi internet" when the browser itself is offline',
+      Boolean(await kid.until(`[...document.querySelectorAll('.status-strip')].some(x => !x.hidden && x.offsetParent !== null && x.innerText.trim() === 'Tidak ada koneksi internet')`, 8000, 500)), JSON.stringify(await visibleStrips(kid)));
+    await kid.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    startServer();
+    check('strip: pcserver is back', await healthy());
+    check('strip: the connection note goes when the socket is back (the PC note stays)',
+      Boolean(await kid.until(`(() => { const v = [...document.querySelectorAll('.status-strip')].filter(x => !x.hidden && x.offsetParent !== null).map(x => x.innerText.trim()); return v.length === 1 && v[0].startsWith('PC mati'); })()`, 30000, 500)), JSON.stringify(await visibleStrips(kid)));
+  }
 
   // ---- Round 6 D, PC off: the ask is queued, not rejected ----
   {
@@ -927,7 +1075,7 @@ try {
 
   for (const b of [kid, admin, ...phones]) {
     // A PC window that is reopened or revoked on purpose sees its old socket refused.
-    const p = b.problems().filter((x) => !(b.name.startsWith('pc') && /WebSocket connection to/.test(x)));
+    const p = b.problems().filter((x) => !(b.name.startsWith('pc') && /WebSocket connection to/.test(x)) && !/WebSocket connection to .*ERR_CONNECTION_REFUSED/.test(x) && !/WebSocket connection to .*429/.test(x)); // refused: the strip check stops the server on purpose; 429: the test churn passes the chat upgrade rate limit
     check(`${b.name}: no uncaught errors or CSP violations`, p.length === 0, p.slice(0, 3).join(' | '));
   }
   if (shots) { await kid.shot(join(shots, 'kid.png')); await admin.shot(join(shots, 'admin.png')); }

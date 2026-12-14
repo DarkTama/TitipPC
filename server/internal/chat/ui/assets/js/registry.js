@@ -11,6 +11,10 @@
 //   registerTab(spec)               a bottom tab: { id, label, icon, mount(root, k), default, routes,
 //                                   show(), hide(), visible() }; label and icon may be functions
 //   registerSettingsSection(fn)     fn(ctx) -> Node | null, added to the settings sheet
+//   registerStatusProvider(fn)      fn() -> { id, text, tone?, dismissible? } | null, one note for the status strip
+//                                   (shown after the connection note, closable for the session); call
+//                                   notifyStatus() when what it answers changes
+//   registerPresenceNote(fn)        fn(person) -> string | null, a short note after a person's online text
 //   registerNameBadge(fn)           fn(person) -> string | null, a short label shown next to a
 //                                   person's name (person = { personId, role, name })
 const renderers = new Map();
@@ -96,4 +100,55 @@ export function registerTab(spec) {
 }
 export function tabList() {
   return tabSpecs.slice();
+}
+
+// ---- the status strip ----
+const statusProviders = [];
+const statusListeners = new Set();
+export function registerStatusProvider(fn) {
+  statusProviders.push(fn);
+}
+// The notes the providers give now; a throwing provider is skipped.
+export function statusNotes() {
+  const out = [];
+  for (const fn of statusProviders) {
+    try {
+      const n = fn();
+      if (n) out.push(n);
+    } catch {
+      /* a provider must not break the chat */
+    }
+  }
+  return out;
+}
+export function onStatusChange(fn) {
+  statusListeners.add(fn);
+  return () => statusListeners.delete(fn);
+}
+export function notifyStatus() {
+  for (const fn of [...statusListeners]) {
+    try {
+      fn();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+const presenceNotes = [];
+export function registerPresenceNote(fn) {
+  presenceNotes.push(fn);
+}
+// The first note a registered function gives for this person, or null.
+export function presenceNote(person) {
+  if (!person) return null;
+  for (const fn of presenceNotes) {
+    try {
+      const n = fn(person);
+      if (n) return String(n);
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
 }

@@ -133,5 +133,17 @@
   "chat.r6.sound_hint": "A soft chime when a message arrives in another chat or while this window is in the background. This setting is kept on this device.",
   "chat.r6.family_title": "Family",
   "chat.r6.observed": "Chats between children (read only)",
-  "chat.r6.read_only": "Read only"
+  "chat.r6.read_only": "Read only",
+  "chat.r7.net_offline": "No internet connection",
+  "chat.r7.net_connecting": "Connecting to the server…",
+  "chat.r7.dismiss": "Dismiss notice",
+  "chat.r7.online": "online",
+  "chat.r7.online_n": "{n} online",
+  "chat.r7.dot_online": "online",
+  "chat.r7.seen_now": "last seen just now",
+  "chat.r7.seen_min": "last seen {n} min ago",
+  "chat.r7.seen_today": "last seen today {time}",
+  "chat.r7.seen_yesterday": "last seen yesterday {time}",
+  "chat.r7.seen_date": "last seen {when}",
+  "chat.r7.members": "Members"
 }

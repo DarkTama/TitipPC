@@ -32,7 +32,7 @@ const DefaultProbeTimeout = 3 * time.Second
 type Server struct {
 	d       app.Deps
 	timeout time.Duration
-	probe   time.Duration // how long a ping after a timed-out forward may take
+	probe   time.Duration      // how long a ping after a timed-out forward may take
 	limit   *ratelimit.Limiter // per-IP: failed or bursty tunnel/pair attempts
 
 	mu  sync.Mutex

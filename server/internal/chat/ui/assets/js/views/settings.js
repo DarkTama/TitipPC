@@ -153,7 +153,7 @@ export function openSettings(ctx) {
     body.append(el('p', { class: 'muted set-about', text: BRAND.appName }));
   }
 
-  sheet = openSheet({ title: t('chat.settings'), body, wide: true, actions: [{ label: t('chat.done') }], onClose: () => ctx.navigate(ctx.homeHash ? ctx.homeHash() : '#/') });
+  sheet = openSheet({ title: t('chat.settings'), body: el('div', { class: 'settings-wrap' }, ctx.statusNode ? ctx.statusNode() : null, body), wide: true, actions: [{ label: t('chat.done') }], onClose: () => ctx.navigate(ctx.homeHash ? ctx.homeHash() : '#/') });
   build();
   return sheet;
 }

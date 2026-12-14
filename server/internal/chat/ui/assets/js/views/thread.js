@@ -4,7 +4,9 @@ import { CHAT } from '../config.js';
 import { imageUrl } from '../api.js';
 import { buildItems } from '../grouping.js';
 import { receipt } from '../ticks.js';
-import { kindRenderer, nameBadge } from '../registry.js';
+import { kindRenderer, nameBadge, presenceNote } from '../registry.js';
+import { presenceLine, onlineCount } from '../presence.js';
+import { avatar } from './avatar.js';
 import { loadOlder } from '../store.js';
 import { openSheet, toast } from './sheet.js';
 import { openImage } from './image-viewer.js';
@@ -37,6 +39,11 @@ export function convTitle(conv, me) {
   // The admin reading two children's private chat sees "Kakak ↔ Adik".
   if (conv.kind === 'direct' && isObserved(conv, me)) return names.join(' ↔ ') || t('chat.conv_untitled');
   return names.join(', ') || t('chat.conv_untitled');
+}
+
+// The other person of a direct chat (the one whose presence the header and the list show).
+export function otherMember(conv, me) {
+  return visibleMembers(conv, me).find((m) => !me || m.personId !== me.personId) || null;
 }
 
 export function memberName(conv, personId) {
@@ -76,10 +83,12 @@ export function createThread(ctx) {
   const title = el('h1', { class: 'thread-title' });
   const sub = el('p', { class: 'thread-sub muted' });
   const back = iconButton('back', t('chat.back'), () => ctx.navigate('#/chat'), { class: 'icon-btn thread-back' });
-  const head = el('header', { class: 'thread-head' }, back, el('div', { class: 'thread-heading' }, title, sub));
+  const avatarSlot = el('span', { class: 'thread-avatar' });
+  const head = el('header', { class: 'thread-head' }, back, avatarSlot, el('div', { class: 'thread-heading' }, title, sub));
+  const strip = ctx.statusNode();
   const scroller = el('div', { class: 'thread-scroll', tabindex: '0', role: 'log', 'aria-live': 'polite' });
   const empty = el('p', { class: 'thread-empty muted', hidden: true, text: t('chat.empty') });
-  const root = el('section', { class: 'thread', hidden: true }, head, scroller, empty, composer.root);
+  const root = el('section', { class: 'thread', hidden: true }, head, strip, scroller, empty, composer.root);
 
   let convId = 0;
   let stick = true;
@@ -285,13 +294,53 @@ export function createThread(ctx) {
     }
     empty.hidden = items.length > 0 || conv.more !== false || !conv.loaded;
     title.replaceChildren(...nameNodes(convTitle(conv, me), titleBadge(conv, me)));
-    sub.textContent = isObserved(conv, me)
-      ? t('chat.r6.read_only')
-      : visibleMembers(conv, me).filter((m) => m.mode !== 'observer').map((m) => { const b = nameBadge(m); return b ? `${m.name} (${b})` : m.name; }).join(', ');
+    renderHeaderSub(conv, me);
     const last = items[items.length - 1];
     if (stick || nearBottom || (last && last.msg && last.msg.local)) scroller.scrollTop = scroller.scrollHeight;
     else scroller.scrollTop = scroller.scrollHeight - fromBottom;
   }
+
+  // The line under the title: who is in the chat and who is online. Only this element is redrawn when
+  // presence changes or a minute passes, never the thread.
+  function renderHeaderSub(conv, me) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const opts = { t, lang: currentLang(), tz };
+    sub.replaceChildren();
+    sub.classList.remove('has-members');
+    if (isObserved(conv, me)) {
+      sub.textContent = t('chat.r6.read_only');
+      avatarSlot.replaceChildren(avatar(convTitle(conv, me), null, { size: 'sm' }));
+      return;
+    }
+    if (conv.kind === 'direct') {
+      const other = otherMember(conv, me);
+      avatarSlot.replaceChildren(avatar(convTitle(conv, me), other, { size: 'sm' }));
+      const line = presenceLine(other, nowSec, opts);
+      // "di PC" (the family layer, admin only): after "online", or instead of the last-seen line.
+      const note = other ? presenceNote(other) : null;
+      const text = note ? (line.online ? line.text + ' · ' + note : note) : line.text;
+      sub.append(el('span', { class: 'presence' + (line.online ? ' is-online' : ''), text }));
+      return;
+    }
+    avatarSlot.replaceChildren(avatar(convTitle(conv, me), null, { size: 'sm' }));
+    const members = visibleMembers(conv, me).filter((m) => m.mode !== 'observer');
+    sub.classList.add('has-members');
+    sub.append(el('span', { class: 'presence-count' + (onlineCount(members, me.personId) > 0 ? ' is-online' : ''), text: t('chat.r7.online_n', { n: onlineCount(members, me.personId) }) }));
+    for (const m of members) {
+      const b = nameBadge(m);
+      const on = m.personId === me.personId || m.online;
+      const note = on ? presenceNote(m) : null;
+      sub.append(el('span', { class: 'member' }, el('span', { class: 'pdot pdot-inline' + (on ? '' : ' off'), role: 'img', 'aria-label': on ? t('chat.r7.dot_online') : undefined, 'aria-hidden': on ? undefined : 'true' }), b ? `${m.name} (${b})` : m.name, note ? el('span', { class: 'member-note', text: note }) : null));
+    }
+  }
+
+  function refreshHeader() {
+    const conv = store.conv(convId);
+    const me = store.me();
+    if (convId && conv && me && !root.hidden) renderHeaderSub(conv, me);
+  }
+  store.onPresence(refreshHeader);
+  setInterval(refreshHeader, 60000); // "terakhir dilihat 10 menit lalu" ages without a new frame
 
   async function older() {
     if (loadingOlder) return;
