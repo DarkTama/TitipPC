@@ -218,6 +218,8 @@ public sealed class NoticeCardState(AgentNotice notice, DateTime at)
     public AgentNotice Notice { get; set; } = notice;
     public int Count { get; set; } = 1;
     public DateTime LastAt { get; set; } = at;
+    /// <summary>Seconds the card may still be on screen; infinity for a card that stays until closed.</summary>
+    public double Remaining { get; set; } = NoticeKinds.AutoHideSeconds(notice.kind) ?? double.PositiveInfinity;
 }
 
 /// <summary>
@@ -244,6 +246,7 @@ public sealed class NoticeStack
                 same.Count++;
                 same.Notice = notice with { id = same.Notice.id };
                 same.LastAt = now;
+                same.Remaining = NoticeKinds.AutoHideSeconds(same.Notice.kind) ?? double.PositiveInfinity; // a merge starts the time again
                 return (same, true);
             }
         }
@@ -253,6 +256,21 @@ public sealed class NoticeStack
     }
 
     public bool Remove(string id) => _cards.RemoveAll(c => c.Notice.id == id) > 0;
+
+    /// <summary>Lets <paramref name="seconds"/> pass. Returns the ids of the cards whose time ran out; the caller removes them.</summary>
+    /// Only the cards on screen lose time: one that waits behind "+N" keeps it until it shows.
+    /// <param name="held">A card whose time stands still for now (the mouse is over it).</param>
+    public List<string> Advance(double seconds, Func<NoticeCardState, bool> held)
+    {
+        var over = new List<string>();
+        foreach (var card in Visible)
+        {
+            if (double.IsPositiveInfinity(card.Remaining) || held(card)) continue;
+            card.Remaining -= seconds;
+            if (card.Remaining <= 0) over.Add(card.Notice.id);
+        }
+        return over;
+    }
 }
 
 /// <summary>A rectangle in device-independent pixels.</summary>

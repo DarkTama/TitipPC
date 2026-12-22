@@ -6,24 +6,27 @@ namespace TitipPC.Core.Data;
 
 public static class SessionPromptRepository
 {
-    /// <summary>A Penting closes by itself after this long (the popup counts 60 s; the rest is slack for the agent's poll).</summary>
+    /// <summary>A Penting closes by itself this long after it came on screen (the popup counts 60 s; the rest is slack for the agent's poll).</summary>
     public static readonly TimeSpan PentingLifetime = TimeSpan.FromSeconds(90);
+    /// <summary>A Penting that has not come on screen yet (a Mendesak is in front, the Agent is not up) waits at most this long.</summary>
+    public static readonly TimeSpan PentingHold = TimeSpan.FromHours(1);
     /// <summary>A Mendesak waits this long for a child who is not signed in.</summary>
     public static readonly TimeSpan MendesakHold = TimeSpan.FromHours(1);
 
     /// <summary>Test seam for the clock.</summary>
     public static Func<DateTime> Now { get; set; } = () => DateTime.Now;
 
-    private const string Cols = "id, user_sid, username, message, urgency, target_display, custom_options, status, response, response_reason, turnaround_seconds, created_at, answered_at, chat_msg_id, expires_at, shown_reported, answer_reported";
+    private const string Cols = "id, user_sid, username, message, urgency, target_display, custom_options, status, response, response_reason, turnaround_seconds, created_at, answered_at, chat_msg_id, expires_at, shown_reported, answer_reported, screen_at";
 
     private static string Stamp(DateTime t) => t.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture);
 
     /// <summary>Makes a prompt. urgency URGENT is a Mendesak, anything else a Penting. createdAt is when the message was
-    /// written (a chat message that waited on the VPS keeps its own clock); the prompt stops being shown once its lifetime ran out.</summary>
+    /// written (a chat message that waited on the VPS keeps its own clock); a prompt that is not shown within an hour of it is dropped.
+    /// A Penting gets its lifetime only when it comes on screen (<see cref="GetActivePrompt"/>).</summary>
     public static int Create(string userSid, string username, string message, string urgency = "NORMAL", string? customOptions = null, long? chatMsgId = null, DateTime? createdAt = null)
     {
         var created = createdAt ?? Now();
-        var expires = created + (string.Equals(urgency, "URGENT", StringComparison.OrdinalIgnoreCase) ? MendesakHold : PentingLifetime);
+        var expires = created + (string.Equals(urgency, "URGENT", StringComparison.OrdinalIgnoreCase) ? MendesakHold : PentingHold);
         using var connection = DatabaseManager.CreateConnection();
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
@@ -65,7 +68,8 @@ public static class SessionPromptRepository
     }
 
     /// <summary>The prompt the agent should show now. A Mendesak goes first, the oldest first (they queue behind each other:
-    /// the next one appears once the one in front is answered); otherwise the newest Penting.</summary>
+    /// the next one appears once the one in front is answered); otherwise the newest Penting. Asking is showing: the time of a
+    /// Penting starts when it first comes to the front, and one that had to make room waits again with a full time.</summary>
     public static SessionPrompt? GetActivePrompt(string username)
     {
         var pending = new List<SessionPrompt>();
@@ -87,7 +91,25 @@ public static class SessionPromptRepository
             if (expired) ResolvePrompt(p.Id, "TIMEOUT", "Prompt expired", (int)Math.Max(0, (now - p.CreatedAt).TotalSeconds));
             else live.Add(p);
         }
-        return live.Where(p => p.IsMendesak).OrderBy(p => p.Id).FirstOrDefault() ?? live.OrderByDescending(p => p.Id).FirstOrDefault();
+        var front = live.Where(p => p.IsMendesak).OrderBy(p => p.Id).FirstOrDefault() ?? live.OrderByDescending(p => p.Id).FirstOrDefault();
+        foreach (var p in live.Where(p => !p.IsMendesak))
+        {
+            if (p == front && p.ScreenAt == null) SetScreenTime(p, now, now + PentingLifetime);
+            else if (p != front && p.ScreenAt != null) SetScreenTime(p, null, now + PentingHold);
+        }
+        return front;
+    }
+
+    private static void SetScreenTime(SessionPrompt p, DateTime? screenAt, DateTime expiresAt)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "UPDATE session_prompts SET screen_at = @screen, expires_at = @expires WHERE id = @id AND status = 'PENDING'";
+        cmd.Parameters.AddWithValue("@screen", screenAt is { } at ? Stamp(at) : DBNull.Value);
+        cmd.Parameters.AddWithValue("@expires", Stamp(expiresAt));
+        cmd.Parameters.AddWithValue("@id", p.Id);
+        cmd.ExecuteNonQuery();
+        (p.ScreenAt, p.ExpiresAt) = (screenAt, expiresAt);
     }
 
     public static bool ResolvePrompt(int id, string response, string? responseReason, int turnaroundSeconds)
@@ -190,7 +212,8 @@ public static class SessionPromptRepository
             ChatMsgId = reader.IsDBNull(13) ? null : reader.GetInt64(13),
             ExpiresAt = reader.IsDBNull(14) ? null : ParseStamp(reader.GetString(14)),
             ShownReported = !reader.IsDBNull(15) && reader.GetInt32(15) != 0,
-            AnswerReported = !reader.IsDBNull(16) && reader.GetInt32(16) != 0
+            AnswerReported = !reader.IsDBNull(16) && reader.GetInt32(16) != 0,
+            ScreenAt = reader.IsDBNull(17) ? null : ParseStamp(reader.GetString(17))
         };
     }
 }

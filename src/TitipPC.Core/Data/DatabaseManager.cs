@@ -316,7 +316,8 @@ public static class DatabaseManager
             ("chat_msg_id", "ALTER TABLE session_prompts ADD COLUMN chat_msg_id INTEGER;"),
             ("expires_at", "ALTER TABLE session_prompts ADD COLUMN expires_at TEXT;"),
             ("shown_reported", "ALTER TABLE session_prompts ADD COLUMN shown_reported INTEGER NOT NULL DEFAULT 0;"),
-            ("answer_reported", "ALTER TABLE session_prompts ADD COLUMN answer_reported INTEGER NOT NULL DEFAULT 0;")
+            ("answer_reported", "ALTER TABLE session_prompts ADD COLUMN answer_reported INTEGER NOT NULL DEFAULT 0;"),
+            ("screen_at", "ALTER TABLE session_prompts ADD COLUMN screen_at TEXT;")
         };
         foreach (var (colName, alterSql) in promptColumns)
         {
