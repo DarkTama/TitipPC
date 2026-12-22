@@ -1,5 +1,11 @@
 # Domain Context & Glossary
 
+### TitipPC
+The product (version 3.0 and later; 2.x had another name, see `docs/adr/0009-rename-to-titippc.md`). On a PC it is the service `TitipPC.Service`, the programs in `C:\Program Files\TitipPC` and the data in `C:\ProgramData\TitipPC`; the optional server is `pcserver` in the image `ghcr.io/darktama/titippc-server`. Code takes installed names from `ProductNames`; the names of a 2.x install are in `LegacyNames`, only for the move.
+
+### Migration from 2.x
+The one-time move of an installed 2.x PC, run by the installer: the data is copied (never moved) and checked, the new service must answer, and only then is the old install removed. A failure puts the old version back. The old data folder is kept until 30 days have passed and the service has started on 7 different days.
+
 ### Allowance Time
 The maximum duration of active session time (in minutes) permitted for a User within a single calendar day. Resets automatically at midnight.
 

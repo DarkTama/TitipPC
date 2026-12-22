@@ -17,6 +17,8 @@ const ALLOWED = [
   { path: 'tests/installer/migration-test.ps1', reason: 'installs 2.1.0 and checks the move from it' },
   { path: 'LICENSE', reason: 'copyright notice' },
   { path: 'README.md', line: /(ituzlukov|robertpin)\/WindowsParentalControl/, reason: 'credits to the original project and the fork' },
+  { path: 'README.md', line: /called "Parental Control"|C:\\ProgramData\\ParentalControl/, reason: 'upgrade from 2.x: the old name the admin knows, and the old data folder' },
+  { path: 'server/deploy/README.md', line: /parentalcontrol-data|ghcr\.io\/darktama\/parentalcontrol-server/, reason: 'the existing volume keeps its name, and the old image is the way back' },
   { path: 'src/TitipPC.Core/Models/BonusGrant.cs', line: /ituzlukov\/WindowsParentalControl/, reason: 'attribution of ported code' },
   { path: 'src/TitipPC.Core/TimeInput.cs', line: /ituzlukov\/WindowsParentalControl/, reason: 'attribution of ported code' },
   { path: 'CLAUDE.md', line: /installed ParentalControl service/, reason: 'the 2.x service installed on the development PC must not be touched' },
@@ -29,13 +31,6 @@ const ALLOWED = [
 // PENDING: still to be changed. Each number is the count of lines with the old name; lower it or delete the entry
 // with the change that removes them. This list ends empty.
 const PENDING = {
-  // P5: documents and templates (README credits are allowed above and not counted here)
-  'README.md': 5,
-  'GLOSSARY.md': 1,
-  'server/deploy/README.md': 7,
-  '.github/ISSUE_TEMPLATE/bug_report.yml': 3,
-  '.github/ISSUE_TEMPLATE/config.yml': 2,
-  '.github/ISSUE_TEMPLATE/feature_request.yml': 2,
 };
 
 const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);

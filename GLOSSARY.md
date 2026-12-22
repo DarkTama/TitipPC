@@ -7,7 +7,7 @@ A Windows interactive session logon event (`OnUserLogon`) initiated when a user 
 A Windows interactive session termination event (`OnUserLogoff`) initiated when a user explicitly signs out of Windows, closes all running applications, and destroys the active session. Does not include workstation lock events.
 
 ## Restricted User
-A managed Windows user account subject to daily screen time quotas, scheduled curfew boundaries, and forced session locks enforced by Parental Control Service.
+A managed Windows user account subject to daily screen time quotas, scheduled curfew boundaries, and forced session locks enforced by the TitipPC service (`TitipPC.Service`).
 
 ## Admin / Unrestricted User
 A Windows user account with administrative privileges or unrestricted status that bypasses quota and curfew enforcement. Monitored optionally for unauthorized access alerts.
