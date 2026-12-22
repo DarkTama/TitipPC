@@ -185,6 +185,17 @@ try {
   const after = await kid.until(`(() => { const t = [...document.querySelectorAll('[role=tab]')][1]; return t && t.textContent.trim() !== ${JSON.stringify(before)} ? t.textContent.trim() : ''; })()`, 6000);
   check('the Chat tab badge rises live while the child is on Waktu', Boolean(after), `before "${before}" after "${after}"`);
 
+  // ---- r8: the message box has no scrollbar until it is at its full height (100, 125 and 150 % screens) ----
+  await admin.goto(O + '/chat#/c/' + direct, 2500);
+  for (const [scale, mobile] of [[1, false], [1.25, false], [1.5, false], [2, true]]) {
+    await admin.send('Emulation.setDeviceMetricsOverride', { width: mobile ? 412 : 1366, height: 900, deviceScaleFactor: scale, mobile });
+    await sleep(500);
+    const boxes = JSON.parse(await admin.evalJs(`(() => { const a = document.querySelector('.composer-input'); const at = (v) => { a.value = v; a.dispatchEvent(new Event('input', { bubbles: true })); return { h: Math.round(a.getBoundingClientRect().height), sh: a.scrollHeight, ch: a.clientHeight }; }; const out = { empty: at(''), one: at('halo'), three: at('a\\nb\\nc'), many: at('x\\n'.repeat(30)) }; at(''); return JSON.stringify(out); })()`));
+    const fits = ['empty', 'one', 'three'].every((k) => boxes[k].sh <= boxes[k].ch) && boxes.three.h > boxes.one.h && boxes.one.h === boxes.empty.h;
+    check(`r8 composer at ${scale * 100} %: no scrollbar empty, with one line and with three; at the full height it scrolls`, fits && boxes.many.sh > boxes.many.ch && boxes.many.h <= 160 && boxes.empty.h >= 44, JSON.stringify(boxes));
+  }
+  await admin.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
+
   // ---- settings: no deadlock, one sheet, push opt-in ----
   await admin.send('Browser.grantPermissions', { origin: O, permissions: ['notifications'] });
   await admin.goto(O + '/chat#/settings', 3500);

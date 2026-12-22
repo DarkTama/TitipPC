@@ -91,7 +91,10 @@ export function createComposer(ctx) {
 
   function grow() {
     area.style.height = 'auto';
-    area.style.height = Math.min(area.scrollHeight, 160) + 'px';
+    // The box is sized with its border (box-sizing), scrollHeight is not: without it the content is 2 px short and scrolls.
+    const css = getComputedStyle(area);
+    const border = parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth);
+    area.style.height = Math.min(Math.ceil(area.scrollHeight + border), 160) + 'px';
     const left = CHAT.messageChars - area.value.length;
     counter.hidden = left > 200;
     counter.textContent = String(left);
