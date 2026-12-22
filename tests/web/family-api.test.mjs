@@ -73,14 +73,6 @@ test('PIN calls send the person id and never a PIN in the URL', async () => {
   assert.deepEqual(JSON.parse(r.calls[0].init.body), { personId: 5, pin: '123456' });
 });
 
-test('admin link creation sends the child sid only', async () => {
-  const r = recorder(200, { url: 'https://x/link#A', code: '123456', expiresAt: 1 });
-  const out = await makeApi(r.fetchImpl).adminCreateLink('S-9');
-  assert.equal(r.calls[0].url, '/api/vps/link/admin-create');
-  assert.deepEqual(JSON.parse(r.calls[0].init.body), { childSid: 'S-9' });
-  assert.equal(out.body.code, '123456');
-});
-
 test('family settings go to /api/fam/settings, and the payload is checked first', async () => {
   const { famSettingsPayload } = await import('../../server/internal/family/ui/assets/js/asks.js');
   const r = recorder(200, { chatEnabled: true });

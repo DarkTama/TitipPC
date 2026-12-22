@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { launch, sleep, findBrowser, makeDir, trackProc, stopProc, cleanup } from './cdp.mjs';
+import { launch, sleep, findBrowser, makeDir, trackProc, stopProc, cleanup, onCleanup } from './cdp.mjs';
 import { connectFakePC } from './fakepc.mjs';
 import { realDashboardPages } from './realdash.mjs';
 
@@ -53,6 +53,7 @@ if (!(await healthy())) { console.error('FAIL: pcserver did not start'); process
 
 const db = new DatabaseSync(join(data, 'pcserver.db'));
 db.exec('PRAGMA busy_timeout=5000');
+onCleanup(() => db.close()); // also after a failure: an open database keeps the run folder
 db.prepare(`INSERT INTO pcs(pc_id,name,secret_hash,created_at) VALUES('pc1','Rumah',?,?)`).run(H('secret'), now());
 db.exec(`INSERT INTO children VALUES('pc1','S-KAKAK','Kakak'),('pc1','S-ADIK','Adik')`);
 db.prepare(`INSERT INTO admin_user(user_handle,created_at) VALUES(x'01',?)`).run(now());
