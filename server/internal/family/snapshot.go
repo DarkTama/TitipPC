@@ -45,8 +45,9 @@ type familyService struct {
 	core    *chat.Core
 	persons *persons
 
-	hubMu sync.RWMutex
-	hub   Hub
+	hubMu   sync.RWMutex
+	hub     Hub
+	sockets socketBook
 
 	cardsMu    sync.Mutex
 	linkDecide func(ctx context.Context, cardID int64, refID, action string) (CardView, int, string, error)
@@ -186,6 +187,7 @@ func (f *familyService) broadcastSnapshot(ctx context.Context, snap SnapshotArgs
 			})
 		}
 	}
+	f.sendAtPC(ctx)
 }
 
 func (f *familyService) latestSnapshot(ctx context.Context) (SnapshotArgs, bool, error) {

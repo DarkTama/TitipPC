@@ -7,4 +7,6 @@ import * as core from '/assets/js/components/datetime-core.js';
 
 export const formatDate = value => core.formatDate(value, getLang());
 export const formatTime = value => core.formatTime(value, getLang());
+export const formatMonth = value => core.formatMonth(value, getLang());
+export const formatWeekday = (value, style) => core.formatWeekday(value, getLang(), style);
 export const formatDateTime = value => core.formatDateTime(value, getLang());

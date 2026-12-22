@@ -110,5 +110,7 @@
   "link.status.hint": "This page checks by itself every 5 seconds. You do not need to close it.",
   "link.status.cancel": "Cancel request",
   "enroll.name_placeholder": "e.g. Mum's phone",
-  "enroll.next_step": "Open the add-passkey link again from the dashboard on the PC."
+  "enroll.next_step": "Open the add-passkey link again from the dashboard on the PC.",
+  "vps.r7.offline_lead_chat": "The dashboard lives on the PC, so it cannot open yet. Chat and family messages still work. Asks wait until the PC is on.",
+  "vps.r7.open_chat": "Open Chat"
 }

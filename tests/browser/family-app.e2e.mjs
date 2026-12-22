@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:net';
 import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { makeGif, inspectGif } from './gifs.mjs';
 import { launch, sleep, findBrowser, makeDir, trackProc, stopProc, keepFolders, cleanup, leftovers, startedPids, runDir } from './cdp.mjs';
 import { connectFakePC } from './fakepc.mjs';
 import { realDashboardPages } from './realdash.mjs';
@@ -374,50 +375,27 @@ try {
   check('alert: the plain Chat link opens the chat on Biasa', (await lvl(admin)) === 'normal');
 
   // ---- the dashboard's Pengaturan (real dashboard files served by the fake PC; the family settings go to the VPS) ----
-  await admin.goto(O + '/admin/dash#/pengaturan', 4000);
-  const grp = JSON.parse(await admin.until(`document.querySelectorAll('.settings-block').length === 8 && document.getElementById('set-quiet-save') ? JSON.stringify([...document.querySelectorAll('.settings-block')].map(b => ({ title: b.querySelector('.group-name')?.textContent, hint: (b.querySelector('.group-hint')?.textContent || '').length }))) : ''`, 10000) || '[]');
-  check('dashboard Pengaturan: eight groups, each with a heading and a hint', grp.length === 8 && grp.every((g) => g.title && g.hint > 10)
+  await admin.goto(O + '/admin/dash#/pengaturan/jam-tenang', 4000);
+  const grp = JSON.parse(await admin.until(`document.querySelectorAll('[role=tab]').length === 8 && document.getElementById('set-quiet-save') ? JSON.stringify([...document.querySelectorAll('[role=tab]')].map(t => ({ title: t.textContent, hint: (document.getElementById(t.getAttribute('aria-controls'))?.querySelector('.settings-hint')?.textContent || '').length }))) : ''`, 10000) || '[]');
+  check('dashboard Pengaturan: eight tabs, each panel with a hint', grp.length === 8 && grp.every((g) => g.title && g.hint > 10)
     && ['Umum', 'Waktu & jadwal', 'HP & chat', 'Jam tenang chat', 'PIN chat', 'Riwayat & penyimpanan', 'Telegram', 'Keamanan'].every((n, i) => grp[i]?.title === n), JSON.stringify(grp));
   const dashFacts = JSON.parse(await admin.evalJs(`JSON.stringify({
-    pills: [...document.querySelectorAll('.settings-pills .pill')].map(p => p.textContent),
-    pillH: Math.min(...[...document.querySelectorAll('.settings-pills .pill')].map(p => p.getBoundingClientRect().height)),
-    closed: [...document.querySelectorAll('.settings-block')].filter(b => b.querySelector('.group-toggle').getAttribute('aria-expanded') === 'false').map(b => b.dataset.group),
-    summaries: [...document.querySelectorAll('.settings-block .group-summary')].filter(s => s.textContent.trim()).length,
+    tabH: Math.min(...[...document.querySelectorAll('[role=tab]')].map(p => p.getBoundingClientRect().height)),
+    visible: [...document.querySelectorAll('[role=tabpanel]')].filter(p => !p.hidden).map(p => p.dataset.group),
+    old: document.querySelectorAll('.group-toggle, .settings-block, .group-summary, [aria-expanded], .settings-pills').length,
     gold: document.querySelectorAll('#view .btn-primary').length,
     hiddenSave: document.getElementById('set-quiet-save')?.hidden
   })`));
-  check('dashboard Pengaturan: a row of 8 pills (44 px tall) jumps to the groups', dashFacts.pills.length === 8 && dashFacts.pillH >= 44, JSON.stringify(dashFacts.pills) + dashFacts.pillH);
-  check('dashboard Pengaturan: Riwayat, Telegram and Keamanan start closed; groups show a summary', JSON.stringify(dashFacts.closed) === '["history","telegram","security"]' && dashFacts.summaries >= 5, JSON.stringify(dashFacts));
+  check('dashboard Pengaturan: tabs are 44 px tall; the address picks the tab; no collapsibles or summaries', dashFacts.tabH >= 44 && JSON.stringify(dashFacts.visible) === '["jam-tenang"]' && dashFacts.old === 0, JSON.stringify(dashFacts));
   check('dashboard Pengaturan: no permanent gold button, and Simpan hides until a field changes', dashFacts.gold === 0 && dashFacts.hiddenSave === true, JSON.stringify(dashFacts));
-  await admin.evalJs(`document.querySelector('.pill[data-jump=telegram]').click()`);
-  check('dashboard Pengaturan: a pill opens its closed group, and the choice is remembered on this device', await admin.until(`document.querySelector('#grp-telegram .group-toggle').getAttribute('aria-expanded') === 'true' && JSON.parse(localStorage.getItem('pc.settings.groups')).telegram === true`, 3000) === true);
-  // One group = one panel: the heading, the hint and every card are descendants of one bordered container.
-  const panels = JSON.parse(await admin.evalJs(`JSON.stringify([...document.querySelectorAll('.settings-block')].map(b => {
-    const cs = getComputedStyle(b); const open = b.querySelector('.group-toggle').getAttribute('aria-expanded') === 'true';
-    return { id: b.dataset.group, open, border: parseFloat(cs.borderTopWidth), radius: parseFloat(cs.borderTopLeftRadius),
-      toggleBorder: parseFloat(getComputedStyle(b.querySelector('.group-toggle')).borderTopWidth),
-      cards: b.querySelectorAll('.group-body .card').length, hintInside: Boolean(b.querySelector('.group-body .group-hint')),
-      closedHeight: open ? 0 : Math.round(b.getBoundingClientRect().height), bodyHidden: b.querySelector('.group-body').hidden };
-  }))`));
-  const strayCards = await admin.evalJs(`[...document.querySelectorAll('#view .card, #view .settings-pills ~ * > .card')].filter(c => !c.closest('.settings-block')).length`);
-  check('dashboard Pengaturan: each group is ONE bordered panel; no card sits outside a panel',
-    panels.length === 8 && panels.every((p) => p.border >= 1 && p.radius >= 12 && p.toggleBorder === 0 && (!p.open || p.hintInside)) && strayCards === 0, JSON.stringify(panels) + ' stray=' + strayCards);
-  check('dashboard Pengaturan: open groups hold their cards inside the panel; a closed panel is just the heading row',
-    panels.filter((p) => p.open && ['time', 'phones'].includes(p.id)).every((p) => p.cards >= 2)
-    && panels.filter((p) => !p.open).every((p) => p.bodyHidden && p.closedHeight <= 96), JSON.stringify(panels));
-  const order = await admin.evalJs(`[...document.querySelectorAll('#grp-phones .group-body .card')].map(c => c.getAttribute('aria-labelledby'))`);
-  check('dashboard Pengaturan: "HP & chat" lists the linked phones first', Array.isArray(order) && /devices/.test(order[0] || ''), JSON.stringify(order));
-  // Scroll-spy: the pill of the group at the top is gold with aria-current; clicking a pill and scrolling by hand both move it.
-  const activePill = () => admin.evalJs(`JSON.stringify([...document.querySelectorAll('.settings-pills .pill[aria-current="true"]')].map(p => p.dataset.jump))`);
-  await admin.evalJs(`document.querySelector('.pill[data-jump=time]').click()`);
-  check('dashboard Pengaturan: clicking a pill makes it the active one (aria-current, gold)',
-    await admin.until(`JSON.stringify([...document.querySelectorAll('.pill[aria-current="true"]')].map(p => p.dataset.jump)) === '["time"]'`, 3000) === true
-    && (await admin.evalJs(`(() => { const on = getComputedStyle(document.querySelector('.pill[aria-current="true"]')).backgroundColor; const off = getComputedStyle(document.querySelector('.pill:not([aria-current])')).backgroundColor; return on !== off; })()`)) === true, await activePill());
-  await sleep(1500); // the jump settles; from here the page decides
-  const scrollNote = await admin.evalJs(`(() => { const before = scrollY; window.scrollTo({ top: document.getElementById('grp-pin').getBoundingClientRect().top + window.scrollY - 80, behavior: 'instant' }); return before + '->' + scrollY + ' scrollingElement=' + document.scrollingElement.tagName + ' bodyOverflow=' + getComputedStyle(document.body).overflowY + ' htmlOverflow=' + getComputedStyle(document.documentElement).overflowY; })()`);
-  check('dashboard Pengaturan: after scrolling to another group, its pill is the only active one',
-    await admin.until(`JSON.stringify([...document.querySelectorAll('.pill[aria-current="true"]')].map(p => p.dataset.jump)) === '["pin"]'`, 4000) === true,
-    scrollNote + ' ' + await activePill() + ' ' + await admin.evalJs(`JSON.stringify({ y: scrollY, h: document.documentElement.scrollHeight, ih: innerHeight, pin: document.getElementById('grp-pin').getBoundingClientRect().top, pillsTop: document.querySelector('.settings-pills').getBoundingClientRect().bottom })`));
+  await admin.evalJs(`document.querySelector('[role=tab][data-tab=telegram]').click()`);
+  check('dashboard Pengaturan: a tab shows only its group and is in the address', await admin.until(`location.hash === '#/pengaturan/telegram' && JSON.stringify([...document.querySelectorAll('[role=tabpanel]')].filter(p => !p.hidden).map(p => p.dataset.group)) === '["telegram"]'`, 3000) === true);
+  const strayCards = await admin.evalJs(`[...document.querySelectorAll('#view .card')].filter(c => !c.closest('[role=tabpanel]')).length`);
+  check('dashboard Pengaturan: no card sits outside a tab panel', strayCards === 0, strayCards);
+  const order = await admin.evalJs(`[...document.querySelectorAll('#set-panel-hp-chat > [data-section]')].map(c => c.dataset.section)`);
+  check('dashboard Pengaturan: "HP & chat" lists the linked phones first', Array.isArray(order) && order[0] === 'devices', JSON.stringify(order));
+  await admin.evalJs(`document.querySelector('[role=tab][data-tab="jam-tenang"]').click()`);
+  await sleep(400);
   const quiet = JSON.parse(await admin.evalJs(`(() => { const row = document.querySelector('.quiet-row'); const ins = [...row.querySelectorAll('input[type=time]')]; const r = ins.map(i => i.getBoundingClientRect()); return JSON.stringify({ n: ins.length, labels: ins.map(i => i.getAttribute('aria-label')), sameRow: Math.abs(r[0].top - r[1].top) < 2 && r[0].right <= r[1].left, name: row.querySelector('.field-label').textContent }); })()`));
   check('dashboard: the quiet-hours row has two labelled time inputs on one row', quiet.n === 2 && quiet.sameRow && quiet.labels.every((l) => /jam tenang/i.test(l)) && quiet.labels[0] !== quiet.labels[1], JSON.stringify(quiet));
   await admin.evalJs(`(() => { const row = document.querySelector('.quiet-row'); const [a, b] = row.querySelectorAll('input[type=time]'); a.value = '20:15'; b.value = '05:45'; a.dispatchEvent(new Event('input', { bubbles: true })); b.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('set-quiet-save').click(); })()`);
@@ -427,6 +405,7 @@ try {
   await admin.goto(O + '/admin/dash#/pengaturan', 3500);
   await admin.until(`Boolean(document.getElementById('set-quiet-save'))`, 8000);
   check('dashboard: the saved quiet hours are shown again after a reload', await admin.until(`[...document.querySelectorAll('.quiet-row input[type=time]')].some(i => i.value === '20:15') && [...document.querySelectorAll('.quiet-row input[type=time]')].some(i => i.value === '05:45')`, 5000) === true);
+  await admin.evalJs(`document.querySelector('[role=tab][data-tab=riwayat]').click()`);
   const ret = await admin.evalJs(`(() => { const l = document.querySelector('label[for=set-retention]'); const s = document.getElementById('set-retention'); return JSON.stringify({ label: l && l.textContent, preview: Boolean(s) }); })()`);
   check('dashboard: history kept is labelled "Simpan riwayat chat selama"', JSON.parse(ret).label === 'Simpan riwayat chat selama', ret);
   await admin.evalJs(`(() => { const s = document.getElementById('set-retention'); s.value = '6'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); // a choice: saved at once, no button
@@ -441,9 +420,8 @@ try {
   await kid.goto(O + '/chat#/c/' + direct, 3000);
   check('photo: the child sees the photo message before the clear', Boolean(await kid.until(`document.querySelector('.msg.kind-image') && document.body.innerText.includes('foto lama')`, 6000)));
   await admin.goto('about:blank', 300);
-  await admin.goto(O + '/admin/dash#/pengaturan', 3500);
+  await admin.goto(O + '/admin/dash#/pengaturan/riwayat', 3500);
   await admin.until(`Boolean(document.getElementById('set-photo-retention'))`, 8000);
-  await admin.evalJs(`document.querySelector('.pill[data-jump=history]').click()`);
   const photoOpts = JSON.parse(await admin.evalJs(`JSON.stringify({ label: document.querySelector('label[for=set-photo-retention]')?.textContent, opts: [...document.getElementById('set-photo-retention').options].map(o => o.value) })`));
   check('photo: "Simpan foto selama" offers every option while messages are kept 6 months', photoOpts.label === 'Simpan foto selama' && photoOpts.opts.join() === 'same,1w,2w,1m,3m', JSON.stringify(photoOpts));
   await admin.evalJs(`(() => { const s = document.getElementById('set-retention'); s.value = '1'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -452,9 +430,9 @@ try {
   await sleep(600); // the first save must finish: one save at a time
   await admin.evalJs(`(() => { const s = document.getElementById('set-photo-retention'); s.value = '2w'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   check('photo: the preview says how many photos will go and how big', Boolean(await admin.until(`/^1 foto akan dihapus \\(/.test(document.querySelector('#set-photo-retention').closest('.settings-group').querySelector('[role=status]')?.textContent || '')`, 6000)));
-  check('photo: the choice is saved on the VPS and the summary names it', await admin.until(`fetch('/api/chat/admin/settings').then(r => r.json()).then(j => j.retentionMonths === 1 && j.photoRetention === '2w' ? 'yes' : '')`, 8000) === 'yes'
-    && Boolean(await admin.until(`/^Riwayat 1 bln · Foto 2 mgg · \\d+% terpakai$/.test(document.querySelector('#grp-history .group-summary')?.textContent || '')`, 5000)), await admin.evalJs(`document.querySelector('#grp-history .group-summary')?.textContent`));
-  const bar = JSON.parse(await admin.evalJs(`(() => { const b = document.querySelector('#grp-history .storage-bar'); const line = document.querySelector('#grp-history .storage-line')?.textContent || ''; return JSON.stringify({ role: b?.getAttribute('role'), label: b?.getAttribute('aria-label'), now: Number(b?.getAttribute('aria-valuenow')), line, fill: b?.firstChild.style.width }); })()`));
+  check('photo: the choice is saved on the VPS', await admin.until(`fetch('/api/chat/admin/settings').then(r => r.json()).then(j => j.retentionMonths === 1 && j.photoRetention === '2w' ? 'yes' : '')`, 8000) === 'yes'
+  );
+  const bar = JSON.parse(await admin.evalJs(`(() => { const b = document.querySelector('#set-panel-riwayat .storage-bar'); const line = document.querySelector('#set-panel-riwayat .storage-line')?.textContent || ''; return JSON.stringify({ role: b?.getAttribute('role'), label: b?.getAttribute('aria-label'), now: Number(b?.getAttribute('aria-valuenow')), line, fill: b?.firstChild.style.width }); })()`));
   const barNums = /^Terpakai (\d+)% · (\d+)% kosong$/.exec(bar.line);
   check('storage bar: a meter with a label, whose fill and text say the same used share', bar.role === 'meter' && Boolean(bar.label) && Boolean(barNums) && Number(barNums[1]) === bar.now && Number(barNums[1]) + Number(barNums[2]) === 100 && bar.fill === bar.now + '%', JSON.stringify(bar));
   const clearUi = JSON.parse(await admin.evalJs(`JSON.stringify({ btn: document.getElementById('set-clear-go')?.className, h: document.getElementById('set-clear-go')?.getBoundingClientRect().height, where: [...document.getElementById('set-clear-where').options].map(o => o.textContent) })`));
@@ -473,10 +451,46 @@ try {
   check('clear: a request for the removed photo is 404 or 410, never 500', [404, 410].includes(await kid.evalJs(`fetch('/api/chat/img/${photoId}').then(r => r.status)`)));
   check('clear: a child cannot clear (403)', (await kid.evalJs(`fetch('/api/chat/admin/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: 'all', conv: 0, range: 'all' }) }).then(r => r.status)`)) === 403);
   check('dashboard: each setting has one control (no chat on/off, admin-name or device list twin in the chat app)', await admin.evalJs(`document.querySelectorAll('#set-admin-name').length === 1 && document.querySelectorAll('#set-chat-enabled-label').length === 1`) === true);
+
+  // ---- Round 7: the dashboard's "Izinkan GIF animasi" and "Batas ukuran GIF" (Riwayat & penyimpanan) ----
+  {
+    const gifUi = () => admin.evalJs(`JSON.stringify({ on: document.getElementById('set-gif-enabled')?.getAttribute('aria-checked'), max: document.getElementById('set-gif-max')?.value, maxDisabled: document.getElementById('set-gif-max')?.disabled, label: document.getElementById('set-gif-enabled-label')?.textContent, hint: document.querySelector('#set-gif-max')?.closest('.settings-group')?.querySelector('.hint')?.textContent || '', opts: [...(document.getElementById('set-gif-max')?.options || [])].map(o => o.textContent) })`).then(JSON.parse);
+    const kv = (k) => db.prepare(`SELECT v FROM server_kv WHERE k=?`).get(k)?.v;
+    await admin.until(`document.getElementById('set-gif-enabled')`, 8000);
+    let g = await gifUi();
+    check('dashboard gif: the card shows the switch on, 5 MiB, and the choices 2, 5 and 10 MiB', g.on === 'true' && g.max === '5' && g.maxDisabled === false && g.opts.join() === '2 MiB,5 MiB,10 MiB' && g.label === 'Izinkan GIF animasi', JSON.stringify(g));
+    check('dashboard gif: the hint says GIFs use VPS space and follow the photo retention', /ruang di VPS/.test(g.hint) && /Simpan foto selama/.test(g.hint), g.hint);
+    await admin.evalJs(`document.getElementById('set-gif-max').value = '10'; document.getElementById('set-gif-max').dispatchEvent(new Event('change', { bubbles: true })); 1`);
+    check('dashboard gif: picking 10 MiB saves on the VPS', Boolean(await waitFor(() => kv('chat_gif_max_mib') === '10', 8000)));
+    await admin.evalJs(`document.getElementById('set-gif-enabled').click(); 1`);
+    check('dashboard gif: the switch saves off and the limit select is disabled', Boolean(await waitFor(() => kv('chat_gif_enabled') === '0', 8000)) && (await admin.until(`document.getElementById('set-gif-max').disabled`, 4000)) === true);
+    const meJson = await kid.evalJs(`fetch('/api/chat/me').then(r => r.json()).then(j => JSON.stringify({ on: j.meta.gifEnabled, mib: j.meta.gifMaxMiB }))`);
+    check('dashboard gif: the chat app learns both values from /api/chat/me', meJson === JSON.stringify({ on: false, mib: 10 }), meJson);
+    if (shots) {
+      for (const [w, h] of [[360, 760], [1100, 800]]) {
+        await admin.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: w < 600 });
+        for (const scheme of ['light', 'dark']) {
+          await admin.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+          await admin.evalJs(`document.getElementById('set-gif-enabled').scrollIntoView({ block: 'center' }); 1`);
+          await sleep(500);
+          await admin.shot(join(shots, `gif-setting-${w}-${scheme}.png`));
+        }
+      }
+      await admin.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
+      await admin.send('Emulation.clearDeviceMetricsOverride');
+    }
+    await admin.evalJs(`document.getElementById('set-gif-enabled').click(); 1`);
+    await waitFor(() => kv('chat_gif_enabled') === '1', 8000);
+    await sleep(600); // the first save must be over before the next change is taken
+    await admin.evalJs(`document.getElementById('set-gif-max').value = '5'; document.getElementById('set-gif-max').dispatchEvent(new Event('change', { bubbles: true })); 1`);
+    g = await gifUi();
+    check('dashboard gif: switching back on and 5 MiB restores the defaults', Boolean(await waitFor(() => kv('chat_gif_enabled') === '1' && kv('chat_gif_max_mib') === '5', 8000)));
+    check('dashboard gif: a child cannot change it (403)', (await kid.evalJs(`fetch('/api/chat/admin/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gifEnabled: false }) }).then(r => r.status)`)) === 403);
+  }
   lanMode.on = true; // the PC now says: not through the VPS
   await admin.goto('about:blank', 300);
   await admin.goto(O + '/admin/dash#/pengaturan', 3500);
-  const lanLines = await admin.until(`(() => { const l = [...document.querySelectorAll('.settings-block .vps-lan')].map(x => x.textContent); return l.length === 3 ? JSON.stringify(l) : ''; })()`, 8000);
+  const lanLines = await admin.until(`(() => { const l = [...document.querySelectorAll('.settings-panel .vps-lan')].map(x => x.textContent); return l.length === 3 ? JSON.stringify(l) : ''; })()`, 8000);
   check('dashboard on the LAN: the three VPS groups show one line naming the VPS host', Boolean(lanLines) && JSON.parse(lanLines).every((l) => l === `Buka dasbor lewat localhost:${port} untuk mengatur ini.`), lanLines);
   check('dashboard on the LAN: no VPS form is drawn', await admin.evalJs(`!document.getElementById('set-quiet-save') && !document.getElementById('set-retention')`) === true);
   lanMode.on = false;
@@ -843,7 +857,7 @@ try {
     const listText = await kid.evalJs(`document.body.innerText`);
     const listNames = await kid.evalJs(`JSON.stringify([...document.querySelectorAll('.conv-name')].map(e => e.innerText))`).then(JSON.parse);
     check('no conversation says the admin can read all chats (child, every conversation and the list)', meConvs.length >= 3 && !readerText && !/dapat membaca semua|can read all/i.test(listText), JSON.stringify(meConvs));
-    check('a child never sees the admin (observer) in a sibling conversation: title, header and list', titles[sibId] === 'Adik | Adik, Kakak' && listNames.includes('Adik'), JSON.stringify({ titles, listNames }));
+    check('a child never sees the admin (observer) in a sibling conversation: title, header and list', /^Adik \| /.test(titles[sibId]) && !/admin|bunda/i.test(titles[sibId]) && listNames.includes('Adik'), JSON.stringify({ titles, listNames }));
     check('family group: a child sees it titled "Keluarga", not a list of names', /^Keluarga \|/.test(titles[meConvs.find((c) => c.kind === 'group')?.id] || '') && listNames.includes('Keluarga'), JSON.stringify({ titles, listNames }));
     check('pair chat: the child receives no admin among the members of the private chat (API)', !meConvs.find((c) => c.id === sibId).members.some((m) => /Bunda Rina/.test(m)), JSON.stringify(meConvs.find((c) => c.id === sibId)));
     await admin.goto(O + '/chat#/c/' + sibId, 2200);
@@ -899,10 +913,364 @@ try {
   check('chat off: the message API refuses', (await kid.evalJs(`fetch('/api/chat/msgs?conv=${direct}').then(r => r.status)`)) === 403);
   db.exec(`UPDATE server_kv SET v='1' WHERE k='chat_enabled'`);
 
+
+  // ---- Round 7: photo tray (pick, paste, drop; caption; one photo per message) ----
+  {
+    const other = (me.convs.find((c) => c.id !== direct) || {}).id;
+    const fv = (b) => b.evalJs(`Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); 1`);
+    await kid.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+    await kid.goto(O + '/chat#/c/' + direct, 2500);
+    await fv(kid);
+    await kid.until(`document.querySelector('textarea')`, 6000);
+    // Page helpers: a generated PNG, a file set on the input, a paste and a drop with a DataTransfer.
+    const helperJs = `(() => {
+      window.__png = (w, h, name) => new Promise((res) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#c0392b'); g.addColorStop(1, '#2980b9'); x.fillStyle = g; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = '28px sans-serif'; x.fillText(name, 16, 48); c.toBlob((b) => res(new File([b], name, { type: 'image/png' })), 'image/png'); });
+      window.__dt = (f) => { const d = new DataTransfer(); d.items.add(f); return d; };
+      window.__pick = async (f) => { const i = document.querySelector('.composer input[type=file]'); i.files = window.__dt(f).files; i.dispatchEvent(new Event('change', { bubbles: true })); };
+      return 1; })()`;
+    await kid.evalJs(helperJs);
+    const imgCount = () => db.prepare(`SELECT COUNT(*) n FROM chat_msg WHERE conv_id=? AND kind='image'`).get(direct).n;
+    const trayInfo = () => kid.evalJs(`JSON.stringify({ shown: !!document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden, thumbs: document.querySelectorAll('.photo-tray-thumb').length, src: document.querySelector('.photo-tray-thumb')?.src || '', size: document.querySelector('.photo-tray-size')?.textContent || '', xLabel: document.querySelector('.photo-tray-x')?.getAttribute('aria-label') || '', xTag: document.querySelector('.photo-tray-x')?.tagName || '', ph: document.querySelector('textarea').placeholder, toast: document.querySelector('.toast-host')?.innerText || '' })`).then(JSON.parse);
+    const before = imgCount();
+
+    check('photo: the file input lists the explicit photo types, not image/*', await kid.evalJs(`(() => { const a = document.querySelector('.composer input[type=file]').accept; return !a.includes('*') && ['image/jpeg','image/png','image/webp','image/gif'].every((t) => a.includes(t)) && !/heic|heif/i.test(a); })()`));
+    await kid.evalJs(`window.__png(480, 300, 'eins.png').then(window.__pick)`);
+    check('photo: picking a photo shows the tray, with a size and a labelled remove button', Boolean(await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`, 8000)));
+    let ti = await trayInfo();
+    check('photo: the tray has one thumbnail, the packed size, a keyboard-reachable X and the caption placeholder', ti.thumbs === 1 && /^\d+(\.\d)? (B|KB|MB)$/.test(ti.size) && ti.xTag === 'BUTTON' && ti.xLabel === 'Hapus foto' && ti.ph === 'Tambahkan keterangan…', JSON.stringify(ti));
+    await sleep(1500);
+    check('photo: attaching sends nothing', imgCount() === before);
+    const firstSrc = ti.src;
+    await kid.evalJs(`window.__png(200, 120, 'zwei.png').then(window.__pick)`);
+    await kid.until(`document.querySelector('.photo-tray-thumb') && document.querySelector('.photo-tray-thumb').src !== ${JSON.stringify(firstSrc)}`, 8000);
+    ti = await trayInfo();
+    check('photo: a second pick replaces the first (one photo per message)', ti.thumbs === 1 && ti.src !== firstSrc, JSON.stringify(ti));
+    await kid.evalJs(`document.querySelector('.photo-tray-x').click()`);
+    ti = await trayInfo();
+    check('photo: the X empties the tray and brings the normal placeholder back', !ti.shown && ti.thumbs === 0 && ti.ph !== 'Tambahkan keterangan…', JSON.stringify(ti));
+
+    // paste: an image attaches, a text paste does not
+    const textPaste = await kid.evalJs(`(() => { const d = new DataTransfer(); d.setData('text/plain', 'teks biasa'); const e = new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }); document.querySelector('textarea').dispatchEvent(e); return e.defaultPrevented; })()`);
+    check('photo: a text paste is left to the browser', textPaste === false && !(await trayInfo()).shown);
+    await kid.evalJs(`window.__png(320, 200, 'paste.png').then((f) => { const e = new ClipboardEvent('paste', { clipboardData: window.__dt(f), bubbles: true, cancelable: true }); document.querySelector('textarea').dispatchEvent(e); window.__pasteCancelled = e.defaultPrevented; })`);
+    check('photo: Ctrl+V of a PNG attaches it to the tray', Boolean(await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden && window.__pasteCancelled === true`, 8000)));
+
+    // send with a caption: one image message whose body is the caption
+    const caption = 'Keterangan ' + randomBytes(2).toString('hex');
+    await kid.evalJs(`(() => { const ta = document.querySelector('textarea'); ta.value = ${JSON.stringify(caption)}; ta.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.composer-send').click(); return 1; })()`);
+    const sent = await waitFor(() => db.prepare(`SELECT id, body, kind FROM chat_msg WHERE conv_id=? AND kind='image' AND body=?`).get(direct, caption), 10000);
+    check('photo: Send creates one image message whose body is the caption', Boolean(sent) && imgCount() === before + 1, JSON.stringify(sent));
+    ti = await trayInfo();
+    check('photo: after Send the tray and the input are empty', !ti.shown && (await kid.evalJs(`document.querySelector('textarea').value`)) === '', JSON.stringify(ti));
+
+    // refused files: a text file by the picker and by a drop
+    await kid.evalJs(`window.__pick(new File(['hallo'], 'catatan.txt', { type: 'text/plain' }))`);
+    await sleep(600);
+    ti = await trayInfo();
+    check('photo: a .txt file gets the toast with the real list and no tray', ti.toast === 'Hanya foto (JPG, PNG, WebP, GIF)' && !ti.shown, JSON.stringify(ti));
+    // drop: the veil shows while dragging; a photo drops into the tray; a text file gets the toast
+    const dropEv = (type, f) => `(() => { const d = window.__dt(${f}); const e = new DragEvent('${type}', { dataTransfer: d, bubbles: true, cancelable: true }); document.querySelector('.thread').dispatchEvent(e); return e.defaultPrevented; })()`;
+    await kid.evalJs(`window.__png(300, 200, 'drop.png').then((f) => { window.__dropFile = f; })`);
+    await kid.until(`window.__dropFile`, 4000);
+    await kid.evalJs(dropEv('dragenter', 'window.__dropFile'));
+    check('photo: dragging a file over the conversation shows the drop target', (await kid.evalJs(`!!document.querySelector('.drop-veil') && !document.querySelector('.drop-veil').hidden`)) === true);
+    await kid.evalJs(dropEv('drop', 'window.__dropFile'));
+    check('photo: dropping a photo puts it in the tray and hides the drop target', Boolean(await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden && document.querySelector('.drop-veil').hidden`, 8000)));
+    await kid.evalJs(`document.querySelector('.photo-tray-x').click(); document.querySelector('.toast-host')?.replaceChildren(); 1`);
+    await kid.evalJs(dropEv('dragenter', `new File(['x'], 'a.txt', { type: 'text/plain' })`));
+    await kid.evalJs(dropEv('drop', `new File(['x'], 'a.txt', { type: 'text/plain' })`));
+    await sleep(400);
+    ti = await trayInfo();
+    check('photo: dropping a text file gets the same toast and no tray', ti.toast === 'Hanya foto (JPG, PNG, WebP, GIF)' && !ti.shown, JSON.stringify(ti));
+
+    // the tray is cleared on a conversation switch, the typed draft is kept
+    await kid.evalJs(`window.__png(200, 140, 'switch.png').then(window.__pick)`);
+    await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`, 8000);
+    if (other) {
+      await kid.evalJs(`location.hash = '#/c/${other}'; 1`);
+      await sleep(900);
+      check('photo: switching conversation clears the tray', !(await trayInfo()).shown);
+      await kid.evalJs(`location.hash = '#/c/${direct}'; 1`);
+      await sleep(600);
+    }
+    if (shots) {
+      for (const [w, h, mobile] of [[360, 740, true], [1100, 760, false]]) {
+        for (const theme of ['light', 'dark']) {
+          await kid.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile });
+          await kid.evalJs(`localStorage.setItem('pc.theme', '${theme}')`);
+          await kid.goto('about:blank', 200);
+          await kid.goto(O + '/chat#/c/' + direct, 2500);
+          await fv(kid);
+          await kid.until(`document.querySelector('textarea')`, 6000);
+          await kid.evalJs(helperJs);
+          await kid.evalJs(`window.__png(480, 300, 'foto.png').then(window.__pick)`);
+          await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`, 8000);
+          await kid.evalJs(`(() => { const ta = document.querySelector('textarea'); ta.value = 'Ini keterangannya'; ta.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+          await sleep(300);
+          await kid.shot(join(shots, `photo-tray-${w}-${theme}.png`));
+        }
+      }
+      await kid.evalJs(`localStorage.removeItem('pc.theme')`);
+    }
+    await kid.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
+    await kid.goto('about:blank', 300);
+  }
+
+  // ---- Round 7: animated GIF (setting on/off, limit, metadata, playing, reduced motion) ----
+  {
+    const fvG = (b) => b.evalJs(`Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); 1`);
+    const setGifKv = (on, mib) => {
+      for (const [k, v] of [['chat_gif_enabled', on ? '1' : '0'], ['chat_gif_max_mib', String(mib)]]) db.prepare(`INSERT INTO server_kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`).run(k, v);
+    };
+    const b64 = (u8) => Buffer.from(u8).toString('base64');
+    const gifHelpers = `(() => {
+      window.__pickB64 = (b64, name, type) => { const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); const f = new File([u], name, { type }); const i = document.querySelector('.composer input[type=file]'); const d = new DataTransfer(); d.items.add(f); i.files = d.files; i.dispatchEvent(new Event('change', { bubbles: true })); return f.size; };
+      window.__bytes = (url) => fetch(url).then(async (r) => ({ type: r.headers.get('content-type'), b64: btoa(String.fromCharCode(...new Uint8Array(await r.arrayBuffer()))) }));
+      return 1; })()`;
+    const openChatG = async () => {
+      await kid.goto(O + '/chat#/c/' + direct, 2500);
+      await fvG(kid);
+      await kid.until(`document.querySelector('textarea')`, 6000);
+      await kid.evalJs(gifHelpers);
+    };
+    const pickGif = (bytes, name = 'anim.gif', type = 'image/gif') => kid.evalJs(`window.__pickB64(${JSON.stringify(b64(bytes))}, ${JSON.stringify(name)}, ${JSON.stringify(type)})`);
+    const trayShown = () => kid.evalJs(`!!document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`);
+    const toastText = () => kid.evalJs(`document.querySelector('.toast-host')?.innerText || ''`);
+    const sendWith = (caption) => kid.evalJs(`(() => { const ta = document.querySelector('textarea'); ta.value = ${JSON.stringify(caption)}; ta.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('.composer-send').click(); return 1; })()`);
+    const rowByCaption = async (c) => { for (let t = 0; t < 12000; t += 250) { const r = db.prepare(`SELECT m.id, m.payload, i.id iid, i.mime, i.bytes FROM chat_msg m JOIN chat_image i ON i.id = m.image_id WHERE m.conv_id=? AND m.body=?`).get(direct, c); if (r) return r; await sleep(250); } return null; };
+    const fetched = async (url) => { const r = await kid.evalJs(`window.__bytes(${JSON.stringify(url)}).then(JSON.stringify)`); const o = JSON.parse(r); return { type: o.type, bytes: Buffer.from(o.b64, 'base64') }; };
+
+    await kid.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 740, deviceScaleFactor: 2, mobile: true });
+    setGifKv(true, 5);
+    await openChatG();
+    check('gif: while GIF is allowed the picker lists image/gif once', await kid.evalJs(`(() => { const l = document.querySelector('.composer input[type=file]').accept.split(','); return l.includes('image/gif') && new Set(l).size === l.length && l.every((x) => x.startsWith('image/')); })()`));
+
+    // 1. on: an animated GIF keeps every frame, loses its metadata, keeps its loop count
+    const anim = makeGif({ frames: 4, w: 48, h: 32, loop: 3, comment: 'SECRET-NOTE', xmp: 'gps=42' });
+    await pickGif(anim);
+    check('gif: picking an animated GIF puts it in the tray, sends nothing', Boolean(await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`, 8000)));
+    const cap1 = 'Gif ' + randomBytes(2).toString('hex');
+    await sendWith(cap1);
+    const row1 = await rowByCaption(cap1);
+    check('gif: the stored image is image/gif and the message payload says so', Boolean(row1) && row1.mime === 'image/gif' && JSON.parse(row1.payload || '{}').mime === 'image/gif', JSON.stringify(row1));
+    const back = row1 ? await fetched('/api/chat/img/' + row1.iid) : null;
+    const info = back ? inspectGif(back.bytes) : {};
+    check('gif: downloaded back it is served as image/gif with all 4 frames and the loop count 3', Boolean(back) && back.type === 'image/gif' && info.frames === 4 && info.loop === 3, JSON.stringify({ type: back?.type, frames: info.frames, loop: info.loop }));
+    check('gif: the comment and the XMP-like extension are gone', Boolean(back) && !info.hasComment && !info.hasXmp && !info.text.includes('SECRET-NOTE') && !info.text.includes('gps=42'));
+    const th = row1 ? await fetched('/api/chat/img/' + row1.iid + '?t=1') : null;
+    check('gif: its thumbnail is a still image of the first frame', Boolean(th) && /^image\/(jpeg|webp)$/.test(th.type) && th.bytes.length > 0 && th.bytes.slice(0, 3).toString('latin1') !== 'GIF');
+    check('gif: the bubble shows the GIF file itself (not the thumbnail) with a GIF badge', Boolean(await kid.until(`(() => { const b = [...document.querySelectorAll('.gif-box')].pop(); return b && b.querySelector('.gif-badge')?.textContent === 'GIF' && !/t=1/.test(b.querySelector('img').src) && b.querySelector('img').src.includes('/api/chat/img/'); })()`, 8000)));
+    await kid.evalJs(`[...document.querySelectorAll('.gif-box .img-btn')].pop().click()`);
+    check('gif: the viewer opens on the GIF with the badge', Boolean(await kid.until(`document.querySelector('.viewer .viewer-badge') && /t=1/.test(document.querySelector('.viewer-img').src) === false`, 5000)));
+    if (shots) await kid.shot(join(shots, 'gif-viewer-360-light.png'));
+    await kid.evalJs(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); 1`);
+
+    // 2. over the limit: the toast names the limit and nothing enters the tray
+    setGifKv(true, 2);
+    await openChatG();
+    await pickGif(makeGif({ frames: 2, commentBytes: 2 * 1024 * 1024 + 2000 }), 'big.gif');
+    await sleep(900);
+    check('gif: over the limit gets a toast with the limit in MiB and no tray', (await toastText()) === 'GIF terlalu besar (maksimal 2 MiB)' && !(await trayShown()), await toastText());
+
+    // 3. off: the picker leaves GIF out, a picked GIF goes as a still (no error), live without a reload
+    setGifKv(false, 5);
+    await fvG(kid); // foreground: the page re-reads /api/chat/me
+    await sleep(1200);
+    await kid.evalJs(`document.querySelector('.composer-attach').click(); 1`);
+    check('gif: with GIF off the picker leaves image/gif out (after a foreground refresh, no reload)', await kid.evalJs(`!document.querySelector('.composer input[type=file]').accept.includes('image/gif')`));
+    await kid.evalJs(`document.querySelector('.toast-host')?.replaceChildren(); 1`); // the limit toast of the step before may still be showing
+    await pickGif(makeGif({ frames: 3, w: 40, h: 40, loop: 0 }));
+    check('gif: with GIF off a picked GIF still enters the tray, with no error', Boolean(await kid.until(`document.querySelector('.photo-tray') && !document.querySelector('.photo-tray').hidden`, 8000)) && (await toastText()) === '');
+    const cap3 = 'Still ' + randomBytes(2).toString('hex');
+    await sendWith(cap3);
+    const row3 = await rowByCaption(cap3);
+    const still = row3 ? await fetched('/api/chat/img/' + row3.iid) : null;
+    check('gif: with GIF off it was stored as a still JPEG or WebP', Boolean(row3) && row3.mime !== 'image/gif' && still.bytes.slice(0, 3).toString('latin1') !== 'GIF' && JSON.parse(row3.payload || '{}').mime !== 'image/gif', JSON.stringify(row3));
+    check('gif: the server refuses a GIF upload while GIF is off (415 gif_off)', (await kid.evalJs(`(async () => { const f = new FormData(); f.append('conv', '${direct}'); f.append('file', new File([Uint8Array.from(atob(${JSON.stringify(b64(anim))}), (c) => c.charCodeAt(0))], 'a.gif', { type: 'image/gif' })); const r = await fetch('/api/chat/images', { method: 'POST', body: f }); return r.status + ' ' + (await r.json()).code; })()`)) === '415 gif_off');
+
+    // 4. reduced motion: the first frame with a play control; a tap plays
+    setGifKv(true, 5);
+    await kid.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    await openChatG();
+    const still4 = await kid.until(`(() => { const b = [...document.querySelectorAll('.gif-box')].pop(); return b && b.querySelector('.gif-play') && /t=1/.test(b.querySelector('img').src) ? 'yes' : ''; })()`, 8000);
+    check('gif: with reduced motion the bubble shows the first frame and a play button', still4 === 'yes');
+    if (shots) await kid.shot(join(shots, 'gif-reduced-360-light.png'));
+    await kid.evalJs(`[...document.querySelectorAll('.gif-box .gif-play')].pop().click()`);
+    check('gif: the play button loads and plays the GIF and goes away', Boolean(await kid.until(`(() => { const b = [...document.querySelectorAll('.gif-box')].pop(); return b && !b.querySelector('.gif-play') && !/t=1/.test(b.querySelector('img').src); })()`, 5000)));
+    await kid.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+
+    if (shots) {
+      for (const [w, h, mobile] of [[360, 740, true], [1100, 760, false]]) {
+        for (const theme of ['light', 'dark']) {
+          await kid.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile });
+          await kid.evalJs(`localStorage.setItem('pc.theme', '${theme}')`);
+          await kid.goto('about:blank', 200);
+          await openChatG();
+          await kid.until(`document.querySelector('.gif-box')`, 6000);
+          await kid.shot(join(shots, `gif-bubble-${w}-${theme}.png`));
+          await kid.evalJs(`[...document.querySelectorAll('.gif-box .img-btn')].pop().click()`);
+          await sleep(500);
+          await kid.shot(join(shots, `gif-viewer-${w}-${theme}.png`));
+        }
+      }
+      await kid.evalJs(`localStorage.removeItem('pc.theme')`);
+    }
+    setGifKv(true, 5);
+    await kid.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
+    await kid.goto('about:blank', 300);
+  }
+
+  // ---- Round 7 I: online and "terakhir dilihat", "di PC" (PC still online) ----
+  // Several roles share one browser window, so only one tab is really "visible": the presence checks make
+  // each page report itself visible (the page code under test reads document.visibilityState).
+  const forceVisible = (b) => b.evalJs(`Object.defineProperty(document, 'visibilityState', { get: () => 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); 1`);
+  const go = async (b, url, ms = 3000) => { await b.goto(url, ms); await forceVisible(b); await sleep(600); };
+  const matrix = async (b, name, url, ready) => {
+    if (!shots) return;
+    for (const [w, h, mobile] of [[360, 740, true], [1100, 760, false]]) {
+      for (const theme of ['light', 'dark']) {
+        await b.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile });
+        await b.evalJs(`localStorage.setItem('pc.theme', '${theme}')`);
+        await b.goto('about:blank', 200); // a real reload, so the theme is read again
+        await b.goto(url, 2500);
+        await forceVisible(b);
+        if (ready) await b.until(ready, 6000);
+        await b.shot(join(shots, `r7-${name}-${w}-${theme}.png`));
+      }
+    }
+    await b.evalJs(`localStorage.removeItem('pc.theme')`);
+    await b.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
+  };
+  const visibleStrips = (b) => b.evalJs(`JSON.stringify([...document.querySelectorAll('.status-strip')].filter(x => !x.hidden && x.offsetParent !== null).map(x => ({ text: x.innerText.trim(), role: x.getAttribute('role'), spin: Boolean(x.querySelector('.strip-spin')), close: x.querySelector('.strip-close') ? Math.round(x.querySelector('.strip-close').getBoundingClientRect().height) : 0 })))`).then(JSON.parse);
+  {
+    for (const b of phones) b.close(); // other windows of the same children would keep them "online"
+    // The PC's snapshot as the earlier checks left it; only Kakak's "signed in" flag is changed, and put back after.
+    const snapRow = db.prepare('SELECT json FROM fam_snapshot').get();
+    const baseSnap = snapRow ? JSON.parse(snapRow.json) : { children: [] };
+    const snap = (active) => fake.rpc('fam.snapshot', { ...baseSnap, asOf: now(), children: baseSnap.children.map((c) => (c.sid === 'S-KAKAK' ? { ...c, active } : c)) });
+    await snap(false); // nobody is at the PC yet
+    await go(admin, O + '/chat#/c/' + direct, 3500);
+    await go(kid, O + '/chat#/c/' + direct, 3500);
+    const sub = (b) => b.evalJs(`document.querySelector('.thread-sub')?.innerText.trim() || ''`);
+    check('presence: the admin\'s thread header says "online" with a green dot while the child has the chat open',
+      Boolean(await admin.until(`/^online/.test(document.querySelector('.thread-sub')?.innerText.trim() || '') && Boolean(document.querySelector('.thread-head .pdot'))`, 8000)), await sub(admin));
+    check('presence: the child sees the admin online too (children and admin see each other)',
+      Boolean(await kid.until(`/^online/.test(document.querySelector('.thread-sub')?.innerText.trim() || '')`, 8000)), (await sub(kid)) + ' / admin page ' + (await admin.evalJs(`document.visibilityState + ' focus=' + document.hasFocus()`)));
+    await matrix(admin, 'presence-thread', O + '/chat#/c/' + direct, `/^online/.test(document.querySelector('.thread-sub')?.innerText.trim() || '')`);
+    await go(admin, O + '/chat#/c/' + direct, 3000);
+
+    // The child's page goes away: its socket closes and the admin sees "terakhir dilihat" without any reload.
+    await kid.goto('about:blank', 300);
+    check('presence: when the child\'s socket closes, the admin\'s header says "terakhir dilihat ..." and the dot goes',
+      Boolean(await admin.until(`/^terakhir dilihat/.test(document.querySelector('.thread-sub')?.innerText.trim() || '') && !document.querySelector('.thread-head .pdot')`, 8000)), await sub(admin));
+    await matrix(admin, 'lastseen-thread', O + '/chat#/c/' + direct, `/terakhir dilihat/.test(document.querySelector('.thread-sub')?.innerText || '')`);
+    await go(admin, O + '/chat#/chat', 3000);
+    check('presence: no green dot in the list while the child is away', (await admin.evalJs(`document.querySelectorAll('.conv-list .pdot').length`)) === 0);
+
+    // The child comes back: the admin, sitting on the list, gets the green dot at once.
+    await go(kid, O + '/chat#/c/' + direct, 3000);
+    check('presence: a child\'s socket opening gives the admin\'s list a green dot', Boolean(await admin.until(`document.querySelectorAll('.conv-list .pdot').length >= 1`, 8000)));
+    await matrix(admin, 'presence-list', O + '/chat#/chat', `document.querySelectorAll('.conv-list .pdot').length >= 1`);
+
+    // "Di PC": the PC's snapshot says Kakak is signed in; only the admin sees it.
+    await go(admin, O + '/chat#/c/' + direct, 3000);
+    await snap(true);
+    check('"di PC": the admin\'s header says "online · di PC" while the PC reports the child signed in', Boolean(await admin.until(`/di PC/.test(document.querySelector('.thread-sub')?.innerText || '')`, 8000)), await sub(admin));
+    check('"di PC": the child never sees it', !/di PC/.test(await sub(kid)) && !/di PC/.test(await kid.evalJs('document.body.innerText')));
+    if (shots) await admin.shot(join(shots, 'r7-atpc-header.png'));
+    await fake.rpc('fam.snapshot', baseSnap);
+
+    // The family group: the number online and a dot per member.
+    const grp = me.convs.find((c) => c.kind === 'group').id;
+    await go(admin, O + '/chat#/c/' + grp, 3500);
+    const grpSub = await admin.until(`document.querySelector('.thread-sub')?.innerText || ''`, 6000);
+    check('group: the header shows "N online" and a member list with dots', /\d+ online/.test(grpSub) && (await admin.evalJs(`document.querySelectorAll('.thread-sub .member .pdot').length`)) >= 2, grpSub);
+    await matrix(admin, 'presence-group', O + '/chat#/c/' + grp, `/\\d+ online/.test(document.querySelector('.thread-sub')?.innerText || '')`);
+
+    // The dashboard tab that will outlive the PC.
+    dash.state.real = true; // the real dashboard files, not the plain fake page
+    await admin.goto(O + '/admin#/aktivitas', 4000);
+    check('offline flow: the real dashboard is open at /admin through the VPS', (await admin.evalJs('location.pathname')) === '/admin');
+  }
+
+  const dashAt = await admin.evalJs('location.pathname + location.hash');
   fake.close();
   check('fake PC: the VPS notices the PC gone (offline)', await (async () => { for (let i = 0; i < 20; i++) { if ((await onlineNow()) === false) return true; await sleep(250); } return false; })());
+  // ---- Round 7 I: the open dashboard goes to the offline page; Chat from there; the "PC mati" strip ----
+  {
+    // The tab that was open when the PC went away makes its next call (the dashboard does this on a timer).
+    await admin.evalJs(`Object.defineProperty(document, 'hidden', { get: () => false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); location.href`); // the dashboard refreshes when its tab is shown again: its own api() call
+    check('offline flow: the open dashboard tab ends on the offline page by itself', Boolean(await admin.until(`location.pathname === '/v/offline.html'`, 10000)), await admin.evalJs('location.href'));
+    check('offline flow: it remembers where it was (path and hash)', (await admin.evalJs(`new URLSearchParams(location.search).get('next')`)) === dashAt, `${await admin.evalJs('location.search')} vs ${dashAt}`);
+    const off = () => admin.evalJs(`(() => { const b = document.getElementById('open-chat'); const r = b ? b.getBoundingClientRect() : null; return JSON.stringify({ shown: Boolean(b) && !b.hidden && b.offsetParent !== null, href: b?.getAttribute('href'), h: r ? Math.round(r.height) : 0, primary: b ? b.classList.contains('btn-primary') : false, primaries: [...document.querySelectorAll('.btn-primary')].filter(x => x.offsetParent !== null).length, lead: document.getElementById('lead')?.innerText || '' }); })()`).then(JSON.parse);
+    await admin.until(`document.getElementById('lead')?.innerText.includes('Chat dan pesan keluarga')`, 6000);
+    const o1 = await off();
+    check('offline page, chat on: one primary "Buka Chat" button to /chat (44 px) and the new lead text', o1.shown && o1.href === '/chat' && o1.h >= 44 && o1.primary && o1.primaries === 1 && /Chat dan pesan keluarga tetap jalan/.test(o1.lead) && /menunggu sampai PC menyala/.test(o1.lead), JSON.stringify(o1));
+    await matrix(admin, 'offline', await admin.evalJs('location.href'), `Boolean(document.getElementById('open-chat'))`);
+    // Chat off: no button, the old text.
+    db.exec(`UPDATE server_kv SET v='0' WHERE k='chat_enabled'`);
+    await admin.goto(O + '/v/offline.html?next=' + encodeURIComponent(dashAt), 3000);
+    const o2 = await off();
+    check('offline page, chat off: no button and the old lead text', !o2.shown && /mencabut HP/.test(o2.lead) && o2.primaries === 0, JSON.stringify(o2));
+    db.exec(`UPDATE server_kv SET v='1' WHERE k='chat_enabled'`);
+
+    // The PC comes back: the offline page sends the visitor back to where they were, hash included.
+    fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: fakeChildren, pages: { ...dash.pages, ...settingsDashPages() },
+      handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}) } });
+    fakeRef.fake = fake;
+    check('offline flow: with the PC back, the offline page returns to the dashboard, hash kept', Boolean(await admin.until(`location.pathname + location.hash === ${JSON.stringify(dashAt)}`, 20000, 500)), await admin.evalJs('location.href'));
+    await sleep(6000); // let the dashboard finish loading its files before the PC goes again
+    fake.close();
+    check('offline flow: the VPS notices the PC gone again', await (async () => { for (let i = 0; i < 20; i++) { if ((await onlineNow()) === false) return true; await sleep(250); } return false; })());
+
+    // "Buka Chat" opens the chat.
+    const trig = await admin.evalJs(`Object.defineProperty(document, 'hidden', { get: () => false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); location.href`);
+    const reachedOff = await admin.until(`location.pathname === '/v/offline.html' && Boolean(document.getElementById('open-chat')) && !document.getElementById('open-chat').hidden`, 12000);
+    check('offline flow: the dashboard tab opened again ends on the offline page once more', Boolean(reachedOff), trig + ' | ' + await admin.evalJs(`fetch('/api/admin/dashboard').then(async r => r.status + ' ' + (await r.text()).slice(0, 80)) .then(x => location.href + ' | api -> ' + x + ' | online ' + document.hidden)`) + ' | vps online=' + await onlineNow());
+    await admin.evalJs(`document.getElementById('open-chat')?.click(); 1`);
+    check('offline flow: "Buka Chat" opens /chat', Boolean(await admin.until(`location.pathname === '/chat'`, 8000)), await admin.evalJs('location.href'));
+  }
   await admin.goto(O + '/', 3500);
   check('admin: / lands in the chat app (/chat) while the PC is offline, so chat still works', (await admin.evalJs('location.pathname')) === '/chat', await admin.evalJs('location.pathname'));
+
+  {
+    // The strip: "PC mati" on the list, in a thread and in the settings; the connection note first.
+    await admin.goto(O + '/chat#/c/' + direct, 3500);
+    await kid.goto(O + '/chat#/c/' + direct, 3500);
+    const sa = await visibleStrips(admin);
+    check('strip: the admin sees "PC mati · dasbor tidak bisa dibuka" inside a thread (role=status)', sa.length === 1 && sa[0].text === 'PC mati · dasbor tidak bisa dibuka' && sa[0].role === 'status' && sa[0].close >= 44, JSON.stringify(sa));
+    const sk = await visibleStrips(kid);
+    check('strip: the child sees "PC mati · pesan tetap terkirim, permintaan menunggu PC menyala" inside a thread', sk.length === 1 && sk[0].text === 'PC mati · pesan tetap terkirim, permintaan menunggu PC menyala', JSON.stringify(sk));
+    await matrix(admin, 'strip-thread', O + '/chat#/c/' + direct, `document.querySelector('.status-strip:not([hidden])')`);
+    await matrix(admin, 'strip-list', O + '/chat#/chat', `document.querySelector('.status-strip:not([hidden])')`);
+    await admin.goto(O + '/chat#/chat', 3000);
+    check('strip: also on the list, with no old "Menghubungkan" line next to it', (await visibleStrips(admin)).length === 1 && (await admin.evalJs(`document.querySelectorAll('.netbar').length`)) === 0);
+    const dashLink = await admin.evalJs(`(() => { const x = document.querySelector('.dash-link'); return x ? JSON.stringify({ tag: x.tagName, text: x.innerText.trim(), disabled: x.getAttribute('aria-disabled'), href: x.getAttribute('href') }) : 'null'; })()`);
+    check('the Dasbor link says "Dasbor (PC mati)" and is not a link while the PC is off', dashLink !== 'null' && JSON.parse(dashLink).tag === 'SPAN' && JSON.parse(dashLink).text === 'Dasbor (PC mati)' && JSON.parse(dashLink).disabled === 'true' && !JSON.parse(dashLink).href, dashLink);
+    await admin.evalJs(`location.hash = '#/settings'`);
+    check('strip: the settings sheet carries it too', Boolean(await admin.until(`document.querySelector('.sheet .status-strip:not([hidden])')`, 5000)));
+    await admin.evalJs(`location.hash = '#/chat'`);
+    await sleep(500);
+    // Closing it holds for the session, on every view of the page.
+    await admin.evalJs(`document.querySelector('.list .status-strip .strip-close').click()`);
+    await admin.evalJs(`location.hash = '#/c/${direct}'`);
+    await sleep(800);
+    check('strip: closed once, it stays closed on the other views', (await visibleStrips(admin)).length === 0);
+
+    // The connection: server gone for a moment, then the browser offline.
+    stopProc(server);
+    check('strip: after the socket is down for 2 s the child sees "Menghubungkan ke server…" with a spinner',
+      Boolean(await kid.until(`[...document.querySelectorAll('.status-strip')].some(x => !x.hidden && x.offsetParent !== null && x.innerText.includes('Menghubungkan ke server') && x.querySelector('.strip-spin'))`, 12000, 500)), JSON.stringify(await visibleStrips(kid)));
+    if (shots) await kid.shot(join(shots, 'r7-strip-net.png'));
+    await kid.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    check('strip: and "Tidak ada koneksi internet" when the browser itself is offline',
+      Boolean(await kid.until(`[...document.querySelectorAll('.status-strip')].some(x => !x.hidden && x.offsetParent !== null && x.innerText.trim() === 'Tidak ada koneksi internet')`, 8000, 500)), JSON.stringify(await visibleStrips(kid)));
+    await kid.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+    startServer();
+    check('strip: pcserver is back', await healthy());
+    check('strip: the connection note goes when the socket is back (the PC note stays)',
+      Boolean(await kid.until(`(() => { const v = [...document.querySelectorAll('.status-strip')].filter(x => !x.hidden && x.offsetParent !== null).map(x => x.innerText.trim()); return v.length === 1 && v[0].startsWith('PC mati'); })()`, 30000, 500)), JSON.stringify(await visibleStrips(kid)));
+  }
 
   // ---- Round 6 D, PC off: the ask is queued, not rejected ----
   {
@@ -927,7 +1295,7 @@ try {
 
   for (const b of [kid, admin, ...phones]) {
     // A PC window that is reopened or revoked on purpose sees its old socket refused.
-    const p = b.problems().filter((x) => !(b.name.startsWith('pc') && /WebSocket connection to/.test(x)));
+    const p = b.problems().filter((x) => !(b.name.startsWith('pc') && /WebSocket connection to/.test(x)) && !/WebSocket connection to .*ERR_CONNECTION_REFUSED/.test(x) && !/WebSocket connection to .*429/.test(x)); // refused: the strip check stops the server on purpose; 429: the test churn passes the chat upgrade rate limit
     check(`${b.name}: no uncaught errors or CSP violations`, p.length === 0, p.slice(0, 3).join(' | '));
   }
   if (shots) { await kid.shot(join(shots, 'kid.png')); await admin.shot(join(shots, 'admin.png')); }

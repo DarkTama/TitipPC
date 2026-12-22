@@ -31,6 +31,9 @@ var (
 	OnHello func(ctx context.Context, pcID string, send func(v any) error)
 	// OnAck runs for every ack from the PC.
 	OnAck func(ctx context.Context, pcID string, a Ack)
+	// ChatOn tells the admin offline page whether the family chat is switched on (it shows
+	// the "Buka Chat" button only then). Nil means off. Read only behind the admin check.
+	ChatOn func() bool
 	// OnGone runs after the current PC disconnected (not when a newer
 	// connection replaced it), so clients can show the PC as offline.
 	OnGone func(pcID string)

@@ -43,7 +43,7 @@ func newEnv(t *testing.T, tweak func(*app.Deps)) *env {
 	}
 	// Cleanups run last-registered first: shutdown, then ts.Close, then the hook reset,
 	// so no tunnel goroutine is still reading the hooks when they are cleared.
-	t.Cleanup(func() { Identify, CheckOrigin, OfflineHook, EnrolHook, OnHello, OnAck, OnGone = nil, nil, nil, nil, nil, nil, nil })
+	t.Cleanup(func() { Identify, CheckOrigin, OfflineHook, EnrolHook, OnHello, OnAck, OnGone, ChatOn = nil, nil, nil, nil, nil, nil, nil, nil })
 	s := newServer(d)
 	mux := http.NewServeMux()
 	s.mount(mux)
@@ -732,5 +732,67 @@ func TestOfflineNextAndOnlineEndpoint(t *testing.T) {
 			t.Fatalf("never online: %s", body)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A PC that stopped answering (power cut, sleep) and also stops ponging: the first timed-out page
+// goes to the offline page, the tunnel is dropped by the ping that follows, and the next request is
+// redirected at once instead of waiting for the forward timeout again.
+func TestTimeoutOnDeadPCDropsTunnelAndNextRequestRedirectsAtOnce(t *testing.T) {
+	e := newEnv(t, func(d *app.Deps) {
+		d.Limits.TunnelPing = time.Hour // the heartbeat must not be what notices
+		d.Limits.TunnelDead = time.Hour
+	})
+	Identify = asAdmin
+	e.s.timeout = 300 * time.Millisecond
+	e.s.probe = 200 * time.Millisecond
+	e.pairPC()
+	e.connect() // never reads again: no answers, no pongs
+	if !e.s.Online() {
+		t.Fatal("not online after hello")
+	}
+	r, body := e.get("/admin", nil)
+	if r.StatusCode != 302 || r.Header.Get("Location") != "/v/offline.html?next=%2Fadmin" {
+		t.Fatalf("first page: %d %q %s", r.StatusCode, r.Header.Get("Location"), body)
+	}
+	if e.s.Online() {
+		t.Fatal("still online after the unanswered ping")
+	}
+	start := time.Now()
+	r, _ = e.get("/admin", nil)
+	if r.StatusCode != 302 || r.Header.Get("Location") != "/v/offline.html?next=%2Fadmin" {
+		t.Fatalf("second page: %d %q", r.StatusCode, r.Header.Get("Location"))
+	}
+	if d := time.Since(start); d > 150*time.Millisecond {
+		t.Fatalf("second request took %v, it should not wait for a timeout", d)
+	}
+	r, body = e.get("/api/admin/x", nil)
+	if r.StatusCode != 503 || !strings.Contains(body, "pc_offline") {
+		t.Fatalf("api after drop: %d %s", r.StatusCode, body)
+	}
+}
+
+// One slow request must not drop a healthy tunnel: the pong decides.
+func TestSlowRequestOnLivePCKeepsTunnel(t *testing.T) {
+	e := newEnv(t, nil)
+	Identify = asAdmin
+	e.s.timeout = 100 * time.Millisecond
+	e.s.probe = time.Second
+	e.pairPC()
+	pc := &fakePC{ws: e.connect()}
+	pc.serve(t, func(Req) *Res { return nil }) // reads (so it pongs) but never answers
+	r, body := e.get("/api/admin/x", nil)
+	if r.StatusCode != 504 || !strings.Contains(body, "pc_timeout") {
+		t.Fatalf("api: %d %s", r.StatusCode, body)
+	}
+	if !e.s.Online() {
+		t.Fatal("a healthy tunnel was dropped after one slow request")
+	}
+	r, _ = e.get("/admin", nil)
+	if r.StatusCode != 302 || r.Header.Get("Location") != "/v/offline.html?next=%2Fadmin" {
+		t.Fatalf("page: %d %q", r.StatusCode, r.Header.Get("Location"))
+	}
+	if !e.s.Online() {
+		t.Fatal("dropped after the second slow request")
 	}
 }

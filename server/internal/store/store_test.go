@@ -57,8 +57,8 @@ func TestMigration005OnEmptyDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if v, _ := db.SchemaVersion(); v != 9 {
-		t.Fatalf("schema_version %d, want 9", v)
+	if v, _ := db.SchemaVersion(); v != 10 {
+		t.Fatalf("schema_version %d, want 10", v)
 	}
 	for _, tbl := range []string{"chat_person", "chat_conv", "chat_member", "chat_msg", "chat_image", "chat_push", "chat_person_pref", "server_kv", "fam_card", "fam_snapshot", "fam_ask_dedupe"} {
 		var n int

@@ -399,3 +399,35 @@ func TestAdminPageWhenPCOffIsOfflineShell(t *testing.T) {
 		t.Fatalf("offline api: %d %s", resp.StatusCode, b)
 	}
 }
+
+// The offline page learns from the admin-only API whether chat is on, so it shows "Buka Chat"
+// only then; an anonymous visitor or a child gets nothing from it.
+func TestOfflineAPIReportsChatSwitchToAdminOnly(t *testing.T) {
+	e := newQEnv(t)
+	read := func() map[string]any {
+		resp, b := e.do("GET", "/api/vps/offline", "admin", "")
+		var o map[string]any
+		if resp.StatusCode != 200 || json.Unmarshal(b, &o) != nil {
+			t.Fatalf("offline api: %d %s", resp.StatusCode, b)
+		}
+		return o
+	}
+	if read()["chatEnabled"] != false {
+		t.Fatal("no hook must read as chat off")
+	}
+	on := true
+	ChatOn = func() bool { return on }
+	if read()["chatEnabled"] != true {
+		t.Fatal("chat on not reported")
+	}
+	on = false
+	if read()["chatEnabled"] != false {
+		t.Fatal("chat off not reported")
+	}
+	for _, role := range []string{"", "child"} {
+		resp, b := e.do("GET", "/api/vps/offline", role, "", "X-Test-Sid", "S-1")
+		if resp.StatusCode != 401 || bytes.Contains(b, []byte("chatEnabled")) {
+			t.Fatalf("%q must not learn the chat switch: %d %s", role, resp.StatusCode, b)
+		}
+	}
+}

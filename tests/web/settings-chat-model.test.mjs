@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   storageLevel, usedBarPercent, formatBytes, previewVars, RETENTION_CHOICES, freePercent,
   quietEntry, quietPayload, inQuietHours, DEFAULT_QUIET, vpsHost,
-  storageVars, photoChoicesFor, clampPhoto, historySummary, previewPhotoVars, clearQuery, clearBody, clearVars, clearEmpty, convLabel,
+  storageVars, photoChoicesFor, clampPhoto, previewPhotoVars, clearQuery, clearBody, clearVars, clearEmpty, convLabel,
 } from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-chat-model.js';
 
 test('storage level: ok below 80% used, amber from 80, red from 95', () => {
@@ -94,17 +94,6 @@ test('photo choices: never longer than the messages, "same" always there', () =>
   assert.equal(clampPhoto(undefined, 3), 'same');
 });
 
-test('the History group summary says history, photos and the used share', () => {
-  const tr = (k, v = {}) => ({
-    'admin.hist.sum.history': 'Riwayat {n} bln', 'admin.hist.sum.photo': 'Foto {value}', 'admin.hist.sum.used': '{used}% terpakai',
-    'admin.hist.photo.short.1m': '1 bln', 'admin.hist.photo.short.same': 'sama',
-  }[k] ?? k).replace(/\{(\w+)\}/g, (_, n) => v[n]);
-  assert.equal(historySummary({ retentionMonths: 3, photoRetention: '1m', freePercent: 64 }, tr), 'Riwayat 3 bln · Foto 1 bln · 36% terpakai');
-  assert.equal(historySummary({ retentionMonths: 3, freePercent: 64 }, tr), 'Riwayat 3 bln · Foto sama · 36% terpakai');
-  assert.equal(historySummary({ retentionMonths: 1, photoRetention: '3m' }, tr), 'Riwayat 1 bln · Foto sama'); // too long: clamped
-  assert.equal(historySummary({}, tr), '');
-});
-
 test('photo preview vars and the clear card rules', () => {
   assert.deepEqual(previewPhotoVars({ photoImages: 4, photoBytes: 3 * 1024 * 1024 }), { n: '4', size: '3,0 MB' });
   assert.equal(clearQuery({ what: 'photos', conv: 0, range: 'all' }), '?what=photos&conv=0&range=all');
@@ -125,4 +114,20 @@ test('conversation names are the ones the chat shows', () => {
   assert.equal(convLabel(conv, 1, '?'), 'Ayu, Budi');
   assert.equal(convLabel({ title: 'Keluarga', members: [] }, 1, '?'), 'Keluarga');
   assert.equal(convLabel({ title: '', members: [] }, 1, 'Tanpa nama'), 'Tanpa nama');
+});
+
+test('GIF setting: defaults are on and 5 MiB, unknown values fall back, only 2, 5 and 10 are posted', async () => {
+  const { GIF_CHOICES, DEFAULT_GIF_MIB, gifState, gifBody } = await import('../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-chat-model.js');
+  assert.deepEqual([...GIF_CHOICES], [2, 5, 10]);
+  assert.equal(DEFAULT_GIF_MIB, 5);
+  assert.deepEqual(gifState({}), { enabled: true, mib: 5 });
+  assert.deepEqual(gifState(undefined), { enabled: true, mib: 5 });
+  assert.deepEqual(gifState({ gifEnabled: false, gifMaxMiB: 10 }), { enabled: false, mib: 10 });
+  assert.deepEqual(gifState({ gifEnabled: true, gifMaxMiB: 7 }), { enabled: true, mib: 5 });
+  assert.deepEqual(gifBody({ enabled: false }), { gifEnabled: false });
+  assert.deepEqual(gifBody({ mib: 2 }), { gifMaxMiB: 2 });
+  assert.deepEqual(gifBody({ enabled: true, mib: '10' }), { gifEnabled: true, gifMaxMiB: 10 });
+  assert.equal(gifBody({ mib: 3 }), null);
+  assert.equal(gifBody({}), null);
+  assert.equal(gifBody(null), null);
 });

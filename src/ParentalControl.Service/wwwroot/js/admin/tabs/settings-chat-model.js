@@ -116,10 +116,6 @@ export const PHOTO_CHOICES = Object.freeze(['same', '1w', '2w', '1m', '3m']);
 export const PHOTO_KEYS = Object.freeze({
   same: 'admin.hist.photo.same', '1w': 'admin.hist.photo.1w', '2w': 'admin.hist.photo.2w', '1m': 'admin.hist.photo.1m', '3m': 'admin.hist.photo.3m',
 });
-export const PHOTO_SHORT_KEYS = Object.freeze({
-  same: 'admin.hist.photo.short.same', '1w': 'admin.hist.photo.short.1w', '2w': 'admin.hist.photo.short.2w',
-  '1m': 'admin.hist.photo.short.1m', '3m': 'admin.hist.photo.short.3m',
-});
 
 // The photo options that are not longer than `months` of messages ('same' is always there).
 export function photoChoicesFor(months) {
@@ -132,23 +128,36 @@ export function clampPhoto(value, months) {
   return photoChoicesFor(months).includes(value) ? value : 'same';
 }
 
-// The line of the History & storage group: "Riwayat 3 bln · Foto 1 bln · 36% terpakai". `t` is the text
-// function; `vps` is what the cards reported ({ retentionMonths, photoRetention, freePercent }).
-export function historySummary(vps, t) {
-  if (!vps || vps.retentionMonths === undefined) return '';
-  const parts = [t('admin.hist.sum.history', { n: vps.retentionMonths })];
-  const photo = clampPhoto(vps.photoRetention ?? 'same', vps.retentionMonths);
-  parts.push(t('admin.hist.sum.photo', { value: t(PHOTO_SHORT_KEYS[photo]) }));
-  if (vps.freePercent !== undefined) parts.push(t('admin.hist.sum.used', { used: usedBarPercent({ freePercent: vps.freePercent }) }));
-  return parts.join(' · ');
-}
-
 // previewPhotoVars: the numbers of "{n} foto akan dihapus ({size})".
 export function previewPhotoVars({ photoImages, photoBytes }) {
   return {
     n: String(Math.max(0, Math.floor(Number(photoImages) || 0))),
     size: formatBytes(photoBytes),
   };
+}
+
+// ---- animated GIF ("Izinkan GIF animasi", "Batas ukuran GIF") ----
+
+// The limits in MiB the admin may choose; the server rejects any other value.
+export const GIF_CHOICES = Object.freeze([2, 5, 10]);
+export const DEFAULT_GIF_MIB = 5;
+
+// gifState: what the settings reply says about GIFs. Unknown or missing values mean the defaults (on, 5 MiB).
+export function gifState(body) {
+  const mib = Number(body?.gifMaxMiB);
+  return { enabled: body?.gifEnabled !== false, mib: GIF_CHOICES.includes(mib) ? mib : DEFAULT_GIF_MIB };
+}
+
+// gifBody: the one field a change posts (the switch or the limit), checked against the choices.
+export function gifBody(change) {
+  const out = {};
+  if (typeof change?.enabled === 'boolean') out.gifEnabled = change.enabled;
+  if (change && 'mib' in change) {
+    const mib = Number(change.mib);
+    if (!GIF_CHOICES.includes(mib)) return null;
+    out.gifMaxMiB = mib;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // ---- manual clear ("Hapus sekarang") ----

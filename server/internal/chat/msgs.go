@@ -345,6 +345,14 @@ func (c *Core) sendMessage(ctx context.Context, p Principal, req sendReq) (Messa
 			return Message{}, http.StatusInternalServerError, "server", 0
 		}
 	}
+	// The message carries its photo's type and size, so a client knows a GIF without asking for the file.
+	if req.ImageID != "" {
+		var imime string
+		var iw, ih int
+		if err := c.env.DB.QueryRowContext(ctx, `SELECT mime, w, h FROM chat_image WHERE id=? AND uploader_id=? AND conv_id=?`, req.ImageID, p.PersonID, req.Conv).Scan(&imime, &iw, &ih); err == nil {
+			req.Payload, _ = json.Marshal(map[string]any{"mime": imime, "w": iw, "h": ih})
+		}
+	}
 	m, created, err := c.insertMessage(ctx, Message{
 		ConvID: req.Conv, SenderID: p.PersonID, Kind: req.Kind, Body: req.Body, Payload: req.Payload,
 		ReplyTo: reply, ImageID: req.ImageID, ClientID: req.ClientID, CreatedAt: c.env.Now().Unix(),

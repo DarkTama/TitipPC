@@ -26,6 +26,10 @@ type memberView struct {
 	// Ref is the member's outside reference (its Windows SID), sent to the admin only, so the dashboard
 	// can open the chat with one person ("/chat#/to/<sid>"). Nobody else learns it.
 	Ref string `json:"ref,omitempty"`
+	// Online and LastSeenAt are the member's presence (see presence.go). Only members the caller may
+	// see are listed at all, so this adds nothing about anyone outside a shared conversation.
+	Online     bool  `json:"online"`
+	LastSeenAt int64 `json:"lastSeenAt,omitempty"`
 }
 
 type convView struct {
@@ -52,7 +56,7 @@ func (c *Core) handleMe(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"personId": p.PersonID, "role": p.Role, "name": name, "method": p.Method, "convs": convs,
-		"chatEnabled": !c.disabled(), "meta": c.Hub().ReadyMeta(p),
+		"chatEnabled": !c.disabled(), "meta": c.Hub().metaFor(r.Context(), p),
 	})
 }
 
@@ -118,6 +122,10 @@ func (c *Core) loadMe(ctx context.Context, p Principal) (string, []convView, int
 				}
 			}
 			mr.Close()
+			// After the rows are closed: the database has one connection, and PresenceOf may read from it.
+			for i := range cv.Members {
+				cv.Members[i].Online, cv.Members[i].LastSeenAt = c.Hub().PresenceOf(cv.Members[i].PersonID)
+			}
 		}
 		convs = append(convs, cv)
 	}

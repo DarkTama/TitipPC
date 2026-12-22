@@ -35,6 +35,27 @@ public static class ScheduleExceptionRepository
         return ReadRecord(reader);
     }
 
+    /// <summary>The exceptions of one child from <paramref name="from"/> to <paramref name="to"/>, both included, past ones too.</summary>
+    public static List<ScheduleException> GetRange(int userId, DateOnly from, DateOnly to)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            SELECT id, user_id, exception_date, daily_minutes, schedule_start, schedule_end, created_at
+            FROM schedule_exceptions
+            WHERE user_id = @userId AND exception_date >= @from AND exception_date <= @to
+            ORDER BY exception_date ASC
+            """;
+        cmd.Parameters.AddWithValue("@userId", userId);
+        cmd.Parameters.AddWithValue("@from", Iso(from));
+        cmd.Parameters.AddWithValue("@to", Iso(to));
+
+        var list = new List<ScheduleException>();
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read()) list.Add(ReadRecord(reader));
+        return list;
+    }
+
     public static List<ScheduleException> GetUpcomingForUser(int userId, DateOnly fromDate)
     {
         using var connection = DatabaseManager.CreateConnection();

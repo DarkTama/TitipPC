@@ -12,7 +12,7 @@ const (
 	imgWebP = "webp"
 )
 
-// sniffImage returns "jpeg" or "webp" from the magic bytes, "" for anything
+// sniffImage returns "jpeg", "webp" or "gif" from the magic bytes, "" for anything
 // else. The file name and the client's content type are never consulted.
 func sniffImage(b []byte) string {
 	switch {
@@ -20,6 +20,8 @@ func sniffImage(b []byte) string {
 		return imgJPEG
 	case len(b) >= 12 && string(b[0:4]) == "RIFF" && string(b[8:12]) == "WEBP":
 		return imgWebP
+	case len(b) >= 6 && (string(b[0:6]) == "GIF87a" || string(b[0:6]) == "GIF89a"):
+		return imgGIF
 	}
 	return ""
 }

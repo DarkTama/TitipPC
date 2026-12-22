@@ -62,6 +62,29 @@ function drawScaled(bitmap, w, h) {
   return canvas;
 }
 
+// GIF limits the server enforces (images: gif.go); the longest side is checked here so a person
+// is told at once, the frame count only by the server.
+export const GIF_MAX_SIDE = 1024;
+
+// An animated GIF is not redrawn: the original bytes go up (a canvas keeps only the first frame). Only the
+// thumbnail is made, from the first frame, the same way as for any photo.
+// Returns { file, thumb, w, h, mime: 'image/gif' }, or throws { code: 'gif_dims' } for a GIF that is too big in pixels.
+export async function packGif(file, { thumb = LIMITS.thumbSide } = {}) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const w = bitmap.width;
+    const h = bitmap.height;
+    if (Math.max(w, h) > GIF_MAX_SIDE) throw { code: 'gif_dims' };
+    const t = planSize(w, h, thumb);
+    const probe = await encode(drawScaled(bitmap, t.w, t.h), 'image/webp', 0.7);
+    const mime = chooseMime(probe.type);
+    const thumbBlob = mime === 'image/webp' ? probe : await encode(drawScaled(bitmap, t.w, t.h), mime, 0.7);
+    return { file, thumb: thumbBlob, w, h, mime: 'image/gif' };
+  } finally {
+    bitmap.close?.();
+  }
+}
+
 // Returns { file, thumb, w, h, mime }. `file` fits the outbox limit when quality
 // allows; the outbox still checks the size before accepting the image.
 export async function pack(file, { thumb = LIMITS.thumbSide } = {}) {

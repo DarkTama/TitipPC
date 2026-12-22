@@ -8,13 +8,15 @@
 import { createApi, imageUrl } from './api.js';
 import { createSocket } from './socket.js';
 import { createStore, syncAfter } from './store.js';
-import { createOutbox, idbStorage } from './outbox.js';
+import { createOutbox, idbStorage, OUTBOX_LIMITS } from './outbox.js';
 import { el, clear, icon, iconButton } from './dom.js';
 import { t, addStrings, setVars, loadStrings, pickLang, errorText } from './i18n.js';
 import { CHAT } from './config.js';
 import { BRAND } from './brand.js';
 import { captureInstallPrompt, isStandalone, isIOSDevice } from './install.js';
-import { fireFrameHooks, routeHandler, senderFor, tabList } from './registry.js';
+import { fireFrameHooks, routeHandler, senderFor, tabList, onStatusChange } from './registry.js';
+import { NET_GRACE_MS } from './statusstrip.js';
+import { createStatusStrips } from './views/strip.js';
 import { CHAT_TAB, visibleTabs, tabForHash, pushTarget, badgeText, createChatGate } from './tabs.js';
 import { createList } from './views/list.js';
 import { createThread } from './views/thread.js';
@@ -66,7 +68,7 @@ const gate = createChatGate({
   stop: () => {
     if (socket) socket.close();
     socket = null;
-    list.setNet('');
+    netState('open'); // no socket on purpose (chat off): not a lost connection
   },
   onChange: () => {
     renderTabBar();
@@ -77,6 +79,26 @@ const gate = createChatGate({
     }
   },
 });
+
+// ---- the status strip: the connection and the notes of the layer above (registry.registerStatusProvider) ----
+
+let netDownSince = 0;
+let netTimer = null;
+const strips = createStatusStrips({
+  net: () => ({ down: netDownSince > 0, downMs: netDownSince ? Date.now() - netDownSince : 0, navOnline: navigator.onLine }),
+});
+// The socket state: a connection that was lost shows after NET_GRACE_MS, so a quick reconnect never flashes it.
+function netState(s) {
+  if (s === 'open') {
+    netDownSince = 0;
+    clearTimeout(netTimer);
+  } else if (!netDownSince) {
+    netDownSince = Date.now();
+    clearTimeout(netTimer);
+    netTimer = setTimeout(() => strips.update(), NET_GRACE_MS + 50);
+  }
+  strips.update();
+}
 
 const api = createApi({
   hooks: {
@@ -120,6 +142,7 @@ const ctx = {
   store,
   api,
   tz: CHAT.tz,
+  statusNode: () => strips.make(),
   // Where "back to where I was" goes: the open tab's hash.
   homeHash: () => (activeTab === CHAT_TAB ? '#/chat' : '#/' + activeTab),
   navigate: (hash) => {
@@ -147,6 +170,20 @@ const ctx = {
     flush();
     return i;
   }),
+  // The admin's GIF setting, as the ready frame or /api/chat/me last said (live on the next reconnect or refresh).
+  gifConfig: () => {
+    const m = store.meta() || {};
+    const mib = Number(m.gifMaxMiB);
+    return { enabled: m.gifEnabled !== false, mib: mib > 0 ? mib : 5 };
+  },
+  // Is there room in the outbox for one more photo? Asked when a photo is attached, so a full outbox
+  // shows before Send. Resolves to an outbox error code, or '' when there is room.
+  imageRoom: async () => {
+    const items = await outbox.list();
+    if (items.length >= OUTBOX_LIMITS.items) return 'outbox_full';
+    if (items.filter((i) => i.kind === 'image').length >= OUTBOX_LIMITS.images) return 'images_full';
+    return '';
+  },
   retryLocal: async (id) => {
     await store.retry(id);
     flush();
@@ -191,7 +228,7 @@ const bannerSlot = el('div', { class: 'banner-slot' });
 const tabTitle = el('h1', { class: 'tab-title' });
 const tabActions = el('div', { class: 'list-actions' });
 const tabBody = el('div', { class: 'tab-body' });
-const paneTab = el('section', { class: 'pane-tab' }, el('header', { class: 'list-head tab-head' }, tabTitle, tabActions), tabBody);
+const paneTab = el('section', { class: 'pane-tab' }, el('header', { class: 'list-head tab-head' }, tabTitle, tabActions), strips.make(), tabBody);
 const shell = el('div', { class: 'shell', 'data-view': 'list', 'data-tab': CHAT_TAB }, el('div', { class: 'pane-list' }, bannerSlot, list.root), el('main', { class: 'pane-thread' }, thread.root, el('div', { class: 'thread-placeholder muted', text: t('chat.pick') })), paneTab);
 const tabbar = el('nav', { class: 'tabbar', role: 'tablist', 'aria-label': t('chat.tabs'), hidden: true });
 const appRoot = el('div', { class: 'app' }, shell, tabbar);
@@ -439,6 +476,9 @@ function onFrame(f) {
     case 'person':
       store.applyPerson(f);
       break;
+    case 'presence':
+      store.applyPresence(f);
+      break;
     case 'purge':
       store.applyPurge(f);
       break;
@@ -459,7 +499,7 @@ function startSocket() {
     WebSocketCtor: WebSocket,
     onFrame,
     onState: (s) => {
-      list.setNet(s === 'open' ? '' : navigator.onLine ? t('chat.net.connecting') : t('chat.net.offline'));
+      netState(s);
     },
     onPoll: () => {
       if (document.visibilityState === 'visible') refreshMe().then(syncAll).then(flush);
@@ -583,10 +623,16 @@ document.addEventListener('visibilitychange', () => {
     if (workerReg) workerReg.update().catch(() => {});
     if (socket) socket.reconnectNow();
     syncAll().then(flush);
-    if (!gate.enabled()) refreshMe(); // learn whether the admin switched chat back on
+    refreshMe(); // learn whether the admin switched chat back on, and the GIF setting
   }
 });
+window.addEventListener('offline', () => strips.update());
+onStatusChange(() => {
+  strips.update();
+  list.renderActions(); // the header action of the layer above may depend on the same state ("Dasbor (PC mati)")
+});
 window.addEventListener('online', () => {
+  strips.update();
   if (socket) socket.reconnectNow();
   flush();
 });

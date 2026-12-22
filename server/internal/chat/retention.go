@@ -659,6 +659,10 @@ func (c *Core) sweepImageDir(ctx context.Context, res *Result) error {
 func isKnownImageFile(name string, known map[string]string) bool {
 	var id, ext string
 	switch {
+	case strings.HasSuffix(name, ".t.gif"):
+		id, ext = strings.TrimSuffix(name, ".t.gif"), "gif"
+	case strings.HasSuffix(name, ".gif"):
+		id, ext = strings.TrimSuffix(name, ".gif"), "gif"
 	case strings.HasSuffix(name, ".t.webp"):
 		id, ext = strings.TrimSuffix(name, ".t.webp"), "webp"
 	case strings.HasSuffix(name, ".t.jpg"):

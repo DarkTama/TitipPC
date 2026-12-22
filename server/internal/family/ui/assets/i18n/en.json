@@ -216,5 +216,9 @@
   "fam.r6.sumChange": "{from} min → {to} min · {fromStart}–{fromEnd} → {toStart}–{toEnd}",
   "fam.r6.sumFromOff": "No PC → {minutes} min · {start}–{end}",
   "fam.r6.sumSame": "Nothing differs from the current schedule yet.",
-  "error.turn_not_for_pc": "A turn cannot be asked from the PC you are using."
+  "error.turn_not_for_pc": "A turn cannot be asked from the PC you are using.",
+  "fam.r7.pc_off_child": "PC is off · messages are still sent, asks wait until the PC is on",
+  "fam.r7.pc_off_admin": "PC is off · the dashboard cannot open",
+  "fam.r7.at_pc": "at the PC",
+  "fam.r7.dash_off": "Dashboard (PC off)"
 }

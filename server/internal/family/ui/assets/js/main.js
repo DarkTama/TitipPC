@@ -50,21 +50,65 @@ export async function init(ctx) {
   const reg = ctx.registry;
   const role = () => ((ctx.me && ctx.me()) || {}).role;
 
-  let pcOnline = false;
+  // null until the server said so: nothing claims "PC mati" before it is known.
+  let pcOnline = null;
   const m = ctx.meta && ctx.meta();
   if (m && typeof m.pcOnline === 'boolean') pcOnline = m.pcOnline;
+  const known = () => typeof pcOnline === 'boolean';
+  // Who is at the PC now ("di PC"), told to the admin only: the ready meta and the 'atpc' frame.
+  let atPc = new Set(Array.isArray(m && m.atPc) ? m.atPc : []);
+  const setPcOnline = (on) => {
+    if (on === pcOnline) return;
+    pcOnline = on;
+    if (reg.notifyStatus) reg.notifyStatus(); // the strip and the "Dasbor" link follow the PC
+  };
   reg.registerFrameHook('ready', (f) => {
-    if (typeof f.pcOnline === 'boolean') pcOnline = f.pcOnline;
+    if (typeof f.pcOnline === 'boolean') setPcOnline(f.pcOnline);
+    atPc = new Set(Array.isArray(f.atPc) ? f.atPc : []);
+    if (ctx.store && ctx.store.touchPresence) ctx.store.touchPresence();
   });
   reg.registerFrameHook('snapshot', (f) => {
-    pcOnline = Boolean(f.pcOnline);
+    setPcOnline(Boolean(f.pcOnline));
   });
+  // A poll (no socket) brings the same facts through /api/chat/me.
+  if (ctx.store && ctx.store.subscribe) {
+    // Only a meta object the store replaced since the last look counts: the ready frame's copy goes stale
+    // while snapshot and atpc frames keep the live state.
+    let lastMeta = m;
+    ctx.store.subscribe(() => {
+      const mm = ctx.meta && ctx.meta();
+      if (!mm || mm === lastMeta) return;
+      lastMeta = mm;
+      if (typeof mm.pcOnline === 'boolean') setPcOnline(mm.pcOnline);
+      if (Array.isArray(mm.atPc)) {
+        atPc = new Set(mm.atPc);
+        if (ctx.store.touchPresence) ctx.store.touchPresence();
+      }
+    });
+  }
+  reg.registerFrameHook('atpc', (f) => {
+    atPc = new Set(Array.isArray(f.persons) ? f.persons : []);
+    if (ctx.store && ctx.store.touchPresence) ctx.store.touchPresence();
+  });
+  // The status strip: "PC mati" once it is known the PC is off. Neutral, closable, comes back when the state changes.
+  if (reg.registerStatusProvider) {
+    reg.registerStatusProvider(() => {
+      if (pcOnline !== false || !known()) return null;
+      const r = role();
+      if (r !== 'admin' && r !== 'child') return null;
+      return { id: 'pc-off', text: t(r === 'admin' ? 'fam.r7.pc_off_admin' : 'fam.r7.pc_off_child'), tone: 'neutral', dismissible: true };
+    });
+  }
+  // "di PC" next to a child's presence (admin only; the server never sends it to anyone else).
+  if (reg.registerPresenceNote) {
+    reg.registerPresenceNote((person) => (role() === 'admin' && person && person.role === 'child' && atPc.has(person.personId) ? t('fam.r7.at_pc') : null));
+  }
 
   // The admin's name carries a small badge wherever the chat shows it.
   reg.registerNameBadge((p) => (p.role === 'admin' ? t('fam.adminBadge') : null));
 
   reg.registerKindRenderer('card', (k) =>
-    renderCard({ payload: payloadOf(k.msg), message: k.msg, role: role(), pcOnline, api }),
+    renderCard({ payload: payloadOf(k.msg), message: k.msg, role: role(), pcOnline: pcOnline === true, api }),
   );
   reg.registerKindRenderer('system', (k) => renderSystem({ payload: payloadOf(k.msg), message: k.msg }));
 
@@ -143,12 +187,16 @@ export async function init(ctx) {
   // is served by the VPS only, so being here already means "through the VPS".
   reg.registerHeaderAction((k) => {
     if (role() !== 'admin' || !k || typeof k.icon !== 'function') return null;
-    const a = document.createElement('a');
-    a.className = 'dash-link';
-    a.href = '/admin';
+    const off = pcOnline === false;
+    // With the PC off the dashboard cannot open (the VPS would send the admin to its offline page, which
+    // links back here), so the link says so and is not a link.
+    const a = document.createElement(off ? 'span' : 'a');
+    a.className = 'dash-link' + (off ? ' dash-off' : '');
+    if (off) a.setAttribute('aria-disabled', 'true');
+    else a.href = '/admin';
     a.append(k.icon('home', 20));
     const label = document.createElement('span');
-    label.textContent = t('fam.dash.link');
+    label.textContent = t(off ? 'fam.r7.dash_off' : 'fam.dash.link');
     a.append(label);
     return a;
   });

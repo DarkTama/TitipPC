@@ -773,6 +773,23 @@ public sealed class WebServerHost : BackgroundService
 
             // Hourly distribution for 24-hour timeline bar
             var hourlyDistribution = AppUsageRepository.GetHourlyDistribution(targetUserId, fromDate, targetDate);
+            // The same hours split into parts: one per child with "all", one per app (display name) for one child.
+            var splitByChild = targetUserId == null;
+            var hourlyBreakdown = AppUsageRepository.GetHourlyBreakdown(targetUserId, fromDate, targetDate, splitByChild)
+                .GroupBy(part => part.Hour)
+                .OrderBy(group => group.Key)
+                .Select(group => new
+                {
+                    hour = group.Key,
+                    parts = group.Select(part => new
+                    {
+                        key = splitByChild ? $"u{part.UserId}" : part.Label.ToLowerInvariant(),
+                        label = splitByChild
+                            ? (users.TryGetValue(part.UserId, out var partUser) ? partUser.Username : $"User #{part.UserId}")
+                            : part.Label,
+                        minutes = part.Minutes
+                    }).ToList()
+                }).ToList();
 
             // Detailed app usage for selected user & date range
             var usageRecords = AppUsageRepository.GetUsageForRange(targetUserId, fromDate, targetDate);
@@ -816,12 +833,64 @@ public sealed class WebServerHost : BackgroundService
                 managedUsers,
                 appUsage = appUsageList,
                 hourlyTimeline = hourlyDistribution,
+                hourlyBreakdown,
                 totalMinutes,
                 availableUsers,
                 vpsOutage = ParentalControl.Service.Tunnel.VpsHealthMonitor.CurrentOutage(),
                 selectedUser = string.IsNullOrWhiteSpace(filterUser) ? "all" : filterUser,
                 selectedDate = targetDate.ToString("yyyy-MM-dd"),
                 selectedRange = string.Equals(filterRange, "week", StringComparison.OrdinalIgnoreCase) ? "week" : "day"
+            });
+        });
+
+        // Sign-in / sign-out (and lock / unlock) events of one day per child, oldest first, for the session lane of the
+        // Aktivitas timeline. "carry" is the last sign-in or sign-out before the day: a session that started the day
+        // before is still open at 00:00. "now" is the PC's clock, so an open session ends at the PC's time.
+        app.MapGet("/api/admin/session-lane", (HttpContext ctx) =>
+        {
+            if (!CheckAuth(ctx)) return Results.Unauthorized();
+
+            var invariant = System.Globalization.CultureInfo.InvariantCulture;
+            var date = DateOnly.FromDateTime(DateTime.Now);
+            var dateText = ctx.Request.Query["date"].ToString();
+            if (dateText.Length > 0 && !DateOnly.TryParseExact(dateText, "yyyy-MM-dd", invariant, System.Globalization.DateTimeStyles.None, out date))
+                return Results.BadRequest(new { error = "date must be yyyy-MM-dd" });
+
+            var filter = ctx.Request.Query["user"].ToString();
+            var everyone = filter.Length == 0 || filter == "all";
+            var kids = UserRepository.GetAll().Where(u => u.IsRestricted)
+                .Where(u => everyone || string.Equals(u.Username, filter, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            var dayStart = date.ToDateTime(TimeOnly.MinValue);
+            var dayEnd = date.ToDateTime(new TimeOnly(23, 59, 59, 999));
+            string[] lane = ["login", "logout", "session_locked", "session_unlocked"];
+            var children = kids.Select(kid =>
+            {
+                var events = EventRepository.GetEvents(dayStart, dayEnd, kid.Sid)
+                    .Select(e => (e.Timestamp, Kind: EventFeed.Kind(e.EventType, e.Details)))
+                    .Where(e => lane.Contains(e.Kind))
+                    .OrderBy(e => e.Timestamp)
+                    .ToList();
+                var carry = EventRepository.GetRecentBefore(kid.Sid, dayStart, 30, EventType.LOGIN, EventType.LOGOUT)
+                    .Select(e => EventFeed.Kind(e.EventType, e.Details))
+                    .FirstOrDefault(kind => kind is "login" or "logout");
+                var carryLock = EventRepository.GetRecentBefore(kid.Sid, dayStart, 1, EventType.SESSION_LOCKED, EventType.SESSION_UNLOCKED)
+                    .Select(e => EventFeed.Kind(e.EventType, e.Details)).FirstOrDefault();
+                return new
+                {
+                    userId = kid.Id,
+                    username = kid.Username,
+                    carry,
+                    carryLock,
+                    events = events.Select(e => new { time = e.Timestamp.ToString("HH:mm:ss", invariant), kind = e.Kind })
+                };
+            }).ToList();
+
+            return Results.Ok(new
+            {
+                date = date.ToString("yyyy-MM-dd", invariant),
+                now = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", invariant),
+                children
             });
         });
 
@@ -1315,6 +1384,10 @@ public sealed class WebServerHost : BackgroundService
                 return Results.NotFound(new { error = "User not found" });
             }
 
+            // Optional from/to (both, at most 42 days): the exceptions of those dates, past ones too, for the month calendar.
+            var rangeError = DateRangeQuery.TryParse(ctx.Request.Query["from"], ctx.Request.Query["to"], out var range);
+            if (rangeError != null) return Results.BadRequest(new { error = rangeError });
+
             var baseSchedule = BaseSchedule.From(LimitRepository.GetByUserId(userId));
             var customSchedules = ScheduleRepository.GetWeeklySchedule(userId);
 
@@ -1356,6 +1429,18 @@ public sealed class WebServerHost : BackgroundService
                     scheduleEnd = e.ScheduleEnd.ToString("HH:mm")
                 }).ToList();
 
+            var rangeExceptions = range is { } window
+                ? ScheduleExceptionRepository.GetRange(userId, window.From, window.To)
+                    .Select(e => new
+                    {
+                        id = e.Id,
+                        date = e.ExceptionDate.ToString("yyyy-MM-dd"),
+                        dailyMinutes = e.DailyMinutes,
+                        scheduleStart = e.ScheduleStart.ToString("HH:mm"),
+                        scheduleEnd = e.ScheduleEnd.ToString("HH:mm")
+                    }).ToList()
+                : null;
+
             return Results.Ok(new
             {
                 userId = user.Id,
@@ -1365,7 +1450,8 @@ public sealed class WebServerHost : BackgroundService
                 baseScheduleStart = baseStart,
                 baseScheduleEnd = baseEnd,
                 days,
-                upcomingExceptions
+                upcomingExceptions,
+                exceptions = rangeExceptions
             });
         });
         // Admin Schedule Exception Add/Upsert POST API

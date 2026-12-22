@@ -106,14 +106,13 @@ button, input, textarea { font-family: inherit; }
 }
 .list-title { margin: 0; min-width: 0; color: var(--fg-strong); font-size: var(--fs-xl); overflow-wrap: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .list-actions { display: flex; align-items: center; flex: none; gap: var(--sp-1); justify-content: flex-end; }
-.netbar { margin: 0; padding: var(--sp-2) var(--sp-4); background-color: var(--warning-bg); color: var(--warning); font-size: var(--fs-sm); }
 .conv-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
 .conv {
   display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 56px;
   padding: var(--sp-2) var(--sp-4); box-sizing: border-box; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--fg);
 }
 .conv.active { background-color: var(--accent-soft); }
-.conv-main { display: flex; flex-direction: column; min-width: 0; gap: var(--sp-1); }
+.conv-main { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; gap: var(--sp-1); }
 .conv-name { color: var(--fg-strong); font-weight: 600; overflow-wrap: anywhere; }
 .conv-prev { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge {
@@ -313,3 +312,61 @@ button, input, textarea { font-family: inherit; }
 .alert-status.status-expired { color: var(--danger); }
 .alert-read { color: var(--info); }
 .alert-answer-link { min-height: var(--tap); padding: 0 var(--sp-1); border: 0; background: none; color: var(--accent-text); font: inherit; font-size: var(--fs-xs); font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* ---- R7 I: status strip, avatars and presence ---- */
+.status-strip {
+  display: flex; align-items: center; gap: var(--sp-2); flex: none; box-sizing: border-box;
+  padding: var(--sp-1) var(--sp-4); font-size: var(--fs-sm); line-height: 1.4;
+}
+.status-strip[hidden] { display: none; }
+.status-strip[data-tone="warning"] { padding-block: var(--sp-2); background-color: var(--warning-bg); color: var(--warning); }
+.status-strip[data-tone="neutral"] { background-color: var(--raised); color: var(--fg-strong); border-bottom: 1px solid var(--line); }
+.strip-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.strip-close { flex: none; margin-inline-end: calc(-1 * var(--sp-3)); }
+.strip-spin { flex: none; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .strip-spin { animation: strip-spin 900ms linear infinite; }
+  @keyframes strip-spin { to { transform: rotate(360deg); } }
+}
+.thread .status-strip { border-bottom: 1px solid var(--line); }
+@media (min-width: 840px) {
+  /* Two panes side by side: the list pane already carries the strip. */
+  .shell:not([data-tab]) .thread .status-strip, .shell[data-tab="chat"] .thread .status-strip { display: none; }
+}
+.settings-wrap { display: flex; flex-direction: column; gap: var(--sp-3); }
+.settings-wrap .status-strip { border-radius: var(--r-md); }
+
+.avatar {
+  position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%;
+  background-color: var(--accent-soft); color: var(--accent-text); border: 1px solid var(--line); font-weight: 700;
+}
+.avatar-md { width: 40px; height: 40px; font-size: var(--fs-md); }
+.avatar-sm { width: 32px; height: 32px; font-size: var(--fs-sm); }
+/* the green dot: a ring in the page colour keeps it apart from the avatar, and "online" is also written */
+.pdot {
+  position: absolute; right: -2px; bottom: -2px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%;
+  background-color: var(--success); border: 2px solid var(--bg);
+}
+.thread-head .pdot { border-color: var(--surface); }
+.pdot-inline { position: static; display: inline-block; flex: none; width: 10px; height: 10px; margin-inline-end: var(--sp-1); border: 0; }
+.pdot-inline.off { background-color: transparent; box-shadow: inset 0 0 0 2px var(--line-strong); }
+.thread-avatar { display: inline-flex; flex: none; }
+.thread-sub.has-members { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-3); white-space: normal; }
+.thread-sub .member { display: inline-flex; align-items: center; }
+.member-note { margin-inline-start: var(--sp-1); color: var(--accent-text); font-weight: 600; }
+.presence.is-online, .presence-count.is-online { color: var(--success); font-weight: 600; }
+
+/* ---- photo tray and drop target (R7 photo caption) ---- */
+.photo-tray { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-sm); background-color: var(--raised); }
+.photo-tray-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: var(--r-sm); flex: none; background-color: var(--surface); }
+.photo-tray-size { flex: 1; min-width: 0; font-size: var(--fs-sm); }
+.photo-tray-x { width: var(--tap); height: var(--tap); flex: none; }
+.thread { position: relative; }
+.drop-veil { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background-color: color-mix(in srgb, var(--bg) 82%, transparent); border: 3px dashed var(--accent); border-radius: var(--r-sm); pointer-events: none; font-size: var(--fs-lg); font-weight: 600; color: var(--fg-strong); }
+.drop-veil[hidden] { display: none; }
+
+/* ---- animated GIF: badge and play control (R7) ---- */
+.gif-box, .viewer-stage { position: relative; display: inline-block; max-width: 100%; }
+.gif-badge { position: absolute; left: var(--sp-2); bottom: var(--sp-2); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); background-color: color-mix(in srgb, var(--ink-950) 85%, transparent); color: var(--mist-300); font-size: var(--fs-xs); font-weight: 700; letter-spacing: .04em; line-height: 1.4; pointer-events: none; }
+.gif-play { position: absolute; inset: 0; margin: auto; width: var(--tap); height: var(--tap); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--mist-300); border-radius: 50%; background-color: color-mix(in srgb, var(--ink-950) 75%, transparent); color: var(--mist-300); }
+.gif-play:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }

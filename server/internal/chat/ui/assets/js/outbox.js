@@ -12,6 +12,7 @@ export const OUTBOX_LIMITS = Object.freeze({
   items: 50,
   images: 10,
   imageBytes: 300 * 1024,
+  gifBytes: 10 * 1024 * 1024, // an animated GIF goes up as it is; the server's own limit (2, 5 or 10 MiB) decides
   askMs: 24 * 60 * 60 * 1000,
   messageMs: 7 * 24 * 60 * 60 * 1000,
 });
@@ -72,7 +73,8 @@ export function createOutbox(storage, { now = () => Date.now(), makeId = randomI
       if (item.kind === 'image') {
         const images = items.filter((i) => i.kind === 'image').length;
         if (images >= OUTBOX_LIMITS.images) throw new OutboxError('images_full');
-        if (bytes > OUTBOX_LIMITS.imageBytes) throw new OutboxError('image_too_large');
+        const cap = item.payload && item.payload.mime === 'image/gif' ? OUTBOX_LIMITS.gifBytes : OUTBOX_LIMITS.imageBytes;
+        if (bytes > cap) throw new OutboxError('image_too_large');
       }
       const seq = items.reduce((max, i) => Math.max(max, i.seq), 0) + 1;
       const record = {

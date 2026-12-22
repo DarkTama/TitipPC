@@ -40,6 +40,7 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	env.Policy = pol
 	env.Authenticate = newIdentity(d, core).authenticate
 	env.Disabled = func() bool { return !ChatEnabled(d.DB) }
+	tunnel.ChatOn = func() bool { return ChatEnabled(d.DB) }
 	env.CheckOrigin = func(r *http.Request) bool { return auth.CheckOrigin(d.Cfg, r) }
 
 	p := &persons{db: d.DB, core: core, policy: pol, now: d.Now}
@@ -57,9 +58,14 @@ func Register(mux *http.ServeMux, d app.Deps, core *chat.Core) {
 	svc.linkHTTP = ls.decideLinkCardHTTP
 	hub := core.Hub()
 	svc.setHub(hub)
+	svc.setSockets(hub)
 	onChatOff = func() { go hub.Close() } // open sockets go now; the refusal keeps them out
-	hub.SetReadyMeta(func(chat.Principal) map[string]any {
-		return map[string]any{"pcOnline": svc.pcOnline(), "adminName": AdminName(d.DB), "promptPresets": alertPresets(d.DB)}
+	hub.SetReadyMeta(func(p chat.Principal) map[string]any {
+		m := map[string]any{"pcOnline": svc.pcOnline(), "adminName": AdminName(d.DB), "promptPresets": alertPresets(d.DB)}
+		if p.Role == RoleAdmin {
+			m["atPc"] = svc.atPCPersons(context.Background()) // who is at the PC now ("di PC"); the admin only
+		}
+		return m
 	})
 	chainGone(func(string) { svc.BroadcastSnapshot(context.Background(), false) })
 	svc.mount(mux)
@@ -97,6 +103,7 @@ func (f *familyService) mount(mux *http.ServeMux) {
 	env.OnMessage = append(env.OnMessage, f.onMessage)
 	env.OnRead = append(env.OnRead, f.onRead)
 	env.OnPurge = append(env.OnPurge, f.onPurge)
+	env.OnSocket = append(env.OnSocket, f.onSocket)
 }
 
 func chainAck(fn func(context.Context, string, tunnel.Ack)) {

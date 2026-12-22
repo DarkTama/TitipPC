@@ -30,5 +30,11 @@
     <SolidColorBrush x:Key="--danger-bg" Color="#F9E7E7" />
     <SolidColorBrush x:Key="--danger-solid" Color="#B83D3D" />
     <SolidColorBrush x:Key="--on-danger" Color="#ECEAE3" />
+    <SolidColorBrush x:Key="--viz-1" Color="#2F6FB0" />
+    <SolidColorBrush x:Key="--viz-2" Color="#C2531F" />
+    <SolidColorBrush x:Key="--viz-3" Color="#2E7A50" />
+    <SolidColorBrush x:Key="--viz-4" Color="#8650B8" />
+    <SolidColorBrush x:Key="--viz-5" Color="#0E7C86" />
+    <SolidColorBrush x:Key="--viz-6" Color="#6B7084" />
     <DropShadowEffect x:Key="--shadow-elevated" BlurRadius="24" ShadowDepth="8" Direction="270" Opacity="0.36" Color="#000000" />
 </ResourceDictionary>
