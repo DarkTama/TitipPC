@@ -85,7 +85,7 @@ func newEnv(t *testing.T) *env {
 	svc.Mount(mux)
 	return &env{
 		svc: svc, t: t, d: d, clk: clk, tun: tun, h: app.Handler(d, mux),
-		rp:   virtualwebauthn.RelyingParty{Name: "Parental Control", ID: "pc.example.com", Origin: origin},
+		rp:   virtualwebauthn.RelyingParty{Name: "TitipPC", ID: "pc.example.com", Origin: origin},
 		auth: virtualwebauthn.NewAuthenticator(), cred: virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2),
 	}
 }

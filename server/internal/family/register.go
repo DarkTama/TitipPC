@@ -11,15 +11,6 @@ import (
 	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
-// AppName and AppIconFile are placeholders (owner decision 40 is open): the
-// working name and the current icon. Everything user-visible that needs the
-// product name reads it from here or from the i18n files; replace both in one
-// step when the owner decides.
-const (
-	AppName     = "Keluarga"
-	AppIconFile = "icon.ico"
-)
-
 // Register wires the parental layer onto the chat core: identity (admin
 // session or device cookie), the admin-reads-all policy, and persons and
 // conversations kept in step with the PC's children. Later tasks add the

@@ -52,6 +52,13 @@ internal static class AdminCases
         yield return ("admin-wizard-connect", () => Wizard(Family, step: 2));
         yield return ("admin-wizard-connect-ready", () => Wizard(Family, step: 2, totp: true));
         yield return ("admin-wizard-done", () => Wizard(Family, step: 3, totp: true));
+        // The smallest window: the sidebar (lockup, steps, theme, service) must still fit
+        yield return ("admin-wizard-min-size", () =>
+        {
+            var window = Wizard(Family, language: "");
+            (window.Width, window.Height) = (window.MinWidth, window.MinHeight);
+            return window;
+        });
 
         // The connect step including what is below the fold, at the window's MinWidth
         yield return ("admin-wizard-page-connect", () =>

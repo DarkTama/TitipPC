@@ -173,7 +173,7 @@ test('a push without a usable payload still shows one notification with the app 
   });
   await push.settled();
   assert.equal(sw.shown.length, 1);
-  assert.equal(sw.shown[0].title, 'Keluarga');
+  assert.equal(sw.shown[0].title, 'TitipPC');
   assert.equal(sw.shown[0].options.data.url, '/');
 });
 

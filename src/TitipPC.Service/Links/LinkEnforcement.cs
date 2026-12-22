@@ -38,7 +38,7 @@ public static class LinkEnforcement
     public static Func<int, bool> ForceLogoff = SessionManager.ForceLogoff;
     /// <summary>Shows a short notice in the session before it is logged off.</summary>
     public static Action<int, string> Notice = (sessionId, text) =>
-        NotificationManager.SendMessage(sessionId, "Parental Control", text, isWarning: true, timeoutSeconds: 5, wait: true);
+        NotificationManager.SendMessage(sessionId, "TitipPC", text, isWarning: true, timeoutSeconds: 5, wait: true);
 
     private static readonly ConcurrentDictionary<string, DateTime> LinkScreen = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, DateTime> AgentSeen = new(StringComparer.OrdinalIgnoreCase);

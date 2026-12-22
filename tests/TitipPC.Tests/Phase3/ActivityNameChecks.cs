@@ -54,6 +54,16 @@ internal static class ActivityNameChecks
         Debug.Assert(ActivityNames.Display("", ActivityNames.FamilyChatProcess) == "Chat Keluarga", "The chat window");
         Debug.Assert(ActivityNames.IsChatWindow("msedge", "Keluarga - Microsoft Edge") && !ActivityNames.IsChatWindow("msedge", "YouTube - Microsoft Edge") && !ActivityNames.IsChatWindow("notepad", "Keluarga"), "Chat window detection");
 
+        // A 3.x VPS sends "TitipPC", which is also in other titles: only a window titled exactly that is the chat.
+        foreach (var chat in new[] { "TitipPC", "(3) TitipPC", "TitipPC - TitipPC", "TitipPC - (2) TitipPC", "TitipPC - Microsoft\u200B Edge",
+                     "(99+) TitipPC - Personal - Microsoft\u200B Edge", "TitipPC and 2 more pages - Profile 1 - Microsoft Edge", "TitipPC - Google Chrome", "TitipPC — Mozilla Firefox",
+                     "Keluarga", "Keluarga - (1) Keluarga" })
+            Debug.Assert(ActivityNames.IsChatWindow("msedge", chat), "Chat window: " + chat);
+        foreach (var page in new[] { "TitipPC — Web Admin - Microsoft Edge", "TitipPC · Setup", "Widget TitipPC", "Minta waktu · TitipPC - Google Chrome",
+                     "[12:00] TitipPC - Microsoft Edge", "DarkTama/TitipPC: screen time for the family PC - Google Chrome", "TitipPC - GitHub - Google Chrome", "Cara memasang TitipPC" })
+            Debug.Assert(!ActivityNames.IsChatWindow("msedge", page), "Not the chat: " + page);
+        Debug.Assert(!ActivityNames.IsChatWindow("TitipPC.Admin", "TitipPC") && !ActivityNames.IsChatWindow("TitipPC.Agent", "TitipPC"), "Our own windows are not the chat");
+
         AppUsageRepository.AddMinutes(kid.Id, today, "msedge", "Docs", 20, displayName: "Microsoft Edge");
         AppUsageRepository.AddMinutes(kid.Id, today, "msedge_proxy", "Proxy", 5, displayName: "Microsoft Edge");
         AppUsageRepository.AddMinutes(kid.Id, today, ActivityNames.FamilyChatProcess, "Keluarga", 7, displayName: ActivityNames.FamilyChatName);

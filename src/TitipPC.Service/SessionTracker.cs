@@ -162,7 +162,7 @@ public sealed class SessionTracker
                 _logger.Information("Login denied (outside schedule): {Username}", username);
                 EventRepository.LogEvent(sid, EventType.LOGIN_DENIED, "Outside allowed schedule");
                 Thread.Sleep(300);
-                NotificationManager.SendMessage(sessionId, "Parental Control", SettingsRepository.GetMessage(SettingsRepository.KeyMsgLoginDeniedCurfew), isWarning: true, timeoutSeconds: 5, wait: true);
+                NotificationManager.SendMessage(sessionId, "TitipPC", SettingsRepository.GetMessage(SettingsRepository.KeyMsgLoginDeniedCurfew), isWarning: true, timeoutSeconds: 5, wait: true);
                 SessionManager.ForceLogoff(sessionId);
                 _activeSessions.TryRemove(sessionId, out _);
                 return;
@@ -177,7 +177,7 @@ public sealed class SessionTracker
                 _logger.Information("Login denied (limit reached): {Username}", username);
                 EventRepository.LogEvent(sid, EventType.LOGIN_DENIED, "Daily limit already reached");
                 Thread.Sleep(300);
-                NotificationManager.SendMessage(sessionId, "Parental Control", SettingsRepository.GetMessage(SettingsRepository.KeyMsgLoginDeniedLimit), isWarning: true, timeoutSeconds: 5, wait: true);
+                NotificationManager.SendMessage(sessionId, "TitipPC", SettingsRepository.GetMessage(SettingsRepository.KeyMsgLoginDeniedLimit), isWarning: true, timeoutSeconds: 5, wait: true);
                 SessionManager.ForceLogoff(sessionId);
                 _activeSessions.TryRemove(sessionId, out _);
                 return;
@@ -189,7 +189,7 @@ public sealed class SessionTracker
             _logger.Information("Login denied (turn hold): {Username}", username);
             EventRepository.LogEvent(sid, EventType.LOGIN_DENIED, TurnHoldReason);
             Thread.Sleep(300);
-            NotificationManager.SendMessage(sessionId, "Parental Control", TurnHeldMessage(waitingFor), isWarning: true, timeoutSeconds: 5, wait: true);
+            NotificationManager.SendMessage(sessionId, "TitipPC", TurnHeldMessage(waitingFor), isWarning: true, timeoutSeconds: 5, wait: true);
             SessionManager.ForceLogoff(sessionId);
             _activeSessions.TryRemove(sessionId, out _);
             return;
@@ -365,7 +365,7 @@ public sealed class SessionTracker
                 {
                     _lastUnlockRejectNotification[sessionId] = now;
                     Thread.Sleep(300);
-                    NotificationManager.SendMessage(sessionId, "Parental Control", message, isWarning: true, timeoutSeconds: 5, wait: true);
+                    NotificationManager.SendMessage(sessionId, "TitipPC", message, isWarning: true, timeoutSeconds: 5, wait: true);
                 }
 
                 SessionManager.LockSession(sessionId);

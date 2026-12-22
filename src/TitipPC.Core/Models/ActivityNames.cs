@@ -12,8 +12,11 @@ public static class ActivityNames
     public const string FamilyChatProcess = "family-chat";
     public const string FamilyChatName = "Chat Keluarga";
 
-    /// <summary>Window title part that marks the family chat app window (the page sets it).</summary>
+    /// <summary>Window title part that marks the family chat app window of a 2.x VPS (the page sets it).</summary>
     public static readonly string[] ChatWindowNames = ["Keluarga"];
+
+    /// <summary>The chat app of a 3.x VPS. It is the product's name, so only a window titled exactly this is the chat.</summary>
+    public static readonly string[] ChatWindowTitles = ["TitipPC"];
 
     /// <summary>Our own programs. Their windows are not something the child used.</summary>
     public static readonly string[] OwnProcesses = 
@@ -58,7 +61,7 @@ public static class ActivityNames
 
     /// <summary>True for a browser window of the family chat app (an Edge/Chrome app window whose title names the chat).</summary>
     public static bool IsChatWindow(string? processName, string? windowTitle) =>
-        NoticeRules.ChatInForeground(processName, windowTitle, ChatWindowNames);
+        NoticeRules.ChatInForeground(processName, windowTitle, ChatWindowNames, ChatWindowTitles);
 
     /// <summary>
     /// The name to show: the family chat, a readable name for well-known programs (so "explorer" is "File Explorer" whatever the

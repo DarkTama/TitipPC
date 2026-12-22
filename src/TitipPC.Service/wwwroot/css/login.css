@@ -58,18 +58,6 @@ body {
   text-align: center;
 }
 
-.shield {
-  width: 56px;
-  height: 56px;
-  border-radius: 16px;
-  border: 1px solid var(--line-strong);
-  background-color: var(--surface);
-  color: var(--accent-text);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 h1 {
   margin: 0;
   font-size: 22px;

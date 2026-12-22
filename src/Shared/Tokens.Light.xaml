@@ -8,6 +8,8 @@
     <SolidColorBrush x:Key="--gold-400" Color="#D8B46A" />
     <SolidColorBrush x:Key="--gold-600" Color="#A9822F" />
     <SolidColorBrush x:Key="--mist-300" Color="#B7C9D6" />
+    <SolidColorBrush x:Key="--brand-mark" Color="#12141F" />
+    <SolidColorBrush x:Key="--brand-pc" Color="#A9822F" />
     <SolidColorBrush x:Key="--bg" Color="#F5F3EE" />
     <SolidColorBrush x:Key="--surface" Color="#FFFFFF" />
     <SolidColorBrush x:Key="--raised" Color="#F0EDE6" />

@@ -964,7 +964,7 @@ public sealed class WebServerHost : BackgroundService
                     {
                         ["minutes"] = minutes.ToString()
                     }) + PopupText.Until(result.UntilText, PopupText.Language());
-                    NotificationManager.SendMessage(active.SessionId, "Parental Control", msg, false, 15);
+                    NotificationManager.SendMessage(active.SessionId, "TitipPC", msg, false, 15);
                 }
             }
 
@@ -980,7 +980,7 @@ public sealed class WebServerHost : BackgroundService
             var doc = JsonDocument.Parse(await reader.ReadToEndAsync());
             var sessionId = doc.RootElement.GetProperty("sessionId").GetInt32();
 
-            NotificationManager.SendMessage(sessionId, "Parental Control", PopupText.SessionTerminated(PopupText.Language()), true, 5);
+            NotificationManager.SendMessage(sessionId, "TitipPC", PopupText.SessionTerminated(PopupText.Language()), true, 5);
             SessionManager.ForceLogoff(sessionId);
             _sessionTracker.RemoveSession(sessionId);
 
@@ -1172,7 +1172,7 @@ public sealed class WebServerHost : BackgroundService
             if (decision.Outcome == RequestOutcome.Approved)
             {
                 EventRepository.LogEvent(user.Sid, EventType.LOGIN, $"Web Admin approved Request #{requestId} (+{minutes}m){decision.UntilText}");
-                title = "Parental Control";
+                title = "TitipPC";
                 popup = SettingsRepository.GetMessage(SettingsRepository.KeyMsgBonusGranted, new Dictionary<string, string>
                 {
                     ["minutes"] = minutes.ToString()

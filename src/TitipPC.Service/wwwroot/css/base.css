@@ -53,3 +53,13 @@ a.button:active {
     transform: none;
   }
 }
+
+/* The TitipPC lockup (branding/GUIDELINES.md): ink on light, gold and paper on dark. The files carry part of the
+   clear space; 144 px keeps the mark above its 96 px minimum. */
+.brandmark { display: block; flex: none; width: 144px; aspect-ratio: 743.8 / 320; background: url('../img/lockup-h-dark.svg') center / contain no-repeat; }
+:root[data-theme=light] .brandmark { background-image: url('../img/lockup-h-light.svg'); }
+/* Beside left-aligned text the padding inside the file would read as an indent. */
+:is(.panel, .app-brand) .brandmark { margin-left: -12px; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme=dark]) .brandmark { background-image: url('../img/lockup-h-light.svg'); }
+}

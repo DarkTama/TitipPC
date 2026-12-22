@@ -187,7 +187,7 @@ public sealed class UsageMonitorWorker : BackgroundService
                     session.Username, used, limit.DailyMinutes, bonus);
                 EventRepository.LogEvent(session.UserSid, EventType.LIMIT_REACHED,
                     $"Used {used} of {totalAllowed} minutes (base: {limit.DailyMinutes}, bonus: {bonus})");
-                NotificationManager.SendMessage(sessionId, "Parental Control", SettingsRepository.GetMessage(SettingsRepository.KeyMsgLimitReached), isWarning: true, timeoutSeconds: 5, wait: true);
+                NotificationManager.SendMessage(sessionId, "TitipPC", SettingsRepository.GetMessage(SettingsRepository.KeyMsgLimitReached), isWarning: true, timeoutSeconds: 5, wait: true);
                 SessionManager.LockSession(sessionId);
                 _sessionTracker.OnSessionLock(sessionId, "Daily limit reached - workstation locked");
                 _sentAlerts.TryRemove(sessionId, out _);
@@ -198,7 +198,7 @@ public sealed class UsageMonitorWorker : BackgroundService
             {
                 _logger.Information("Outside allowed schedule for {Username} (allowed {Start}-{End})",
                     session.Username, limit.ScheduleStart, limit.ScheduleEnd);
-                NotificationManager.SendMessage(sessionId, "Parental Control", SettingsRepository.GetMessage(SettingsRepository.KeyMsgCurfewReached), isWarning: true, timeoutSeconds: 5, wait: true);
+                NotificationManager.SendMessage(sessionId, "TitipPC", SettingsRepository.GetMessage(SettingsRepository.KeyMsgCurfewReached), isWarning: true, timeoutSeconds: 5, wait: true);
                 SessionManager.LockSession(sessionId);
                 _sessionTracker.OnSessionLock(sessionId, "Outside allowed schedule - workstation locked");
                 _sentAlerts.TryRemove(sessionId, out _);

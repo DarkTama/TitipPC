@@ -27,28 +27,6 @@ const ALLOWED = [
 // PENDING: still to be changed. Each number is the count of lines with the old name; lower it or delete the entry
 // with the change that removes them. This list ends empty.
 const PENDING = {
-  // P3: visible product strings and brand, with the checks that assert them
-  'src/Shared/Strings.en.xaml': 8,
-  'src/Shared/Strings.id.xaml': 8,
-  'src/TitipPC.Admin/ViewModels/TotpViewModel.cs': 1,
-  'src/TitipPC.Core/Platform/PopupText.cs': 1,
-  'src/TitipPC.Core/Services/TelegramBotService.cs': 1,
-  'src/TitipPC.Service/Links/LinkEnforcement.cs': 1,
-  'src/TitipPC.Service/SessionTracker.cs': 4,
-  'src/TitipPC.Service/UsageMonitorWorker.cs': 2,
-  'src/TitipPC.Service/Web/WebServerHost.cs': 3,
-  'src/TitipPC.Service/wwwroot/admin/index.html': 1,
-  'src/TitipPC.Service/wwwroot/admin/login.html': 1,
-  'src/TitipPC.Service/wwwroot/i18n/en.json': 6,
-  'src/TitipPC.Service/wwwroot/i18n/id.json': 6,
-  'src/TitipPC.Service/wwwroot/js/request.js': 1,
-  'src/TitipPC.Service/wwwroot/request/index.html': 1,
-  'server/internal/auth/auth.go': 1,
-  'server/internal/auth/auth_test.go': 1,
-  'server/cmd/e2eclient/main.go': 1,
-  'server/internal/chat/ui/assets/js/brand.js': 1,
-  'server/internal/chat/ui/assets/manifest.webmanifest': 1,
-  'tests/TitipPC.Tests/Phase2c/MessageChecks.cs': 1,
   // P5: documents and templates (README credits are allowed above and not counted here)
   'README.md': 5,
   'GLOSSARY.md': 1,
