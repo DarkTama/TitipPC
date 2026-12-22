@@ -704,5 +704,7 @@
   "admin.r7.gif.label": "Izinkan GIF animasi",
   "admin.r7.gif.max": "Batas ukuran GIF",
   "admin.r7.gif.mib": "{n} MiB",
-  "admin.r7.gif.hint": "GIF memakai ruang di VPS dan ikut aturan \"Simpan foto selama\". Kalau dimatikan, GIF yang dipilih dikirim sebagai gambar diam."
+  "admin.r7.gif.hint": "GIF memakai ruang di VPS dan ikut aturan \"Simpan foto selama\". Kalau dimatikan, GIF yang dipilih dikirim sebagai gambar diam.",
+
+  "admin.r8.event.legacy_data_removed": "Salinan data versi lama dihapus, 30 hari setelah pindah"
 }

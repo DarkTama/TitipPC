@@ -13,6 +13,8 @@ const ALLOWED = [
   { path: 'tests/TitipPC.Tests/Phase3/ActivityNameChecks.cs', reason: 'usage rows recorded by a 2.x install stay hidden' },
   { path: 'tests/TitipPC.Tests/Phase5/R7DashboardChecks.cs', reason: 'usage rows recorded by a 2.x install stay hidden' },
   { path: 'tests/web/oldname-guard.test.mjs', reason: 'this guard' },
+  { path: 'installer/TitipPC.iss', line: /#define Old\w+ /, reason: 'the 2.x install, which the installer moves over and removes' },
+  { path: 'tests/installer/migration-test.ps1', reason: 'installs 2.1.0 and checks the move from it' },
   { path: 'LICENSE', reason: 'copyright notice' },
   { path: 'README.md', line: /(ituzlukov|robertpin)\/WindowsParentalControl/, reason: 'credits to the original project and the fork' },
   { path: 'src/TitipPC.Core/Models/BonusGrant.cs', line: /ituzlukov\/WindowsParentalControl/, reason: 'attribution of ported code' },

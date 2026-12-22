@@ -15,7 +15,7 @@ test('every EventType has an admin.event.* label in id and en', () => {
   const id = JSON.parse(read('src/TitipPC.Service/wwwroot/i18n/id.json'));
   const en = JSON.parse(read('src/TitipPC.Service/wwwroot/i18n/en.json'));
   for (const k of kinds) {
-    const m = home.match(new RegExp(`\\b${k}: '(admin\\.event\\.[a-z_]+)'`));
+    const m = home.match(new RegExp(`\\b${k}: '(admin\\.(?:r8\\.)?event\\.[a-z_]+)'`));
     assert.ok(m, `EVENT_KEYS lacks ${k}`);
     assert.ok(id[m[1]] && en[m[1]], `missing strings for ${m[1]}`);
   }

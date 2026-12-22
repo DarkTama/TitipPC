@@ -31,6 +31,8 @@ var qrBytes = TotpService.GenerateQrCodePng(uri, 4);
 Debug.Assert(qrBytes != null && qrBytes.Length > 0, "QR Code PNG bytes should not be empty");
 Debug.Assert(qrBytes[0] == 0x89 && qrBytes[1] == 0x50 && qrBytes[2] == 0x4E && qrBytes[3] == 0x47, "QR should be valid PNG");
 Console.WriteLine("✅ TOTP Service & QR Generation Verification Passed.");
+// Before anything else: it switches the data folder itself and needs no other host running.
+TitipPC.Tests.Phase6.MigrationChecks.Run();
 var tempDir = TestTemp.NewDir("data");
 Environment.SetEnvironmentVariable("TITIPPC_DATA_DIR", tempDir);
 try
@@ -345,8 +347,8 @@ Debug.Assert(latestReq != null && latestReq.Id == schedReq.Id, "Latest request s
 Console.WriteLine("✅ Schedule Exception Precedence & Extended Grace Requests Verification Passed.");
 
 // 15. Test AppVersion & UpdateService SemVer Logic
-Debug.Assert(AppVersion.Current == "2.1.0", "Current version should be 2.1.0");
-Debug.Assert(AppVersion.DisplayName == "v2.1.0", "Display name should be v2.1.0");
+Debug.Assert(AppVersion.Current == "3.0.0", "Current version should be 3.0.0");
+Debug.Assert(AppVersion.DisplayName == "v3.0.0", "Display name should be v3.0.0");
 Debug.Assert(AppVersion.GitHubRepo == "DarkTama/TitipPC", "GitHub repo match");
 
 Debug.Assert(UpdateService.IsNewerVersion("1.5.1", "1.5.0") == true, "1.5.1 is newer than 1.5.0");

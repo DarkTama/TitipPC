@@ -12,6 +12,7 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        TitipPC.Core.Migration.LegacyUserFiles.CopyOnce(); // before the theme reads ui.json
         DatabaseManager.Initialize();
         ThemeManager.Init(this);
         // The admin's name defaults to this Windows account (set once; changed later in the settings).

@@ -26,6 +26,7 @@ internal static class Program
         };
 
         // Theme and strings first: the controller builds the widget and tray menu from them.
+        TitipPC.Core.Migration.LegacyUserFiles.CopyOnce(); // before the preferences and widget settings are read
         ThemeManager.Init(app);
         var prefs = UiPreferences.Load();
         L.Load(app, prefs.Language, prefs.AdminName);
