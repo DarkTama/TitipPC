@@ -9,6 +9,7 @@
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join, normalize, extname } from 'node:path';
 import { DEFAULT_PAGES } from './fakepc.mjs';
+import { qrMatrix } from '../../server/internal/family/ui/assets/js/qr.js';
 
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.html': 'text/html', '.png': 'image/png', '.ico': 'image/x-icon', '.woff2': 'font/woff2' };
 const json = (obj, status = 200) => ({ status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify(obj) });
@@ -68,11 +69,31 @@ export function realDashboardPages({ root, fakeRef, children = [] }) {
         : i === 1
           ? { time: '08:01', username: kids[1]?.username, isSystem: false, kind: 'login', details: 'Remaining: 4h 26m' }
           : { time: `${String(8 + Math.floor(i / 60) % 12).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`, username: kids[i % kids.length]?.username, isSystem: false, kind: i % 2 ? 'sleep' : 'wake', details: '' });
+      // state.cleared: the data of a history clear, as the PC stores it (the event's details).
+      if (state.cleared) events.unshift({ time: '08:05', username: null, isSystem: false, kind: 'chat_cleared', details: state.cleared });
       return json({ date: new Date().toISOString().slice(0, 10), total: state.eventTotal, events });
     },
     '/api/admin/apps': () => json({ apps: ACTIVITY_APPS.map((a) => ({ ...a, minutes7: a.minutes * 3, minutes30: a.minutes * 8, lastUsed: new Date().toISOString().slice(0, 10) })) }),
     '/api/admin/settings': () => json({ viaVps: true, chatEnabled: true, languagePreset: 'id', turnWrapUpMinutes: 5 }),
     '/api/admin/vps/status': () => json({ enabled: true, connected: true, url: 'https://localhost' }),
+    // "Hubungkan HP": the PC asks the VPS for the link (link.create) and sends the QR as rows of modules.
+    '/api/admin/link/start': async (req) => {
+      const { sid } = JSON.parse(req.bodyText || '{}');
+      const kid = kids.find((k) => k.sid === sid);
+      state.calls.push({ path: req.path, body: { sid } });
+      try {
+        state.linkFrom = fakeRef.fake.calls.length;
+        const made = await rpc('link.create', { childSid: sid, childName: kid?.username ?? '', requireApproval: true });
+        const rows = qrMatrix(made.url).map((r) => r.map((d) => (d ? '1' : '0')).join(''));
+        const quiet = '0'.repeat(rows.length + 8);
+        const qr = [quiet, quiet, quiet, quiet, ...rows.map((r) => `0000${r}0000`), quiet, quiet, quiet, quiet];
+        return json({ url: made.url, code: made.code, secondsLeft: 600, address: new URL(made.url).host, qr });
+      } catch (e) { return json({ code: 'vps.' + String(e.message || e) }, 502); }
+    },
+    '/api/admin/link/status': () => {
+      const hit = fakeRef.fake.calls.slice(state.linkFrom ?? 0).find((c) => c.op === 'device.linked');
+      return json(hit ? { state: 'linked', deviceName: hit.args.deviceName } : { state: 'waiting' });
+    },
     '/api/admin/devices': async (req) => {
       const path = req.path;
       let body = {};

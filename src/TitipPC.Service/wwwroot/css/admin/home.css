@@ -98,7 +98,15 @@
 
 /* Phone line on a child card */
 .child-phone { color: var(--fg); font-size: 14px; overflow-wrap: anywhere; }
-.child-phone.is-active { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.child-phone.is-active, .child-phone.is-none { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .child-phone-text { flex: 1 1 160px; min-width: 0; }
 .child-phone.is-none { color: var(--fg-muted); }
+
+/* "Hubungkan HP" sheet: the QR stays black on white in both themes so a camera reads it. */
+.link-sheet, .link-sheet-body { display: flex; flex-direction: column; gap: 12px; }
+.link-sheet-body:empty, .link-status:empty { display: none; }
+.link-sheet p { margin: 0; overflow-wrap: anywhere; }
+.link-qr { align-self: center; width: min(240px, 100%); height: auto; aspect-ratio: 1; border-radius: 8px; }
+.link-code { align-self: center; font-size: 28px; font-weight: 600; letter-spacing: 2px; color: var(--fg-strong); }
+.link-left, .link-address { font-size: 14px; text-align: center; }
 .link-btn { min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; text-decoration: underline; cursor: pointer; }

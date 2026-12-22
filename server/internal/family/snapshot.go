@@ -49,6 +49,8 @@ type familyService struct {
 	hub     Hub
 	sockets socketBook
 
+	pcEvents sync.Mutex // one sender of fam_pc_event at a time
+
 	cardsMu    sync.Mutex
 	linkDecide func(ctx context.Context, cardID int64, refID, action string) (CardView, int, string, error)
 	// linkHTTP answers decide requests for link cards (Task 12, links.go).

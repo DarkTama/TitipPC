@@ -13,7 +13,7 @@ namespace TitipPC.Agent;
 
 /// <summary>
 /// The quiet notice cards in the corner of the screen: they never take focus, are not in Alt-Tab, play a Windows sound when they appear (see NoticeRules.SoundFor), and stay out of the
-/// way of the widget. Info hides after 6 s, warning after 10 s (the timer waits while the mouse is over the card), sticky stays until closed.
+/// way of the widget. Info hides after 6 s on screen, warning after 10 s (the timer waits while the mouse is over the card), sticky stays until closed.
 /// At most three show; older ones count as "+N". Clicking a card runs its action.
 /// </summary>
 public partial class NoticeCardWindow : Window
@@ -37,7 +37,6 @@ public partial class NoticeCardWindow : Window
     private sealed class CardView
     {
         public required NoticeCardState State { get; init; }
-        public double Remaining { get; set; }
         public bool Hovered { get; set; }
         public bool Fresh { get; set; }
     }
@@ -76,10 +75,8 @@ public partial class NoticeCardWindow : Window
         // One sound per card; a message folded into a card within the merge window is silent. The server already leaves chat cards
         // out in chat quiet hours, so quiet is false here; the rule itself (NoticeRules.SoundFor) still knows it.
         if (!merged) NoticeSounds.Play(NoticeRules.SoundFor(notice.kind, notice.action == "chat", quiet: false, soundOn: !notice.mute));
-        var seconds = NoticeKinds.AutoHideSeconds(card.Notice.kind);
         if (!_views.TryGetValue(card.Notice.id, out var view))
             _views[card.Notice.id] = view = new CardView { State = card, Fresh = true };
-        view.Remaining = seconds ?? double.PositiveInfinity; // a merge starts the time again
         if (merged) view.Fresh = false;
         Rebuild();
         if (!IsVisible && _showOnAdd) Show();
@@ -99,12 +96,7 @@ public partial class NoticeCardWindow : Window
 
     private void Tick()
     {
-        foreach (var view in _views.Values.ToList())
-        {
-            if (double.IsPositiveInfinity(view.Remaining) || view.Hovered) continue;
-            view.Remaining -= TickSeconds;
-            if (view.Remaining <= 0) Dismiss(view.State.Notice.id);
-        }
+        foreach (var id in _stack.Advance(TickSeconds, c => _views[c.Notice.id].Hovered)) Dismiss(id);
     }
 
     private void Dismiss(string id)

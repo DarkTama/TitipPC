@@ -13,6 +13,7 @@ import { store } from '/assets/js/admin/store.js';
 import { applyOnline, isBusy, noChildren, runAction, skeleton } from '/assets/js/admin/ui.js';
 import { revokeDevice } from '/assets/js/admin/tabs/device-actions.js';
 import { openLockSheet } from '/assets/js/admin/tabs/lock-sheet.js';
+import { openLinkSheet } from '/assets/js/admin/tabs/link-sheet.js';
 import { actionRows, sessionIdOf, chatHref, chatTarget, pendingPhones, phoneLine } from '/assets/js/admin/tabs/home-model.js';
 
 const STEPS = [-15, 15, 30, 60];
@@ -52,7 +53,8 @@ export const EVENT_KEYS = {
   link_phone_approved: 'admin.event.link_phone_approved',
   vps_outage_alerted: 'admin.event.vps_outage_alerted',
   vps_recovered: 'admin.event.vps_recovered',
-  legacy_data_removed: 'admin.r8.event.legacy_data_removed'
+  legacy_data_removed: 'admin.r8.event.legacy_data_removed',
+  chat_cleared: 'admin.r8.event.chat_cleared'
 };
 
 // The step last tapped per child, which shows "…" while the grant is in flight.
@@ -289,6 +291,17 @@ function revokeButton(device) {
   }, t('admin.devices.revoke'));
 }
 
+// "Hubungkan HP": the code and QR for this child's phone. Like Cabut it needs the PC and the VPS link; the reason
+// shows as the tooltip and the accessible description while it is disabled.
+function linkButton(child) {
+  const reason = !store.online ? t('admin.r8.link.offline_pc') : !vps.connected ? t('admin.r8.link.offline_vps') : null;
+  return el('button', {
+    type: 'button', class: 'btn btn-small', 'data-needs-pc': true, 'data-focus': `link:${child.sid}`,
+    disabled: !!reason, title: reason, 'aria-label': t('admin.r8.link.button_for', { child: child.username }),
+    onClick: () => openLinkSheet(child, refreshPhones)
+  }, t('admin.r8.link.button'));
+}
+
 // The phone line of a child card: its phone, a request waiting (jumps to that row) or nothing yet.
 function phoneLineNode(child) {
   const line = phoneLine(child, vps.devices, vps.enabled);
@@ -303,8 +316,9 @@ function phoneLineNode(child) {
       // Plain text: the box above ("Perlu tindakan") has the action; a second look-alike link only confused.
       t('admin.home.phone_pending'));
   }
-  // The dashboard has no link-code sheet for a child (the Agent and the chat app own that), so this is text only.
-  return el('div', { class: 'child-phone is-none' }, t('admin.home.phone_none'));
+  return el('div', { class: 'child-phone is-none' },
+    el('span', { class: 'child-phone-text' }, t('admin.home.phone_none')),
+    linkButton(child));
 }
 
 // ═══ RENDER ═══

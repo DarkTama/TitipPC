@@ -95,6 +95,9 @@ func (f *familyService) mount(mux *http.ServeMux) {
 	env.OnRead = append(env.OnRead, f.onRead)
 	env.OnPurge = append(env.OnPurge, f.onPurge)
 	env.OnSocket = append(env.OnSocket, f.onSocket)
+	env.OnClear = append(env.OnClear, f.onClear)
+	// onHello runs on the tunnel's read loop, which has to go on to receive the PC's replies.
+	chainHello(func(context.Context, string, func(any) error) { go f.flushPCEvents() })
 }
 
 func chainAck(fn func(context.Context, string, tunnel.Ack)) {

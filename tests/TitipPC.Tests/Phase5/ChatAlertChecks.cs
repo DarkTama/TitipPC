@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using TitipPC.Core.Data;
+using TitipPC.Core.Models;
 using TitipPC.Core.Vps;
 using TitipPC.Service.Tunnel;
 using TitipPC.Tests.Phase4;
@@ -130,6 +131,61 @@ internal static class ChatAlertChecks
             Debug.Assert(rpc.Calls.Any(c => c.Op == ChatAlerts.OpPresets), "The default answer options are sent on connect");
             Debug.Assert(rpc.Updates(ChatAlerts.Answered).Any(u => u.GetProperty("msgId").GetInt64() == 106), "The missed answer is sent on connect");
             Debug.Assert(SessionPromptRepository.GetById(second.Id)!.AnswerReported, "...and then marked");
+
+            // r8: the time of a Penting starts when it is shown, not while it waits behind a Mendesak.
+            void Clear() { foreach (var p in SessionPromptRepository.GetHistory(50).Where(p => p.Username == kid.Username && p.Status == "PENDING")) SessionPromptRepository.DismissPrompt(p.Id); }
+            SessionPrompt? Front() => SessionPromptRepository.GetActivePrompt(kid.Username);
+            SessionPrompt Of(long msg) => SessionPromptRepository.GetByChatMsgId(msg)!;
+            void Answer(long msg) => SessionPromptRepository.ResolvePrompt(Of(msg).Id, "ANSWER", "Oke", 1);
+            void Wait(int seconds) => now += TimeSpan.FromSeconds(seconds);
+            Clear();
+            now = DateTime.Now;
+            Handle(Alert(111, kid.Sid, "urgent", "Mendesak di depan"));
+            Handle(Alert(112, kid.Sid, "important", "Penting satu"));
+            Handle(Alert(113, kid.Sid, "important", "Penting dua"));
+            Debug.Assert(Front()!.ChatMsgId == 111, "The Mendesak is up first");
+            Wait(600);
+            Debug.Assert(Front()!.ChatMsgId == 111, "...and still is, ten minutes later");
+            Answer(111);
+            Debug.Assert(Front()?.ChatMsgId == 113, "The newest Penting is still there after ten minutes in the queue");
+            Wait(80);
+            Debug.Assert(Front()?.ChatMsgId == 113, "...and has its time from the moment it was shown");
+            Wait(15);
+            Debug.Assert(Front()?.ChatMsgId == 112 && Of(113).Status == "TIMEOUT", "The next waiting Penting follows, not expired while it waited");
+            Wait(80);
+            Debug.Assert(Front()?.ChatMsgId == 112, "...with its own full time");
+            Wait(15);
+            Debug.Assert(Front() == null && Of(112).Status == "TIMEOUT", "Then it is over");
+
+            // One that is withdrawn while it waits never shows; the others are not disturbed.
+            Handle(Alert(114, kid.Sid, "urgent", "Mendesak"));
+            Handle(Alert(115, kid.Sid, "important", "Tetap"));
+            Handle(Alert(116, kid.Sid, "important", "Ditarik"));
+            Front();
+            Wait(300);
+            SessionPromptRepository.DismissPrompt(Of(116).Id);
+            Answer(114);
+            Debug.Assert(Front()?.ChatMsgId == 115 && Of(116).Status == "DISMISSED", "A withdrawn Penting is skipped");
+            Clear();
+
+            // A Penting on screen that a newer one replaces gets a full time again when it comes back.
+            Handle(Alert(117, kid.Sid, "important", "Lama"));
+            Front();
+            Wait(60);
+            Handle(Alert(118, kid.Sid, "important", "Baru"));
+            Debug.Assert(Front()?.ChatMsgId == 118, "The newer one takes the screen");
+            Wait(70);
+            Answer(118);
+            Debug.Assert(Front()?.ChatMsgId == 117, "The replaced one comes back");
+            Wait(80);
+            Debug.Assert(Front()?.ChatMsgId == 117, "...with a new full time");
+            Clear();
+
+            // One the PC never got to show is not kept for ever: an hour, as a Mendesak is.
+            Handle(Alert(119, kid.Sid, "important", "Tidak pernah tampil"));
+            Wait(3601);
+            Debug.Assert(Front() == null && Of(119).Status == "TIMEOUT", "A Penting never shown is dropped after an hour");
+            now = DateTime.Now;
 
             // Junk is ignored, not shown.
             rpc.Calls.Clear();

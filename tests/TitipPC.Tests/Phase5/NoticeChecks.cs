@@ -254,6 +254,30 @@ internal static class NoticeChecks
         Debug.Assert(stack.Remove("7") && stack.Hidden == 1 && !stack.Remove("7"), "Closing one brings an older one back");
     }
 
+    /// <summary>r8: a card that waits behind "+N" keeps its time until it is on screen.</summary>
+    private static void CardTime()
+    {
+        static AgentNotice Info(string id) => new(id, "info", "T", "x");
+        var stack = new NoticeStack();
+        var t0 = new DateTime(2026, 12, 22, 10, 0, 0);
+        foreach (var id in new[] { "1", "2", "3", "4", "5" }) stack.Add(Info(id), t0); // one poll: 1 and 2 are behind "+2"
+        void Pass(double seconds)
+        {
+            foreach (var id in stack.Advance(seconds, _ => false)) stack.Remove(id);
+        }
+        Pass(7); // info cards stay 6 s
+        Debug.Assert(stack.Cards.Select(c => c.Notice.id).SequenceEqual(["1", "2"]), "Only the cards on screen ran out; the two waiting are still there");
+        Pass(5);
+        Debug.Assert(stack.Cards.Count == 2, "...with their full 6 s from now");
+        Pass(2);
+        Debug.Assert(stack.Cards.Count == 0, "Then they are gone too");
+
+        foreach (var id in new[] { "1", "2", "3", "4" }) stack.Add(Info(id), t0);
+        Debug.Assert(stack.Remove("1") && stack.Cards.Count == 3, "One withdrawn while it waits is simply gone");
+        Pass(7);
+        Debug.Assert(stack.Cards.Count == 0, "...and the rest run as usual");
+    }
+
     private static void PhoneRemaining()
     {
         var limit = new LimitConfig { DailyMinutes = 300, ScheduleStart = new TimeOnly(8, 0), ScheduleEnd = new TimeOnly(19, 19) };
@@ -268,6 +292,7 @@ internal static class NoticeChecks
     private static void Sounds()
     {
         PhoneRemaining();
+        CardTime();
         const string info = NoticeKinds.Info, warn = NoticeKinds.Warning, sticky = NoticeKinds.Sticky;
         Debug.Assert(NoticeRules.SoundFor(info, isChat: true, quiet: false, soundOn: true) == NoticeSound.Soft, "A chat card plays the soft sound");
         Debug.Assert(NoticeRules.SoundFor(info, true, quiet: true, soundOn: true) == NoticeSound.None, "No chat sound in quiet hours");

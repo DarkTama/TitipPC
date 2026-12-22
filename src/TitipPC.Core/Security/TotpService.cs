@@ -28,6 +28,14 @@ public static class TotpService
         return qrCode.GetGraphic(pixelsPerModule);
     }
 
+    /// <summary>The same code as rows of modules ('1' dark), quiet zone included, for a page that draws it itself.</summary>
+    public static List<string> QrRows(string text)
+    {
+        using var qrGenerator = new QRCoder.QRCodeGenerator();
+        using var data = qrGenerator.CreateQrCode(text, QRCoder.QRCodeGenerator.ECCLevel.M);
+        return data.ModuleMatrix.Select(row => new string(row.Cast<bool>().Select(dark => dark ? '1' : '0').ToArray())).ToList();
+    }
+
     public static bool VerifyCode(string secret, string code, int allowedDrift = 1)
     {
         if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(code))

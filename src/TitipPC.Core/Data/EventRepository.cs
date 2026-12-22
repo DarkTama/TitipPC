@@ -21,6 +21,24 @@ public static class EventRepository
         cmd.ExecuteNonQuery();
     }
 
+    /// <summary>Writes an event with the time it happened, unless exactly this one is there already (the VPS sends it
+    /// again when our answer got lost).</summary>
+    public static void LogOnce(string userSid, EventType eventType, string details, DateTime at)
+    {
+        using var connection = DatabaseManager.CreateConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO events (timestamp, user_sid, event_type, details)
+            SELECT @timestamp, @userSid, @eventType, @details
+            WHERE NOT EXISTS (SELECT 1 FROM events WHERE event_type = @eventType AND details = @details)
+            """;
+        cmd.Parameters.AddWithValue("@timestamp", at.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture));
+        cmd.Parameters.AddWithValue("@userSid", userSid);
+        cmd.Parameters.AddWithValue("@eventType", eventType.ToString());
+        cmd.Parameters.AddWithValue("@details", details);
+        cmd.ExecuteNonQuery();
+    }
+
     public static List<EventRecord> GetEvents(DateTime? from = null, DateTime? to = null, string? userSid = null)
     {
         using var connection = DatabaseManager.CreateConnection();

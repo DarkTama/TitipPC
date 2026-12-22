@@ -1699,6 +1699,7 @@ public sealed class WebServerHost : BackgroundService
         app.MapTurnEndpoints(CheckAuth, _sessionTracker, _telegramBotService, _logger);
         app.MapVpsEndpoints(CheckAuth);
         app.MapLinkEndpoints();
+        app.MapAdminLinkEndpoints(CheckAuth);
         app.MapPcSessionEndpoints();
 
         _logger.Information("Starting embedded WebServer on http://{Host}:{Port}", LoopbackOnly ? "127.0.0.1" : "0.0.0.0", port);

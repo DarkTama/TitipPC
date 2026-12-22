@@ -19,6 +19,8 @@ public sealed class SessionPrompt
     public long? ChatMsgId { get; set; }
     /// <summary>After this moment the prompt is no longer shown. Null: the old 5 minute rule.</summary>
     public DateTime? ExpiresAt { get; set; }
+    /// <summary>Since when a Penting is the popup on screen; null while it waits (and always for a Mendesak).</summary>
+    public DateTime? ScreenAt { get; set; }
     public bool ShownReported { get; set; }
     public bool AnswerReported { get; set; }
 

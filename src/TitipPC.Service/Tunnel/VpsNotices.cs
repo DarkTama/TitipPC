@@ -11,6 +11,7 @@ public static class VpsNotices
     public const string DeviceLinked = "device.linked";
     public const string DeviceRevoked = "device.revoked";
     public const string AdminSessionStarted = "admin.session.started";
+    public const string ChatCleared = "chat.cleared";
 
     /// <summary>Handles one call. Returns false for an op this PC does not know.</summary>
     public static async Task<bool> HandleAsync(string op, JsonElement? args, TelegramBotService telegram, Serilog.ILogger logger)
@@ -54,12 +55,37 @@ public static class VpsNotices
                         "Sesi admin baru dibuka lewat VPS. Jika bukan Anda, putuskan VPS di PC.",
                         "A new admin session was opened through the VPS. If this was not you, disconnect the VPS on the PC."), logger);
                 return true;
+            case ChatCleared:
+                LogCleared(a);
+                return true;
             case ChatAlerts.OpAlert: return await ChatAlerts.HandleAlertAsync(a, logger);
             case ChatNotices.OpNotice: return ChatNotices.Handle(a, out _);
             default:
                 return false;
         }
     }
+
+    /// <summary>The admin cleared chat history on the VPS: one line in Aktivitas, at the time it was done. The details are
+    /// data (who, what, which chat, how much; never a message), and the dashboard writes them in its language.</summary>
+    private static void LogCleared(JsonElement a)
+    {
+        var at = Number(a, "at");
+        if (at <= 0) return;
+        var details = JsonSerializer.Serialize(new
+        {
+            id = Number(a, "id"), at, by = Clean(Text(a, "by")), what = Text(a, "what") == "photos" ? "photos" : "all",
+            range = Text(a, "range") is "1w" or "1m" or "3m" ? Text(a, "range") : "all",
+            all = Flag(a, "all"), group = Flag(a, "group"), chat = Clean(Text(a, "chat")),
+            msgs = Number(a, "msgs"), imgs = Number(a, "imgs")
+        });
+        EventRepository.LogOnce("", EventType.CHAT_CLEARED, details, DateTimeOffset.FromUnixTimeSeconds(at).LocalDateTime);
+    }
+
+    private static long Number(JsonElement a, string name) =>
+        a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : 0;
+
+    private static bool Flag(JsonElement a, string name) =>
+        a.ValueKind == JsonValueKind.Object && a.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
     /// <summary>Strip what Markdown would read as formatting and what a name should not carry.</summary>
     private static string Clean(string s)

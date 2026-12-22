@@ -39,6 +39,11 @@ function sweepOld() {
 sweepOld();
 mkdirSync(runDir, { recursive: true });
 
+const closers = [];
+/** Runs before the run folder is deleted: close what this process itself holds open in it (a database),
+ *  or Windows keeps the file and the whole folder stays. */
+export function onCleanup(fn) { closers.push(fn); }
+
 export function makeDir(name) { return mkdtempSync(join(runDir, name + '-')); }
 
 export function killTree(pid) {
@@ -55,6 +60,7 @@ export function stopProc(proc) { if (proc?.pid) { killTree(proc.pid); livePids.d
 /** Synchronous (it runs inside 'exit'): kill what is still running, then delete the run folder. Safe to call twice. */
 export function cleanup() {
   for (const pid of [...livePids]) { killTree(pid); livePids.delete(pid); }
+  for (const fn of closers.splice(0)) { try { fn(); } catch { /* closed already */ } }
   if (keepDirs) return;
   try { rmSync(runDir, { recursive: true, force: true, maxRetries: 15, retryDelay: 200 }); } catch { /* reported by leftovers() */ }
 }
