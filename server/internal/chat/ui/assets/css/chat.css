@@ -127,7 +127,8 @@ button, input, textarea { font-family: inherit; }
 .conv-list .empty { padding: var(--sp-5) var(--sp-4); }
 
 .banner-slot:empty { display: none; }
-/* The first-visit install offer floats above the tab bar: it covers a little, it pushes nothing. */
+/* The first-visit install offer. On a phone it floats above the tab bar: it covers a little, it pushes nothing.
+   Next to an open chat it would cover the message kinds, so there it sits at the top of the list instead. */
 .banner-slot {
   position: fixed; left: var(--sp-4); right: var(--sp-4); z-index: 40; max-width: 480px; margin: 0 auto;
   bottom: calc(56px + var(--sp-2) + env(safe-area-inset-bottom));
@@ -138,6 +139,10 @@ button, input, textarea { font-family: inherit; }
   box-shadow: var(--shadow-elevated);
 }
 .install-banner > span, .ios-steps { flex: 1 1 200px; }
+@media (min-width: 840px) {
+  .banner-slot { position: static; flex: none; width: auto; max-width: none; margin: var(--sp-3) var(--sp-3) var(--sp-1); }
+  .install-banner { box-shadow: none; }
+}
 .ios-steps { margin: 0; padding-left: var(--sp-5); line-height: 1.6; }
 .install-banner .ios-steps { padding-left: 0; }
 .install-banner .ios-steps ol { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); }

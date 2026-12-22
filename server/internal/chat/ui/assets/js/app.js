@@ -225,11 +225,12 @@ try {
 const list = createList(ctx);
 const thread = createThread(ctx);
 const bannerSlot = el('div', { class: 'banner-slot' });
+list.root.querySelector('.list-head').after(bannerSlot);
 const tabTitle = el('h1', { class: 'tab-title' });
 const tabActions = el('div', { class: 'list-actions' });
 const tabBody = el('div', { class: 'tab-body' });
 const paneTab = el('section', { class: 'pane-tab' }, el('header', { class: 'list-head tab-head' }, tabTitle, tabActions), strips.make(), tabBody);
-const shell = el('div', { class: 'shell', 'data-view': 'list', 'data-tab': CHAT_TAB }, el('div', { class: 'pane-list' }, bannerSlot, list.root), el('main', { class: 'pane-thread' }, thread.root, el('div', { class: 'thread-placeholder muted', text: t('chat.pick') })), paneTab);
+const shell = el('div', { class: 'shell', 'data-view': 'list', 'data-tab': CHAT_TAB }, el('div', { class: 'pane-list' }, list.root), el('main', { class: 'pane-thread' }, thread.root, el('div', { class: 'thread-placeholder muted', text: t('chat.pick') })), paneTab);
 const tabbar = el('nav', { class: 'tabbar', role: 'tablist', 'aria-label': t('chat.tabs'), hidden: true });
 const appRoot = el('div', { class: 'app' }, shell, tabbar);
 document.getElementById('app').replaceWith(appRoot);

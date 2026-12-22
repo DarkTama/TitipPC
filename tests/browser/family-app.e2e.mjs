@@ -194,6 +194,15 @@ try {
     const fits = ['empty', 'one', 'three'].every((k) => boxes[k].sh <= boxes[k].ch) && boxes.three.h > boxes.one.h && boxes.one.h === boxes.empty.h;
     check(`r8 composer at ${scale * 100} %: no scrollbar empty, with one line and with three; at the full height it scrolls`, fits && boxes.many.sh > boxes.many.ch && boxes.many.h <= 160 && boxes.empty.h >= 44, JSON.stringify(boxes));
   }
+  for (const width of [840, 1366]) {
+    await admin.send('Emulation.setDeviceMetricsOverride', { width, height: 768, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    const at = JSON.parse(await admin.evalJs(`(() => { const r = (q) => { const e = document.querySelector(q)?.getBoundingClientRect(); return e && e.width ? [e.left, e.top, e.right, e.bottom].map(Math.round) : null; };
+      return JSON.stringify({ banner: r('.install-banner'), head: r('.pane-list .list-head'), chats: r('.conv-list'), thread: r('.pane-thread') }); })()`));
+    const { banner: b, head: h, chats: c, thread: th } = at;
+    check(`r8 banner: at ${width} px the install offer sits above the chat list and covers nothing`,
+      !!(b && h && c && th) && b[1] >= h[3] && b[3] <= c[1] && b[2] <= th[0], JSON.stringify(at));
+  }
   await admin.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
 
   // ---- settings: no deadlock, one sheet, push opt-in ----
