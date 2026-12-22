@@ -73,5 +73,5 @@ body:
     id: logs
     attributes:
       label: Logs / Error Output
-      description: Paste relevant logs from C:\ProgramData\TitipPC\logs (installer or upgrade problems: C:\Windows\Logs\TitipPC) or Event Viewer (DO NOT paste private bot tokens, chat IDs, or TOTP secrets!).
+      description: Paste relevant logs from C:\ProgramData\TitipPC\logs (for installer or upgrade problems, from C:\Windows\Logs\TitipPC) or Event Viewer (DO NOT paste private bot tokens, chat IDs, or TOTP secrets!).
       render: shell
