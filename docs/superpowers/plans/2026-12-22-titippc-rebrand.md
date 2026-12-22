@@ -1,6 +1,6 @@
 # TitipPC rebrand (v3.0.0): design and plan
 
-Status: waiting for the owner's approval. No code is changed before that.
+Status: approved by the owner on 2026-12-22. P1 is done.
 Branch: `feat/titippc-rebrand`, from `main` at v2.1.0.
 
 ## Goal
@@ -44,14 +44,14 @@ The product is called TitipPC everywhere, with the "Tiket Titip" logo from `bran
 The installer drives it. The data work is a command of the new service, `TitipPC.Service.exe migrate-from-2x`, so it can be tested on scratch folders.
 
 1. **Check.** Detect the old service. Check free space (old data size plus 500 MB). Not enough: stop with a message, nothing changed.
-2. **Stop the old version.** Close the old Agent and setup app, stop the old service, wait until it reports STOPPED (30 s limit), and set it to disabled. It is not deleted yet.
+2. **Stop the old version.** Close the old Agent and setup app, stop the old service, and wait until it reports STOPPED (30 s limit). Its start type stays automatic until step 6: if the power goes out half way, the old version simply starts again at the next boot.
 3. **Install** the new files in the new folder.
 4. **Copy the data**, never move it, into `TitipPC.partial` with the SYSTEM and Administrators ACL. Copy the database with the SQLite backup API. Then rewrite the capture paths, re-encrypt the VPS secret, run `PRAGMA integrity_check`, compare the row count of every table, and rename the folder to `TitipPC`.
-5. **Start** the new service and wait up to 60 s until `http://127.0.0.1:5050` answers with version 3.x.
-6. **Finish.** Only now: delete the old service, Run value, firewall rule, shortcuts, uninstall entry and program folder. The old data folder stays as a backup.
+5. **Start** the new service, registered as manual start for now, and wait up to 60 s until `http://127.0.0.1:5050` answers with version 3.x.
+6. **Finish.** Only now: set the new service to automatic, then disable and delete the old service, Run value, firewall rule, shortcuts, uninstall entry and program folder. The old data folder stays as a backup.
 7. **After 30 days** the new service deletes the old data folder, once it has started normally on at least 7 different days.
 
-**Rollback:** a failure in steps 2 to 5 removes the new service, sets the old service back to automatic, starts it, restores the Run value, and logs the reason. The old data was only read, so nothing is lost. A second run starts cleanly and ignores a leftover `.partial`.
+**Rollback:** a failure in steps 2 to 5 removes the new service and the data copy of this run, starts the old service, checks that the old Run value is there, and logs the reason. The old data was only read, so nothing is lost. A second run starts cleanly and ignores a leftover `.partial`.
 
 **Going back by hand** within the 30 days: uninstall TitipPC, run the 2.1.0 installer; it finds its old data folder. Usage recorded after the move is not in it. The uninstaller of 3.0 touches only the TitipPC folders.
 
@@ -63,8 +63,8 @@ The service on this PC is the real one, so no installer runs here before the own
 | Case | Must hold |
 |---|---|
 | Upgrade from 2.1.0 | Service runs as `TitipPC.Service`; row counts equal; VPS secret decrypts; capture files open; no old service, Run value, rule, shortcut or program folder |
-| Copy fails (forced) | The old service runs again on its old data; exit code is not 0 |
-| New service does not answer (forced) | Same as above |
+| Copy fails (the test holds a lock on the old database) | The old service runs again on its old data; exit code is not 0 |
+| New service does not answer (the test occupies port 5050) | Same as above |
 | Run again after a failure | The upgrade succeeds |
 | 3.0 over 3.0 | Data kept, no migration |
 | Fresh install, then uninstall | No old names created; nothing outside the TitipPC folders removed |
