@@ -48,6 +48,7 @@ internal static class EnforcementChecks
             LinkScreenTimeNotCharged();
             StaleHeartbeatCharges();
             DeviceLinkedEvent_ClosesCover_AndAllowanceIsNormal();
+            ChatClearedEvent_IsWrittenOnce();
             AgentAbsentInCover60s_LocksSession();
             CoverIdle3Minutes_LogsOff_ActiveInputDoesNot();
             VpsDown_NoCapAndEventLoggedOncePerDay();
@@ -135,6 +136,22 @@ internal static class EnforcementChecks
         Debug.Assert(LinkEnforcement.ShouldCharge(_kid, Usage()), "Heartbeat older than 20 s -> charged again");
         LinkEnforcement.RecordLinkScreen(Sid, false);
         Debug.Assert(LinkEnforcement.ShouldCharge(_kid, Usage()), "Closed -> charged");
+    }
+
+    /// <summary>r8: a history clear on the VPS becomes one Aktivitas event, dated when it was done, also when sent twice.</summary>
+    private static void ChatClearedEvent_IsWrittenOnce()
+    {
+        var at = DateTimeOffset.Now.AddHours(-3);
+        var args = JsonSerializer.SerializeToElement(new { id = 41, at = at.ToUnixTimeSeconds(), by = "Eka", what = "all", range = "1w", chat = "Eka & EnfKid", msgs = 12, imgs = 3, body = "rahasia" });
+        Debug.Assert(VpsNotices.HandleAsync(VpsNotices.ChatCleared, args, null!, Phase4Host.Logger).GetAwaiter().GetResult(), "The op is known");
+        VpsNotices.HandleAsync(VpsNotices.ChatCleared, args, null!, Phase4Host.Logger).GetAwaiter().GetResult();
+        var events = EventRepository.GetEvents().Where(e => e.EventType == EventType.CHAT_CLEARED).ToList();
+        Debug.Assert(events.Count == 1, "Sent twice, written once");
+        Debug.Assert(Math.Abs((events[0].Timestamp - at.LocalDateTime).TotalSeconds) < 1, "Dated when it was done");
+        Debug.Assert(EventFeed.Kind(events[0].EventType, events[0].Details) == "chat_cleared", "Its own kind");
+        using var d = JsonDocument.Parse(events[0].Details);
+        Debug.Assert(d.RootElement.GetProperty("by").GetString() == "Eka" && d.RootElement.GetProperty("msgs").GetInt32() == 12 && d.RootElement.GetProperty("chat").GetString() == "Eka & EnfKid", "Who and what");
+        Debug.Assert(!events[0].Details.Contains("rahasia"), "Only the named fields are kept");
     }
 
     private static void DeviceLinkedEvent_ClosesCover_AndAllowanceIsNormal()

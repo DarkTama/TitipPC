@@ -705,5 +705,19 @@
   "admin.r7.gif.mib": "{n} MiB",
   "admin.r7.gif.hint": "GIFs use space on the VPS and follow \"Keep photos for\". When this is off, a picked GIF is sent as a still image.",
 
-  "admin.r8.event.legacy_data_removed": "The old version's data copy was deleted, 30 days after the move"
+  "admin.r8.event.legacy_data_removed": "The old version's data copy was deleted, 30 days after the move",
+  "admin.r8.event.chat_cleared": "Chat history cleared on the VPS",
+  "admin.r8.cleared.messages_photos": "Messages and photos",
+  "admin.r8.cleared.photos": "Photos only",
+  "admin.r8.cleared.all_chats": "all chats",
+  "admin.r8.cleared.group": "the Keluarga group",
+  "admin.r8.cleared.chat": "chat {names}",
+  "admin.r8.cleared.one_chat": "one chat",
+  "admin.r8.cleared.range_all": "everything",
+  "admin.r8.cleared.range_1w": "older than 1 week",
+  "admin.r8.cleared.range_1m": "older than 1 month",
+  "admin.r8.cleared.range_3m": "older than 3 months",
+  "admin.r8.cleared.count": "messages: {msgs}, photos: {imgs}",
+  "admin.r8.cleared.count_photos": "photos: {imgs}",
+  "admin.r8.cleared.by": "by {name}"
 }

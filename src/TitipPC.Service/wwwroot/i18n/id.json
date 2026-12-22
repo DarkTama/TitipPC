@@ -705,5 +705,19 @@
   "admin.r7.gif.mib": "{n} MiB",
   "admin.r7.gif.hint": "GIF memakai ruang di VPS dan ikut aturan \"Simpan foto selama\". Kalau dimatikan, GIF yang dipilih dikirim sebagai gambar diam.",
 
-  "admin.r8.event.legacy_data_removed": "Salinan data versi lama dihapus, 30 hari setelah pindah"
+  "admin.r8.event.legacy_data_removed": "Salinan data versi lama dihapus, 30 hari setelah pindah",
+  "admin.r8.event.chat_cleared": "Riwayat chat dihapus di VPS",
+  "admin.r8.cleared.messages_photos": "Pesan dan foto",
+  "admin.r8.cleared.photos": "Foto saja",
+  "admin.r8.cleared.all_chats": "semua obrolan",
+  "admin.r8.cleared.group": "grup Keluarga",
+  "admin.r8.cleared.chat": "obrolan {names}",
+  "admin.r8.cleared.one_chat": "satu obrolan",
+  "admin.r8.cleared.range_all": "seluruhnya",
+  "admin.r8.cleared.range_1w": "lebih lama dari 1 minggu",
+  "admin.r8.cleared.range_1m": "lebih lama dari 1 bulan",
+  "admin.r8.cleared.range_3m": "lebih lama dari 3 bulan",
+  "admin.r8.cleared.count": "{msgs} pesan, {imgs} foto",
+  "admin.r8.cleared.count_photos": "{imgs} foto",
+  "admin.r8.cleared.by": "oleh {name}"
 }

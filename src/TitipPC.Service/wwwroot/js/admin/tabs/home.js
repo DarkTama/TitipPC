@@ -52,7 +52,8 @@ export const EVENT_KEYS = {
   link_phone_approved: 'admin.event.link_phone_approved',
   vps_outage_alerted: 'admin.event.vps_outage_alerted',
   vps_recovered: 'admin.event.vps_recovered',
-  legacy_data_removed: 'admin.r8.event.legacy_data_removed'
+  legacy_data_removed: 'admin.r8.event.legacy_data_removed',
+  chat_cleared: 'admin.r8.event.chat_cleared'
 };
 
 // The step last tapped per child, which shows "…" while the grant is in flight.

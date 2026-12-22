@@ -120,7 +120,7 @@ const fakeChildren = [{ sid: 'S-KAKAK', name: 'Kakak' }, { sid: 'S-ADIK', name: 
 const dash = realDashboardPages({ root, fakeRef, children: fakeChildren }); // the real Beranda, served by the fake PC
 try {
   fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: fakeChildren, pages: { ...dash.pages, ...settingsDashPages() },
-    handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}) } }); // the real PC turns these into popups and corner cards; the fake only records them
+    handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}), 'chat.cleared': async () => ({}) } }); // the real PC turns these into popups and corner cards; the fake only records them
   fakeRef.fake = fake;
 } catch (e) { console.error('FAIL: fake PC did not connect: ' + e.message); stopProc(server); process.exit(1); }
 
@@ -462,6 +462,23 @@ try {
   check('clear: one "chat.clear" audit row with counts only', db.prepare(`SELECT detail FROM audit WHERE action='chat.clear'`).all().map((r) => r.detail).join('|') === `what=photos conv=0 range=all msgs=0 imgs=1 bytes=2560`, JSON.stringify(db.prepare(`SELECT detail FROM audit WHERE action='chat.clear'`).all()));
   check('clear: a request for the removed photo is 404 or 410, never 500', [404, 410].includes(await kid.evalJs(`fetch('/api/chat/img/${photoId}').then(r => r.status)`)));
   check('clear: a child cannot clear (403)', (await kid.evalJs(`fetch('/api/chat/admin/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: 'all', conv: 0, range: 'all' }) }).then(r => r.status)`)) === 403);
+  // r8: the clear reaches the PC's Aktivitas. The PC side writes it from these fields (TitipPC.Tests); here the call and the line.
+  const cleared = await fake.waitFor('chat.cleared', () => true, 6000).catch((e) => e);
+  const c = cleared.args || {};
+  check('r8 clear: the PC is told who cleared what and when, with counts only', c.by === 'Bunda Rina' && c.what === 'photos' && c.all === true && c.range === 'all' && c.imgs === 1 && c.msgs === 0
+    && Math.abs(c.at - now()) < 120 && c.id > 0 && !JSON.stringify(c).includes('foto lama'), JSON.stringify(cleared.args || cleared.message));
+  check('r8 clear: nothing waits any more', Boolean(await waitFor(() => db.prepare(`SELECT COUNT(*) n FROM fam_pc_event`).get().n === 0, 5000)));
+  dash.state.real = true;
+  dash.state.cleared = JSON.stringify(c);
+  await admin.goto('about:blank', 300);
+  await admin.goto(O + '/admin#/aktivitas', 3500);
+  const line = await admin.until(`[...document.querySelectorAll('.act-event')].map(e => e.innerText.replace(/\\s+/g, ' ')).find(t => /Riwayat chat dihapus/.test(t)) || ''`, 10000);
+  check('r8 clear: Aktivitas lists it, with what went and who did it', /Riwayat chat dihapus di VPS/.test(line) && /Foto saja · semua obrolan · seluruhnya · 1 foto · oleh Bunda Rina/.test(line), line);
+  if (shots) await admin.shot(join(shots, 'r8-aktivitas-cleared.png'));
+  dash.state.cleared = null;
+  dash.state.real = false;
+  await admin.goto(O + '/admin/dash#/pengaturan/riwayat', 3500);
+  await admin.until(`Boolean(document.getElementById('set-retention'))`, 8000);
   check('dashboard: each setting has one control (no chat on/off, admin-name or device list twin in the chat app)', await admin.evalJs(`document.querySelectorAll('#set-admin-name').length === 1 && document.querySelectorAll('#set-chat-enabled-label').length === 1`) === true);
 
   // ---- Round 7: the dashboard's "Izinkan GIF animasi" and "Batas ukuran GIF" (Riwayat & penyimpanan) ----
@@ -1251,7 +1268,7 @@ try {
 
     // The PC comes back: the offline page sends the visitor back to where they were, hash included.
     fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: fakeChildren, pages: { ...dash.pages, ...settingsDashPages() },
-      handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}) } });
+      handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}), 'chat.cleared': async () => ({}) } });
     fakeRef.fake = fake;
     check('offline flow: with the PC back, the offline page returns to the dashboard, hash kept', Boolean(await admin.until(`location.pathname + location.hash === ${JSON.stringify(dashAt)}`, 20000, 500)), await admin.evalJs('location.href'));
     await sleep(6000); // let the dashboard finish loading its files before the PC goes again

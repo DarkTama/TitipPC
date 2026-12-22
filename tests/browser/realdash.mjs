@@ -68,6 +68,8 @@ export function realDashboardPages({ root, fakeRef, children = [] }) {
         : i === 1
           ? { time: '08:01', username: kids[1]?.username, isSystem: false, kind: 'login', details: 'Remaining: 4h 26m' }
           : { time: `${String(8 + Math.floor(i / 60) % 12).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`, username: kids[i % kids.length]?.username, isSystem: false, kind: i % 2 ? 'sleep' : 'wake', details: '' });
+      // state.cleared: the data of a history clear, as the PC stores it (the event's details).
+      if (state.cleared) events.unshift({ time: '08:05', username: null, isSystem: false, kind: 'chat_cleared', details: state.cleared });
       return json({ date: new Date().toISOString().slice(0, 10), total: state.eventTotal, events });
     },
     '/api/admin/apps': () => json({ apps: ACTIVITY_APPS.map((a) => ({ ...a, minutes7: a.minutes * 3, minutes30: a.minutes * 8, lastUsed: new Date().toISOString().slice(0, 10) })) }),

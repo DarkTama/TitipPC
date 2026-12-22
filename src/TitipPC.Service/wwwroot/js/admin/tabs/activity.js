@@ -127,12 +127,32 @@ function frequentAppsCard({ data, period, expanded, onPeriod, onExpand, quietWhe
     note);
 }
 
+const CLEAR_RANGE = { all: 'admin.r8.cleared.range_all', '1w': 'admin.r8.cleared.range_1w', '1m': 'admin.r8.cleared.range_1m', '3m': 'admin.r8.cleared.range_3m' };
+
+// What a history clear removed, from the event's data (never any message content).
+export function clearedDetail(details) {
+  let c;
+  try { c = JSON.parse(details); } catch { return null; }
+  if (!c || typeof c !== 'object') return null;
+  const chat = c.all ? t('admin.r8.cleared.all_chats')
+    : c.group ? t('admin.r8.cleared.group')
+      : c.chat ? t('admin.r8.cleared.chat', { names: c.chat }) : t('admin.r8.cleared.one_chat');
+  const parts = [
+    t(c.what === 'photos' ? 'admin.r8.cleared.photos' : 'admin.r8.cleared.messages_photos'),
+    chat,
+    t(CLEAR_RANGE[c.range] ?? CLEAR_RANGE.all),
+    c.what === 'photos' ? t('admin.r8.cleared.count_photos', { imgs: c.imgs }) : t('admin.r8.cleared.count', { msgs: c.msgs, imgs: c.imgs }),
+  ];
+  return c.by ? `${parts.join(' · ')} · ${t('admin.r8.cleared.by', { name: c.by })}` : parts.join(' · ');
+}
+
 // The detail line of an event. A sign-in carries the time left, written here in the dashboard's language.
 function eventDetail(event) {
   if (event.kind === 'login') {
     const seconds = loginRemainingSeconds(event.details);
     if (seconds !== null) return t('admin.r6g.signin_left', { time: formatDuration(Math.floor(seconds / 60)) });
   }
+  if (event.kind === 'chat_cleared') return clearedDetail(event.details);
   return event.details || null;
 }
 
