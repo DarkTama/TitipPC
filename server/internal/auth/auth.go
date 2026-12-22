@@ -52,7 +52,7 @@ func New(d app.Deps) (*Service, error) {
 	}
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID:          d.Cfg.Domain,
-		RPDisplayName: "Parental Control",
+		RPDisplayName: "TitipPC",
 		RPOrigins:     []string{d.Cfg.Origin},
 		AuthenticatorSelection: protocol.AuthenticatorSelection{
 			ResidentKey:        protocol.ResidentKeyRequirementRequired,

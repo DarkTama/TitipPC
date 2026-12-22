@@ -18,6 +18,8 @@
   /* Control borders (inputs, checkboxes, outlined buttons). Dark #737894 (same as the WPF LineStrong brush): at least 3:1 on bg, surface and raised. */
   --line-strong: #737894;
   --fg-strong: #ECEAE3;
+  --brand-mark: #D8B46A;
+  --brand-pc: #D8B46A;
   --fg: #C9CBD6;
   --fg-muted: #979BAE; /* 4.92:1 on raised #2A2D40, 5.99:1 on surface */
   --accent: #D8B46A;
@@ -90,6 +92,8 @@
   --line: #DDD9CF; /* decorative dividers only */
   --line-strong: #8A8676; /* controls, same as the WPF LineStrong brush: 3.65:1 on surface #FFFFFF, at least 3:1 on bg and raised */
   --fg-strong: #12141F;
+  --brand-mark: #12141F;
+  --brand-pc: #A9822F;
   --fg: #2B2E3E;
   --fg-muted: #5D6070;
   --accent: #D8B46A;
@@ -122,6 +126,8 @@
     --line: #DDD9CF; /* decorative dividers only */
     --line-strong: #8A8676; /* controls, same as the WPF LineStrong brush: 3.65:1 on surface #FFFFFF, at least 3:1 on bg and raised */
     --fg-strong: #12141F;
+    --brand-mark: #12141F;
+    --brand-pc: #A9822F;
     --fg: #2B2E3E;
     --fg-muted: #5D6070;
     --accent: #D8B46A;

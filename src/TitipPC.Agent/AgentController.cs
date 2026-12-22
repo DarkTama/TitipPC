@@ -1,3 +1,4 @@
+using TitipPC.Core.Models;
 using System.Net.Http;
 using System.Diagnostics;
 using System.Drawing;
@@ -111,8 +112,6 @@ public sealed class AgentController : IDisposable
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(3) };
     private readonly WidgetWindow _widgetWindow;
     private NoticeCardWindow? _noticeWindow;
-    /// <summary>The window title of the family chat (the page sets it); a chat notice is not shown while that window is in front.</summary>
-    private static readonly string[] ChatWindowNames = ["Keluarga"];
     private DispatcherTimer? _watchTimer;
     private int _currentWatchInterval;
     private bool _disposed;
@@ -128,14 +127,12 @@ public sealed class AgentController : IDisposable
     private DateOnly _remindShownOn = DateOnly.MinValue;
     private bool _vpsConnected;
     private int _unreadCount;
+    private Icon? _trayIcon;
     private Icon? _unreadTrayIcon;
     private System.Windows.Forms.ToolStripMenuItem? _linkItem;
     private System.Windows.Forms.ToolStripMenuItem? _chatItem;
 
     private sealed record UnreadResponse(int count);
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
-    private static extern bool DestroyIcon(IntPtr hIcon);
 
     public AgentController(System.Windows.Application app)
     {
@@ -149,7 +146,7 @@ public sealed class AgentController : IDisposable
 
         _notifyIcon = new System.Windows.Forms.NotifyIcon
         {
-            Icon = SystemIcons.Shield,
+            Icon = _trayIcon = TrayIcons.Normal(),
             Visible = true,
             Text = L.T("agent.tray.name")
         };
@@ -237,7 +234,8 @@ public sealed class AgentController : IDisposable
     {
         if (notices == null || notices.Count == 0) return;
         var (process, title) = ActivityTracker.SampleForegroundWindow();
-        var chatInFront = NoticeRules.ChatInForeground(process, title, ChatWindowNames);
+        // A chat notice is not shown while the chat window itself is in front.
+        var chatInFront = ActivityNames.IsChatWindow(process, title);
         _app.Dispatcher.Invoke(() =>
         {
             foreach (var notice in notices)
@@ -354,49 +352,13 @@ public sealed class AgentController : IDisposable
     {
         if (_unreadCount > 0)
         {
-            _unreadTrayIcon ??= CreateBadgedTrayIcon();
+            _unreadTrayIcon ??= TrayIcons.Unread();
             _notifyIcon.Icon = _unreadTrayIcon;
         }
         else
         {
-            _notifyIcon.Icon = SystemIcons.Shield;
+            _notifyIcon.Icon = _trayIcon;
         }
-    }
-
-    private static Icon CreateBadgedTrayIcon()
-    {
-        using var bmp = new Bitmap(32, 32);
-        using (var g = Graphics.FromImage(bmp))
-        {
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.DrawIcon(SystemIcons.Shield, new Rectangle(0, 0, 32, 32));
-            var border = ResolveThemeDrawingColor("--ink-950", 0x1F1412);
-            var dot = ResolveThemeDrawingColor("--gold-400", 0x6AB4D8);
-            using var borderBrush = new SolidBrush(border);
-            using var dotBrush = new SolidBrush(dot);
-            g.FillEllipse(borderBrush, 18, 0, 14, 14);
-            g.FillEllipse(dotBrush, 20, 2, 10, 10);
-        }
-        var hIcon = bmp.GetHicon();
-        try
-        {
-            using var temp = Icon.FromHandle(hIcon);
-            return (Icon)temp.Clone();
-        }
-        finally
-        {
-            DestroyIcon(hIcon);
-        }
-    }
-
-    private static Color ResolveThemeDrawingColor(string key, int fallbackBgr)
-    {
-        if (System.Windows.Application.Current?.TryFindResource(key) is System.Windows.Media.SolidColorBrush brush)
-        {
-            var c = brush.Color;
-            return ColorTranslator.FromWin32((c.B << 16) | (c.G << 8) | c.R);
-        }
-        return ColorTranslator.FromWin32(fallbackBgr);
     }
 
     /// <summary>Opens the "Hubungkan HP" window, or brings the open one forward.</summary>
@@ -715,6 +677,7 @@ public sealed class AgentController : IDisposable
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
         _unreadTrayIcon?.Dispose();
+        _trayIcon?.Dispose();
         _httpClient.Dispose();
         try
         {

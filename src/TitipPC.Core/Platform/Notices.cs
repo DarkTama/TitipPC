@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Collections.Concurrent;
 
 namespace TitipPC.Core.Platform;
@@ -167,14 +168,33 @@ public static class NoticeRules
     public static readonly TimeSpan MergeWindow = TimeSpan.FromSeconds(10);
 
     /// <summary>True when the chat of this user is the window in front: then a chat notice would only repeat what is on screen.</summary>
-    public static bool ChatInForeground(string? processName, string? windowTitle, IEnumerable<string> appNames)
+    /// <param name="appNames">Names that mark the chat anywhere in the title.</param>
+    /// <param name="exactNames">
+    /// Names that mark it only as the whole title of the window, apart from the unread count and the browser's own suffix:
+    /// "TitipPC" is also in the title of the dashboard and of pages about the product, which are not the chat.
+    /// </param>
+    public static bool ChatInForeground(string? processName, string? windowTitle, IEnumerable<string> appNames, IEnumerable<string>? exactNames = null)
     {
         if (string.IsNullOrWhiteSpace(processName) || string.IsNullOrWhiteSpace(windowTitle)) return false;
         var p = processName.Trim();
         if (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) p = p[..^4];
         if (!(p.Equals("msedge", StringComparison.OrdinalIgnoreCase) || p.Equals("chrome", StringComparison.OrdinalIgnoreCase)
               || p.Equals("firefox", StringComparison.OrdinalIgnoreCase))) return false;
-        return appNames.Any(n => !string.IsNullOrWhiteSpace(n) && windowTitle.Contains(n.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (appNames.Any(n => !string.IsNullOrWhiteSpace(n) && windowTitle.Contains(n.Trim(), StringComparison.OrdinalIgnoreCase))) return true;
+        return (exactNames ?? []).Any(n => !string.IsNullOrWhiteSpace(n) && WholeTitle(n.Trim(), windowTitle));
+    }
+
+    /// <summary>
+    /// "TitipPC", "(3) TitipPC", "TitipPC - (3) TitipPC" (an installed app: its name, then the page title), each with or
+    /// without what Edge, Chrome or Firefox add behind it ("and 2 more pages - Personal - Microsoft Edge").
+    /// </summary>
+    private static bool WholeTitle(string name, string windowTitle)
+    {
+        var page = $@"(\(\d+\+?\) )?{Regex.Escape(name)}";
+        // Edge writes a zero-width space between "Microsoft" and "Edge".
+        const string browser = @"( and \d+ more pages?)?(( - [^-]+)? - Microsoft Edge| - Google Chrome| [-—] Mozilla Firefox)";
+        return Regex.IsMatch(windowTitle.Replace("\u200B", "").Trim(), $"^{page}( - {page})?({browser})?$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     /// <summary>

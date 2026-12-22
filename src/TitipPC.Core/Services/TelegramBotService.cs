@@ -712,7 +712,7 @@ public sealed class TelegramBotService
         }
         else if (text.StartsWith("/help", StringComparison.OrdinalIgnoreCase) || text.StartsWith("/start", StringComparison.OrdinalIgnoreCase))
         {
-            var helpMsg = "🛡️ *Parental Control Admin Bot*\n\n"
+            var helpMsg = "🛡️ *TitipPC Admin Bot*\n\n"
                         + "Perintah yang tersedia:\n"
                         + "• `/ask [user] [pesan]` — Kirim pesan interaktif ke anak\n"
                         + "• `/capture [user]` — Ambil tangkapan layar desktop diam-diam\n"

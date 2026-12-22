@@ -52,7 +52,7 @@ function paintCountdown() {
   const text = formatTime(secondsLeft);
   $('countdownTimer').textContent = text;
   $('countdownTimer').classList.toggle('expired', secondsLeft <= 0);
-  document.title = `[${text}] Parental Control`;
+  document.title = `[${text}] TitipPC`;
 }
 
 function tickCountdown() {

@@ -43,6 +43,7 @@ internal static class Program
                 Lang = lang;
                 LoadStrings(app, lang);
                 CheckTokens(theme);
+                if (lang == "id") count += TrayPngs(output, theme);
 
                 foreach (var (name, build) in ControlCases.All().Concat(AdminCases.All()).Concat(AdminCases.VpsCards()).Concat(WidgetCases.All()).Concat(DialogCases.All()))
                 {
@@ -63,6 +64,30 @@ internal static class Program
         {
             TestTemp.Delete(dataDir);
         }
+    }
+
+    /// <summary>The tray icons at the sizes Windows uses, pixel for pixel (tray-*) and enlarged to look at (tray-zoom-*).</summary>
+    private static int TrayPngs(string output, string theme)
+    {
+        var count = 0;
+        var zoom = new System.Drawing.Bitmap(6 * 136, 136);
+        using var g = System.Drawing.Graphics.FromImage(zoom);
+        g.Clear(theme == "dark" ? System.Drawing.Color.FromArgb(32, 32, 32) : System.Drawing.Color.FromArgb(243, 243, 243));
+        g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+        g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.Half;
+        foreach (var size in new[] { 16, 20, 32 })
+        foreach (var unread in new[] { false, true })
+        {
+            using var icon = unread ? TitipPC.Agent.TrayIcons.Unread(size) : TitipPC.Agent.TrayIcons.Normal(size);
+            Require(icon.Width == size, $"tray icon at {size} px is {icon.Width} px");
+            using var bitmap = icon.ToBitmap();
+            bitmap.Save(Path.Combine(output, $"tray-{(unread ? "unread" : "normal")}-{size}-{theme}.png"));
+            g.DrawImage(bitmap, count * 136 + 4, 4, 128, 128);
+            count++;
+        }
+        zoom.Save(Path.Combine(output, $"tray-zoom-{theme}.png"));
+        zoom.Dispose();
+        return count + 1;
     }
 
     /// <summary>The admin name the PNGs show, so a leftover "{admin}" would be visible as such.</summary>

@@ -57,7 +57,7 @@ public partial class TotpViewModel : ObservableObject
     private void Show(string secret)
     {
         Secret = secret;
-        Qr = Desktop.Qr(TotpService.GenerateOtpauthUri("ParentalControl", Environment.MachineName, secret));
+        Qr = Desktop.Qr(TotpService.GenerateOtpauthUri("TitipPC", Environment.MachineName, secret));
         Code = "";
         Error = "";
         Copied = false;

@@ -37,7 +37,7 @@ public static class PopupText
 
     private static string Pick(string lang, string id, string en) => lang == "en" ? en : id;
 
-    public static string Title(PopupTitle title, string lang) => "Parental Control — " + title switch
+    public static string Title(PopupTitle title, string lang) => "TitipPC — " + title switch
     {
         PopupTitle.SessionActive => Pick(lang, "Sesi Aktif", "Session Started"),
         PopupTitle.TimeWarning => Pick(lang, "Peringatan Waktu Layar", "Screen Time Warning"),

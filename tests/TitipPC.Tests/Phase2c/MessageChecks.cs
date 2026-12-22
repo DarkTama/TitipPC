@@ -39,7 +39,7 @@ internal static class MessageChecks
         Debug.Assert(PopupText.LockCountdown("en", "Break", 15) == "Break\n\n(The screen will lock automatically in 15 seconds)", "English countdown");
         Debug.Assert(PopupText.LockCountdown("id", "Rehat", 15) == "Rehat\n\n(Layar akan otomatis dikunci dalam 15 detik)", "Indonesian countdown");
         foreach (var title in Enum.GetValues<PopupTitle>())
-            Debug.Assert(PopupText.Title(title, "id") != PopupText.Title(title, "en") && PopupText.Title(title, "id").StartsWith("Parental Control"), $"Title {title} in both languages");
+            Debug.Assert(PopupText.Title(title, "id") != PopupText.Title(title, "en") && PopupText.Title(title, "id").StartsWith("TitipPC"), $"Title {title} in both languages");
         Debug.Assert(PopupText.Title(PopupTitle.SessionActive, "") == PopupText.Title(PopupTitle.SessionActive, "id"), "Blank preset means Indonesian");
         Debug.Assert(PopupText.Until(" (boleh sampai 21:00)", "en") == " (allowed until 21:00)" && PopupText.Until(" (boleh sampai 21:00)", "id") == " (boleh sampai 21:00)", "Window extension note");
         SettingsRepository.ApplyLanguagePreset("id");
