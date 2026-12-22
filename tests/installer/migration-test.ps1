@@ -27,7 +27,7 @@ $oldDir = 'C:\Custom PC'          # 2.x need not be in the default folder
 $oldData = 'C:\ProgramData\ParentalControl'
 $newDir = 'C:\Program Files\TitipPC'
 $newData = 'C:\ProgramData\TitipPC'
-$setupLogs = 'C:\ProgramData\TitipPCSetupLogs'
+$setupLogs = 'C:\Windows\Logs\TitipPC'
 $run = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run'
 $uninstall = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
 $oldKey = "$uninstall\{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}_is1"
@@ -179,6 +179,26 @@ function Check-NoOldPieces {
     Check (-not (Test-Path $oldDir)) 'the old program folder is gone'
 }
 
+# Who owns what SYSTEM and the elevated installer make: the migration trusts an existing folder only by this.
+function Check-Owner($folder) {
+    $owner = (Get-Acl $folder).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    Check ($owner -in 'S-1-5-18', 'S-1-5-32-544') "$folder is owned by SYSTEM or Administrators ($owner)"
+}
+
+# What a standard user can do before the upgrade: make the data folder, with a database of their own.
+function Plant-DataFolder {
+    New-Item -ItemType Directory -Force $newData | Out-Null
+    Set-Content "$newData\data.db" 'planted'
+    & icacls $newData /setowner $child /T | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'could not give the planted folder to the child' }
+}
+
+function Check-PlantedSetAside {
+    $aside = @(Get-ChildItem 'C:\ProgramData' -Directory -Filter 'TitipPC.aside-*')
+    Check ($aside.Count -eq 1 -and (Get-Content "$($aside[0].FullName)\data.db") -eq 'planted') 'the planted folder was set aside'
+    Remove-Item $aside[0].FullName -Recurse -Force
+}
+
 function Check-NewInstall {
     $service = Service 'TitipPC.Service'
     Check ($null -ne $service) 'TitipPC.Service exists'
@@ -191,6 +211,7 @@ function Check-NewInstall {
     foreach ($item in $newShortcuts) { Check (Test-Path $item) "shortcut $item" }
     Check ((Get-ItemProperty $run).TitipPCAgent -like "*$newDir*") 'the new Run value'
     Check ($null -ne (Get-NetFirewallRule -DisplayName 'TitipPC Web' -ErrorAction SilentlyContinue)) 'the new firewall rule'
+    Check-Owner $newData
     $acl = Get-Acl $newData
     $who = @($acl.Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
     Check ($acl.AreAccessRulesProtected -and ($who -join ',') -eq 'S-1-5-18,S-1-5-32-544') "data folder for SYSTEM and Administrators only ($($who -join ','))"
@@ -204,7 +225,10 @@ function Copy-Logs {
 }
 
 $started = @()
+$child = 'ciChild'
 try {
+    New-LocalUser $child -Password (ConvertTo-SecureString "Ci-$([guid]::NewGuid())" -AsPlainText -Force) | Out-Null
+
     Step 'Install the published 2.1.0 in a folder of its own'
     Check ((Run-Setup $OldSetup 'old-install' @("/DIR=`"$oldDir`"")) -eq 0) 'installed'
     Wait-Until { Running 'ParentalControl.Service' } 'the old service runs'
@@ -262,6 +286,7 @@ try {
     $started += $web
     Wait-Until { try { (Invoke-WebRequest 'http://127.0.0.1:8765/' -UseBasicParsing -TimeoutSec 3).StatusCode -eq 200 } catch { $false } } 'the download server' 30
     Remove-Item "$setupLogs\setup.log" -Force -ErrorAction SilentlyContinue
+    Plant-DataFolder
     try {
         $answer = Invoke-RestMethod 'http://127.0.0.1:5050/api/admin/update/apply' -Method Post -ContentType 'application/json' `
             -Body '{"downloadUrl":"http://127.0.0.1:8765/TitipPCSetup.exe"}' -TimeoutSec 300
@@ -274,6 +299,8 @@ try {
     Check ((Get-Content "$setupLogs\setup.log" -Raw) -notmatch 'r8: rolling back') 'no rollback'
     Check-NewInstall
     Check-NoOldPieces
+    Check-PlantedSetAside
+    Check-Owner $setupLogs
     Check ((Get-Content "$newData\migration.json" -Raw | ConvertFrom-Json).state -eq 'complete') 'the marker says complete'
     Check ((Db 'fingerprint' $newData) -eq $fingerprint) 'the seeded rows are the same'
     $paths = @((Db 'paths' $newData) -split "`n" | ForEach-Object Trim)
@@ -298,6 +325,7 @@ try {
     Check ((Db 'marked' $newData).Trim() -eq '1') 'data written after the move is kept'
     Check ((Db 'fingerprint' $newData) -eq $fingerprint) 'the seeded rows are the same'
     Check ((Get-Content "$newData\migration.json" -Raw) -eq $marker) 'the marker is unchanged'
+    Check (-not (Get-ChildItem 'C:\ProgramData' -Directory -Filter 'TitipPC.aside-*')) 'the genuine folder was not set aside'
 
     Step 'Uninstall: the old backup stays'
     Check ((Run-Setup "$newDir\unins000.exe" 'uninstall') -eq 0) 'exit code 0'
@@ -306,9 +334,11 @@ try {
 
     Step 'A fresh install, then uninstall'
     Remove-Item $oldData -Recurse -Force
+    Plant-DataFolder
     Check ((Run-Setup $NewSetup 'fresh') -eq 0) 'exit code 0'
     Wait-Until { Answers '/api/health' } 'the service answers'
     Check-NewInstall
+    Check-PlantedSetAside
     Check-NoOldPieces
     Check (-not (Test-Path $oldData)) 'no old data folder was created'
     Check (-not (Test-Path 'C:\Program Files\ParentalControl')) 'no old program folder was created'

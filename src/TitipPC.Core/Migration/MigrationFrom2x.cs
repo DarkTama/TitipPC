@@ -38,6 +38,8 @@ public sealed class MigrationFrom2x
     /// <summary>Locks a new, still empty folder to SYSTEM and Administrators. False stops the migration.</summary>
     public Func<string, bool> Secure { get; init; } = dir => DataDirAcl.Apply(dir, ignoreOverride: true);
     public Func<string, long> FreeSpace { get; init; } = dir => new DriveInfo(Path.GetPathRoot(Path.GetFullPath(dir))!).AvailableFreeSpace;
+    /// <summary>Whether a folder that is already there is ours: see <see cref="FolderTrust"/>.</summary>
+    public Func<string, bool> Trusted { get; init; } = FolderTrust.IsTrusted;
     /// <summary>Test hook: throws to stand for a crash after the named stage.</summary>
     public Action<string> Stage { get; init; } = _ => { };
 
@@ -61,6 +63,42 @@ public sealed class MigrationFrom2x
             Discard();
             return e is IOException or UnauthorizedAccessException or SqliteException ? MigrationCode.CopyFailed : MigrationCode.Unexpected;
         }
+    }
+
+    /// <summary>
+    /// The data folder of a fresh install or a 3.x upgrade, before the service uses it: a folder someone else made is set
+    /// aside, and the folder is made (when missing) and locked.
+    /// </summary>
+    public static MigrationCode PrepareDataFolder(string newDir, Action<string> log, Func<string, bool>? trusted = null, Func<string, bool>? secure = null)
+    {
+        trusted ??= FolderTrust.IsTrusted;
+        secure ??= dir => DataDirAcl.Apply(dir, ignoreOverride: true);
+        try
+        {
+            if (Directory.Exists(newDir) && !trusted(newDir)) SetAside(newDir, log);
+            Directory.CreateDirectory(newDir);
+            if (!SafeDelete.IsReparsePoint(newDir) && trusted(newDir) && secure(newDir)) return MigrationCode.Ok;
+            log("prepare-data-folder FAILED: the data folder could not be secured.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            log($"prepare-data-folder FAILED: {e.GetType().Name}: {e.Message}");
+        }
+        return MigrationCode.CannotSecure;
+    }
+
+    /// <summary>An empty folder or a link is removed (the link only); anything else is renamed, never deleted.</summary>
+    private static void SetAside(string dir, Action<string> log)
+    {
+        if (SafeDelete.IsReparsePoint(dir) || !Directory.EnumerateFileSystemEntries(dir).Any())
+        {
+            Directory.Delete(dir);
+            log("An empty folder or link was removed: " + dir);
+            return;
+        }
+        var aside = $"{dir.TrimEnd('\\')}.aside-{DateTime.Now:yyyyMMddHHmmss-fff}";
+        Directory.Move(dir, aside);
+        log($"{dir} was set aside as {aside}");
     }
 
     /// <summary>Marks a moved folder as the real one. Nothing to do when this PC was not moved.</summary>
@@ -98,6 +136,12 @@ public sealed class MigrationFrom2x
     private MigrationCode Migrate()
     {
         Log($"Migration from {OldDir} to {NewDir} (version {AppVersion.Current}).");
+        // Before its marker or database is believed, or even looked at: whose folder is it?
+        if (Directory.Exists(NewDir) && !Trusted(NewDir))
+        {
+            Log("The new data folder was not made by SYSTEM or an administrator.");
+            SetAside(NewDir, Log);
+        }
         // First: without an old database nothing is deleted either, not even an unverified copy (it may be the only one left).
         var oldDatabase = Path.Combine(OldDir, Database);
         if (!File.Exists(oldDatabase))
@@ -133,8 +177,8 @@ public sealed class MigrationFrom2x
         if (free < needed)
             throw new MigrationFailed(MigrationCode.NotEnoughSpace, $"Not enough free space: {needed >> 20} MB needed, {free >> 20} MB free.");
 
-        Directory.CreateDirectory(PartialDir);
-        if (!Secure(PartialDir)) throw new MigrationFailed(MigrationCode.CannotSecure, "Could not restrict the new data folder.");
+        Stage("cleared");
+        CreatePartial();
         Stage("secured");
 
         var database = Path.Combine(PartialDir, Database);
@@ -161,15 +205,19 @@ public sealed class MigrationFrom2x
     /// <summary>The new folder, when it is there without a database: an empty one goes, anything else is set aside.</summary>
     private void ClearTheWay()
     {
-        if (!Directory.Exists(NewDir)) return;
-        if (SafeDelete.IsReparsePoint(NewDir) || !Directory.EnumerateFileSystemEntries(NewDir).Any())
-        {
-            Directory.Delete(NewDir);
-            return;
-        }
-        var aside = $"{NewDir.TrimEnd('\\')}.aside-{DateTime.Now:yyyyMMddHHmmss}";
-        Directory.Move(NewDir, aside);
-        Log("A new data folder without a database was set aside as " + aside);
+        if (Directory.Exists(NewDir)) SetAside(NewDir, Log);
+    }
+
+    /// <summary>
+    /// A user may make the folder again between clearing and creating it. So: not a link and ours before its permissions
+    /// are changed (that would follow a link), and still ours and empty once nobody else can write into it.
+    /// </summary>
+    private void CreatePartial()
+    {
+        bool Ours() => !SafeDelete.IsReparsePoint(PartialDir) && Trusted(PartialDir);
+        Directory.CreateDirectory(PartialDir);
+        if (!Ours() || !Secure(PartialDir) || !Ours() || Directory.EnumerateFileSystemEntries(PartialDir).Any())
+            throw new MigrationFailed(MigrationCode.CannotSecure, "Could not make a new data folder that only SYSTEM and Administrators control.");
     }
 
     /// <summary>

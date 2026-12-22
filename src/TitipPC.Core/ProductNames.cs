@@ -16,8 +16,11 @@ public static class ProductNames
     /// <summary>Folder name under %LocalAppData% (and under %TEMP% when the data folder cannot be written).</summary>
     public const string UserFolder = "TitipPC";
 
-    /// <summary>Where the installer and the migration commands write their logs. No secrets in them.</summary>
-    public const string SetupLogDirectory = @"C:\ProgramData\TitipPCSetupLogs";
+    /// <summary>
+    /// Where the installer and the migration commands write their logs (no secrets in them). Under C:\Windows, where a
+    /// standard user can make neither a folder nor a link for SYSTEM to write through.
+    /// </summary>
+    public static readonly string SetupLogDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Logs", "TitipPC");
     /// <summary>DPAPI entropy of the stored VPS secret.</summary>
     public const string VpsSecretEntropy = "TitipPC.Vps.v1";
     /// <summary>The name /api/health answers with.</summary>

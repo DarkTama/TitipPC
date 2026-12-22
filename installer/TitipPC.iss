@@ -12,7 +12,8 @@
 #define WebPort        "5050"
 #define FirewallRule   "TitipPC Web"
 #define RunValue       "TitipPCAgent"
-#define SetupLogDir    "{commonappdata}\TitipPCSetupLogs"
+; Under C:\Windows: standard users cannot make a folder or a link there for setup to write through.
+#define SetupLogDir    "{win}\Logs\TitipPC"
 ; The names of the 2.x install (LegacyNames.cs), only to move such a PC over.
 #define OldServiceName  "ParentalControl.Service"
 #define OldServiceExe   "ParentalControl.Service.exe"
@@ -72,6 +73,8 @@ english.r8_rolledback=TitipPC could not be set up, so the previous version was p
 indonesian.r8_rolledback=TitipPC gagal disiapkan, jadi versi sebelumnya dikembalikan. Data tidak diubah. Admin bisa melihat penyebabnya di log pada %1.
 english.r8_moving=Moving your data to TitipPC...
 indonesian.r8_moving=Memindahkan data ke TitipPC...
+english.r8_datafolder=TitipPC is installed but was not started: its data folder could not be secured. Restart the PC and run the installer again. The admin can find the reason in the log in %1.
+indonesian.r8_datafolder=TitipPC terpasang tetapi tidak dijalankan: folder datanya gagal diamankan. Mulai ulang PC lalu jalankan pemasang lagi. Admin bisa melihat penyebabnya di log pada %1.
 
 [Files]
 ; Service files
@@ -136,10 +139,11 @@ var
     Touched: Boolean;       // a running service was asked to stop
     Succeeded: Boolean;
     RolledBack: Boolean;
+    DataRefused: Boolean;   // the data folder could not be secured, so the service was not started
 
 function SetupWorked(): Boolean;
 begin
-    Result := not RolledBack;
+    Result := not RolledBack and not DataRefused;
 end;
 
 function Run(const FileName, Params: String): Integer;
@@ -479,19 +483,28 @@ begin
             Result := 'the new service could not be set to automatic'
         // Last: anything that fails before this leaves the copy unverified, so the rollback removes it.
         else if Run(NewService(), 'complete-migration') <> 0 then
-            Result := 'the move could not be marked complete';
+            Result := 'the move could not be marked complete'
+        // At once: after a power cut two automatic services would fight for the port.
+        else if OldService then
+            Sc('config "{#OldServiceName}" start= disabled');
     end;
 end;
 
 // A fresh install or 3.x over 3.x: no migration.
-procedure InstallOrUpgrade();
+function InstallOrUpgrade(): Boolean;
 var
     I: Integer;
     Data: String;
 begin
-    // The data folder holds the database and the VPS secret: SYSTEM and Administrators only (the service also applies this at start).
+    // The data folder holds the database and the VPS secret: SYSTEM and Administrators only, and a folder a standard
+    // user made there beforehand is set aside.
+    Result := Run(NewService(), 'prepare-data-folder') = 0;
+    if not Result then
+    begin
+        SuppressibleMsgBox(FmtMessage(CustomMessage('r8_datafolder'), [ExpandConstant('{#SetupLogDir}')]), mbError, MB_OK, IDOK);
+        Exit;
+    end;
     Data := ExpandConstant('{commonappdata}\TitipPC');
-    ForceDirectories(Data);
     Run(ExpandConstant('{sys}\icacls.exe'), '"' + Data + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F');
     RegisterService('auto');
     RestartOnFailure();
@@ -528,10 +541,10 @@ begin
         end
         else
         begin
-            InstallOrUpgrade();
+            DataRefused := not InstallOrUpgrade();
             Succeeded := True;
             AddRunValueAndShortcuts();
-            if Leftovers then RemoveOldInstall();
+            if Leftovers and not DataRefused then RemoveOldInstall();
         end;
     except
         Log('r8: ' + GetExceptionMessage);
@@ -541,8 +554,11 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-    if (CurPageID = wpFinished) and RolledBack then
+    if CurPageID <> wpFinished then Exit;
+    if RolledBack then
         WizardForm.FinishedLabel.Caption := FmtMessage(CustomMessage('r8_rolledback'), [ExpandConstant('{#SetupLogDir}')]);
+    if DataRefused then
+        WizardForm.FinishedLabel.Caption := FmtMessage(CustomMessage('r8_datafolder'), [ExpandConstant('{#SetupLogDir}')]);
 end;
 
 // The files can only be removed once the programs are gone.
@@ -584,5 +600,5 @@ end;
 function GetCustomSetupExitCode(): Integer;
 begin
     Result := 0;
-    if RolledBack then Result := RolledBackExitCode;
+    if RolledBack or DataRefused then Result := RolledBackExitCode;
 end;

@@ -3,7 +3,6 @@ using System.Globalization;
 using System.Text.Json;
 using TitipPC.Core;
 using TitipPC.Core.Migration;
-using TitipPC.Core.Setup;
 
 namespace TitipPC.Service;
 
@@ -12,6 +11,7 @@ namespace TitipPC.Service;
 ///   migrate-from-2x    [--from dir] [--to dir] [--log dir]
 ///   complete-migration [--to dir] [--log dir]
 ///   rollback-migration [--to dir] [--log dir]
+///   prepare-data-folder [--to dir] [--log dir]
 ///   wait-healthy       [--timeout seconds] [--port n] [--log dir]
 /// </summary>
 public static class MigrationCommand
@@ -20,8 +20,9 @@ public static class MigrationCommand
     public const string Complete = "complete-migration";
     public const string Rollback = "rollback-migration";
     public const string WaitHealthy = "wait-healthy";
+    public const string PrepareData = "prepare-data-folder";
 
-    public static bool IsCommand(string name) => name is Migrate or Complete or Rollback or WaitHealthy;
+    public static bool IsCommand(string name) => name is Migrate or Complete or Rollback or WaitHealthy or PrepareData;
 
     public static int Run(string[] args)
     {
@@ -48,6 +49,7 @@ public static class MigrationCommand
                 Migrate => (int)new MigrationFrom2x { OldDir = options.GetValueOrDefault("--from") ?? LegacyNames.DataDirectory, NewDir = to, Log = log }.Run(),
                 Complete => (int)MigrationFrom2x.Complete(to, log, DateTime.Now),
                 Rollback => (int)MigrationFrom2x.Rollback(to, log),
+                PrepareData => (int)MigrationFrom2x.PrepareDataFolder(to, log),
                 _ => (int)Wait(options, log),
             };
         }
@@ -96,7 +98,6 @@ public static class MigrationCommand
         try
         {
             Directory.CreateDirectory(dir);
-            if (folder is null) DataDirAcl.Apply(dir, ignoreOverride: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         var file = Path.Combine(dir, "migration.log");

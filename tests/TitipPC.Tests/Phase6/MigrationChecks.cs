@@ -30,6 +30,11 @@ internal static class MigrationChecks
         try
         {
             var old = MakeOldInstall(out var oldPaths);
+            PlantedDataFolder(old);
+            RecreatedPartialFolder(old);
+            PreparedDataFolder();
+            SetupLogsAreOutOfReach();
+            InstallerSteps();
             CopyIsCompleteAndSourceUntouched(old, oldPaths);
             EveryFailureLeavesTheSourceUsable(old);
             MarkerStates(old);
@@ -109,6 +114,126 @@ internal static class MigrationChecks
         Debug.Assert(Scalar(alone, "SELECT COUNT(*) FROM sqlite_master WHERE name='app_settings'") == 0
             || Scalar(alone, "SELECT COUNT(*) FROM app_settings WHERE key='only_in_wal'") == 0, "The last row is not in data.db itself");
         return old;
+    }
+
+    // ── a standard user may create folders in C:\ProgramData, before the upgrade does ──
+
+    private static string Plant(string? markerState, string? parent = null)
+    {
+        var dir = parent ?? NewTarget();
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "data.db"), "planted");
+        if (markerState != null)
+            new MigrationMarker { Source = @"C:\x", State = markerState, Time = DateTime.Now, CompletedAt = DateTime.Now }.Write(dir);
+        return dir;
+    }
+
+    private static string SetAsideOf(string dir) => Directory.GetDirectories(Path.GetDirectoryName(dir)!, Path.GetFileName(dir) + ".aside-*").Single();
+
+    private static void PlantedDataFolder(string old)
+    {
+        foreach (var state in new[] { null, MigrationMarker.Complete, MigrationMarker.Unverified })
+        {
+            var planted = Plant(state);
+            var first = true;
+            // Only the folder found at the start is the stranger's; what the migration makes afterwards is its own.
+            var code = Migration(old, planted, trusted: dir => dir != planted || !(first && !(first = false))).Run();
+            Debug.Assert(code == MigrationCode.Ok && Scalar(planted, "SELECT COUNT(*) FROM events") == PaddingEvents,
+                $"A planted folder (marker {state ?? "none"}) does not stand in for the data");
+            Debug.Assert(File.ReadAllText(Path.Combine(SetAsideOf(planted), "data.db")) == "planted", "It is set aside, not deleted");
+        }
+
+        var idle = Plant(MigrationMarker.Complete);
+        Debug.Assert(Migration(TestTemp.NewDir("mig-nothing"), idle, trusted: _ => false).Run() == MigrationCode.Ok, "nothing to move");
+        Debug.Assert(!Directory.Exists(idle) && File.Exists(Path.Combine(SetAsideOf(idle), "data.db")), "Also set aside when there is nothing to move");
+
+        var precious = Plant(null, TestTemp.NewDir("mig-precious-data"));
+        var link = NewTarget();
+        Junction(link, precious);
+        Debug.Assert(!FolderTrust.IsTrusted(link), "A junction is never trusted");
+        Debug.Assert(Migration(old, link, trusted: dir => (File.GetAttributes(dir) & FileAttributes.ReparsePoint) == 0).Run() == MigrationCode.Ok, "moved");
+        Debug.Assert((File.GetAttributes(link) & FileAttributes.ReparsePoint) == 0 && Scalar(link, "SELECT COUNT(*) FROM events") == PaddingEvents, "A real folder replaces the junction");
+        Debug.Assert(File.ReadAllText(Path.Combine(precious, "data.db")) == "planted", "Its target is untouched");
+
+        // The real rule: the owner is SYSTEM or Administrators, which a standard user cannot make it.
+        Debug.Assert(FolderTrust.IsTrusted(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft")), "A folder of the system is trusted");
+        var mine = TestTemp.NewDir("mig-mine");
+        var owner = (SecurityIdentifier)new DirectoryInfo(mine).GetAccessControl().GetOwner(typeof(SecurityIdentifier))!;
+        var elevated = owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || owner.IsWellKnown(WellKnownSidType.LocalSystemSid);
+        Debug.Assert(FolderTrust.IsTrusted(mine) == elevated, "A folder a user made is not trusted, owner " + owner);
+        Debug.Assert(!FolderTrust.IsTrusted(mine + "-missing"), "A missing folder is not trusted");
+    }
+
+    private static void RecreatedPartialFolder(string old)
+    {
+        // Between clearing a leftover and making the folder again, someone else makes it.
+        var target = NewTarget();
+        var code = Migration(old, target, stage: s =>
+        {
+            if (s != "cleared") return;
+            Directory.CreateDirectory(target + ".partial");
+            File.WriteAllText(Path.Combine(target + ".partial", "theirs"), "x");
+        }).Run();
+        Debug.Assert(code == MigrationCode.CannotSecure && !Directory.Exists(target), "A partial folder that is not empty is refused, got " + code);
+
+        var foreign = NewTarget();
+        Debug.Assert(Migration(old, foreign, trusted: dir => !dir.EndsWith(".partial", StringComparison.Ordinal)).Run() == MigrationCode.CannotSecure, "Another owner is refused");
+
+        var precious = TestTemp.NewDir("mig-precious-partial");
+        var linked = NewTarget();
+        var secured = false;
+        code = Migration(old, linked, secure: _ => secured = true,
+            trusted: dir => (File.GetAttributes(dir) & FileAttributes.ReparsePoint) == 0,
+            stage: s => { if (s == "cleared") Junction(linked + ".partial", precious); }).Run();
+        Debug.Assert(code == MigrationCode.CannotSecure && !secured, "A junction is refused before its target's permissions are touched, got " + code);
+        Debug.Assert(!Directory.Exists(linked + ".partial") && !Directory.EnumerateFileSystemEntries(precious).Any(), "The link is removed, the target untouched");
+    }
+
+    private static void PreparedDataFolder()
+    {
+        var secured = new List<string>();
+        MigrationCode Prepare(string dir, bool trusted) => MigrationFrom2x.PrepareDataFolder(dir, Lines.Add, _ => trusted, d => { secured.Add(d); return true; });
+
+        var fresh = NewTarget();
+        Debug.Assert(Prepare(fresh, true) == MigrationCode.Ok && Directory.Exists(fresh) && secured.Contains(fresh), "Made and locked");
+        var genuine = Plant(null);
+        Debug.Assert(Prepare(genuine, true) == MigrationCode.Ok && File.Exists(Path.Combine(genuine, "data.db")) && secured.Contains(genuine), "A genuine folder is kept");
+
+        var planted = Plant(MigrationMarker.Complete);
+        var first = true;
+        Debug.Assert(MigrationFrom2x.PrepareDataFolder(planted, Lines.Add, _ => !(first && !(first = false)), _ => true) == MigrationCode.Ok, "prepared");
+        Debug.Assert(!Directory.EnumerateFileSystemEntries(planted).Any() && File.Exists(Path.Combine(SetAsideOf(planted), "data.db")), "A planted folder is set aside and a new one made");
+
+        Debug.Assert(MigrationFrom2x.PrepareDataFolder(NewTarget(), Lines.Add, _ => true, _ => false) == MigrationCode.CannotSecure, "Without the ACL it fails");
+        Debug.Assert(MigrationCommand.IsCommand(MigrationCommand.PrepareData), "The installer can run it");
+    }
+
+    private static string Installer() => File.ReadAllText(Path.Combine(TitipPC.Tests.Phase2c.TestPaths.RepoRoot(), "installer", "TitipPC.iss")).Replace("\r\n", "\n");
+
+    private static void SetupLogsAreOutOfReach()
+    {
+        // Under C:\Windows a standard user can make neither a folder nor a junction for SYSTEM to write through.
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        Debug.Assert(ProductNames.SetupLogDirectory.Equals(Path.Combine(windows, "Logs", "TitipPC"), StringComparison.OrdinalIgnoreCase), "Setup logs: " + ProductNames.SetupLogDirectory);
+        Debug.Assert(Installer().Contains("#define SetupLogDir    \"{win}\\Logs\\TitipPC\""), "The installer uses the same folder");
+    }
+
+    /// <summary>The installer cannot run here (CI runs it); these are the orders that must not be lost in an edit.</summary>
+    private static void InstallerSteps()
+    {
+        var iss = Installer();
+        string Body(string name)
+        {
+            var from = iss.IndexOf("\n" + name, StringComparison.Ordinal);
+            return iss[from..iss.IndexOf("\nend;", from, StringComparison.Ordinal)];
+        }
+        var move = Body("function MoveData()");
+        int auto = move.IndexOf("start= auto", StringComparison.Ordinal), complete = move.IndexOf("complete-migration", StringComparison.Ordinal),
+            disabled = move.IndexOf("start= disabled", StringComparison.Ordinal);
+        Debug.Assert(auto >= 0 && auto < complete && complete < disabled, "New automatic, then complete, then at once the old one disabled");
+        var install = Body("function InstallOrUpgrade()");
+        int prepare = install.IndexOf("prepare-data-folder", StringComparison.Ordinal), register = install.IndexOf("RegisterService", StringComparison.Ordinal);
+        Debug.Assert(prepare >= 0 && prepare < register, "A fresh install checks the data folder before the service uses it");
     }
 
     private static void CopyIsCompleteAndSourceUntouched(string old, List<string> capturePaths)
@@ -409,7 +534,7 @@ internal static class MigrationChecks
     private static string NewTarget() => Path.Combine(TestTemp.NewDir("mig-target"), "TitipPC");
 
     private static MigrationFrom2x Migration(string old, string target, Func<string, bool>? secure = null,
-        Func<string, long>? free = null, Action<string>? stage = null) => new()
+        Func<string, long>? free = null, Action<string>? stage = null, Func<string, bool>? trusted = null) => new()
     {
         OldDir = old,
         NewDir = target,
@@ -417,6 +542,7 @@ internal static class MigrationChecks
         Secure = secure ?? (_ => true), // the real ACL would lock out a test that is not elevated; checked once above
         FreeSpace = free ?? (_ => long.MaxValue),
         Stage = stage ?? (_ => { }),
+        Trusted = trusted ?? (_ => true), // scratch folders belong to the test user; FolderTrust is checked on its own
     };
 
     private static void Junction(string link, string target)
