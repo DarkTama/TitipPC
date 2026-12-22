@@ -329,6 +329,17 @@ try {
   check('no pending phone or card is left for the child', db.prepare(`SELECT COUNT(*) n FROM devices WHERE child_sid='S-ADIK' AND status='pending'`).get().n === 0
     && db.prepare(`SELECT COUNT(*) n FROM fam_card WHERE kind='link' AND state='pending'`).get().n === 0);
 
+  // ---- r8: /enroll without a token explains itself instead of a dead button ----
+  {
+    const bare = await launch('bare'); phones.push(bare);
+    const mark = bare.mark();
+    await bare.goto(O + '/enroll', 2500);
+    const got = await bare.evalJs(`(() => ({ box: document.getElementById('errbox')?.textContent || '', shown: Boolean(document.getElementById('errbox')?.getClientRects().length), button: Boolean(document.getElementById('enroll').getClientRects().length) }))()`);
+    check('r8 enroll without a token: says the link is incomplete and where to get a new one, no button',
+      got.shown && /tidak lengkap/i.test(got.box) && /dasbor di PC/i.test(got.box) && !got.button, JSON.stringify(got));
+    check('r8 enroll without a token: no script error', !bare.problems(mark).some((p) => /TypeError|Uncaught|exception/i.test(p)), JSON.stringify(bare.problems(mark)));
+  }
+
   // ---- fake PC checks (one block: pages forwarded to the PC, PC online, VPS -> PC calls) ----
   check('fake PC: the VPS saw the PC offline before it connected and online after', wasOnline === false && (await onlineNow()) === true, `before ${wasOnline}`);
   await admin.goto(O + '/admin', 3000);
