@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const wwwroot = new URL('../../src/ParentalControl.Service/wwwroot/', import.meta.url);
+const wwwroot = new URL('../../src/TitipPC.Service/wwwroot/', import.meta.url);
 const source = await readFile(new URL('js/admin/activity-model.js', wwwroot), 'utf8');
 const m = await import('data:text/javascript,' + encodeURIComponent(source));
 const css = await readFile(new URL('css/admin/activity.css', wwwroot), 'utf8');

@@ -1,7 +1,7 @@
 name: Server image
 
 # Builds the VPS server (server/) as a Docker image and pushes it to GHCR.
-# Dokploy pulls ghcr.io/darktama/parentalcontrol-server and runs it.
+# Dokploy pulls ghcr.io/darktama/titippc-server and runs it.
 on:
   push:
     # feat/** too, so a feature branch can be deployed and tested before it is merged.
@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  IMAGE: ghcr.io/darktama/parentalcontrol-server
+  IMAGE: ghcr.io/darktama/titippc-server
 
 jobs:
   test:
@@ -66,7 +66,7 @@ jobs:
             type=match,pattern=server-v(.*),group=1
             type=sha,format=short,prefix=
           labels: |
-            org.opencontainers.image.title=ParentalControl server
+            org.opencontainers.image.title=TitipPC server
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
 
       - name: Version string for the binary

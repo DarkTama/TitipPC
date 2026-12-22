@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/chat"
 )
 
 func TestQuickActionsMapToAdminRoutesAndLeaveSystemLine(t *testing.T) {

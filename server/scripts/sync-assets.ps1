@@ -4,7 +4,7 @@
 #   pwsh server/scripts/sync-assets.ps1
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$source = Join-Path $repoRoot 'src/ParentalControl.Service/wwwroot/css'
+$source = Join-Path $repoRoot 'src/TitipPC.Service/wwwroot/css'
 $target = Join-Path $repoRoot 'server/internal/web/assets/css'
 
 foreach ($name in 'tokens.css', 'base.css') {

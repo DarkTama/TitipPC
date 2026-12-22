@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/chat"
 )
 
 // Hub is the subset of the WebSocket hub that the family adapter uses to push
@@ -48,6 +48,8 @@ type familyService struct {
 	hubMu   sync.RWMutex
 	hub     Hub
 	sockets socketBook
+
+	pcEvents sync.Mutex // one sender of fam_pc_event at a time
 
 	cardsMu    sync.Mutex
 	linkDecide func(ctx context.Context, cardID int64, refID, action string) (CardView, int, string, error)

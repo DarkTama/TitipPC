@@ -1,5 +1,5 @@
 [Unit]
-Description=ParentalControl VPS front door (pcserver)
+Description=TitipPC VPS front door (pcserver)
 After=network-online.target
 Wants=network-online.target
 

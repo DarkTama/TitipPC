@@ -1,4 +1,4 @@
-# Panduan memasang server VPS ParentalControl (pcserver)
+# Panduan memasang server VPS TitipPC (pcserver)
 
 Panduan ini untuk pemula. Kerjakan langkahnya dari atas ke bawah, satu per satu.
 Setiap perintah ditulis di dalam kotak kode. Ketik perintahnya, lalu tekan Enter.
@@ -12,6 +12,8 @@ Contoh di panduan ini memakai nilai pengganti yang harus Anda ganti sendiri:
 | `203.0.113.10` | alamat IP VPS Anda (dari halaman penyedia VPS) |
 | `admin` | nama user Anda di VPS (biasanya yang dibuat saat VPS dibuat) |
 
+**Sudah punya server dari versi 2.x?** Jangan buat aplikasi baru. Langsung ke [D.14: pindah dari image lama](#d14-pindah-dari-image-lama-server-2x). Volume `parentalcontrol-data` dan semua variabel `PCS_*` tetap seperti adanya.
+
 ---
 
 ## Deploy dengan Dokploy (cara yang disarankan)
@@ -24,7 +26,7 @@ Cara lama (file program + systemd) tetap ada di **Bagian 1 sampai 13** di bawah 
 
 | Hal | Nilai |
 |---|---|
-| Nama image | `ghcr.io/darktama/parentalcontrol-server` |
+| Nama image | `ghcr.io/darktama/titippc-server` |
 | Tag | `latest` (versi terbaru dari `main`), `1.2.3` (dari tag `server-v1.2.3`), dan 7 huruf awal SHA commit, misalnya `a1b2c3d` |
 | Platform | linux/amd64 dan linux/arm64 |
 | Port di dalam container | **8080** (HTTP biasa; HTTPS diurus Traefik milik Dokploy) |
@@ -42,7 +44,7 @@ Workflow `.github/workflows/server-image.yml` berjalan saat:
 - ada tag yang diawali `server-v` (misalnya `git tag server-v1.0.0` lalu push tag itu);
 - Anda menjalankannya sendiri: GitHub, tab **Actions**, **Server image**, **Run workflow**.
 
-Sebelum membuat image, workflow menjalankan `go vet` dan `go test`. Jika tes gagal, image tidak dibuat. Setelah selesai, image ada di GitHub, halaman profil Anda, tab **Packages**, `parentalcontrol-server`.
+Sebelum membuat image, workflow menjalankan `go vet` dan `go test`. Jika tes gagal, image tidak dibuat. Setelah selesai, image ada di GitHub, halaman profil Anda, tab **Packages**, `titippc-server`.
 
 Rilis Windows (`release.yml`) tidak terpengaruh: ia hanya jalan untuk tag `v*`.
 
@@ -52,7 +54,7 @@ Package GHCR yang baru dibuat berstatus **private**. Ada dua pilihan. **Disarank
 
 **Pilihan 1 (disarankan): public**
 
-1. GitHub, foto profil, **Your profile**, tab **Packages**, buka `parentalcontrol-server`.
+1. GitHub, foto profil, **Your profile**, tab **Packages**, buka `titippc-server`.
 2. **Package settings**, paling bawah **Danger Zone**, **Change visibility**, pilih **Public**, ketik nama package untuk konfirmasi.
 
 **Pilihan 2: tetap private**
@@ -63,9 +65,9 @@ Package GHCR yang baru dibuat berstatus **private**. Ada dua pilihan. **Disarank
 ### D.3 Buat aplikasi di Dokploy
 
 1. DNS dulu: buat catatan **A** untuk `pc.example.com` ke alamat IP VPS (lihat Bagian 3.6), tunggu sampai `nslookup pc.example.com` benar.
-2. Di Dokploy: **Projects**, pilih atau buat project, **Create Service**, **Application**. Beri nama, misalnya `parentalcontrol-server`.
+2. Di Dokploy: **Projects**, pilih atau buat project, **Create Service**, **Application**. Beri nama, misalnya `titippc-server`.
 3. Buka aplikasi itu, tab **General**, bagian **Provider**, pilih **Docker**.
-4. **Docker Image**: `ghcr.io/darktama/parentalcontrol-server:latest`. Jika package private, isi juga username dan password dari D.2. Simpan (**Save**).
+4. **Docker Image**: `ghcr.io/darktama/titippc-server:latest`. Jika package private, isi juga username dan password dari D.2. Simpan (**Save**).
 
 Jangan tekan **Deploy** dulu. Isi dulu env, volume, dan domain di langkah berikut.
 
@@ -93,7 +95,9 @@ Yang **tidak** perlu diisi karena sudah ada di image: `PCS_TLS_MODE=proxy`, `PCS
 Semua data (database dan backup) ada di `/data`. Tanpa volume, data hilang setiap deploy ulang.
 
 1. Aplikasi, tab **Advanced**, bagian **Volumes**, **Add Volume**.
-2. Tipe: **Volume Mount** (bukan Bind Mount). **Volume Name**: `parentalcontrol-data`. **Mount Path**: `/data`. Simpan.
+2. Tipe: **Volume Mount** (bukan Bind Mount). **Volume Name**: `titippc-data`. **Mount Path**: `/data`. Simpan.
+
+> **Server yang sudah berjalan:** biarkan volume `parentalcontrol-data` (nama dari versi 2.x). Nama volume yang baru berarti database **kosong**: passkey, HP yang tertaut, chat, dan pairing PC tidak ikut. Di bagian lain panduan ini, `parentalcontrol-data` adalah volume Anda jika server dipasang sejak 2.x, dan `titippc-data` jika dipasang baru.
 
 Volume bertipe Volume Mount otomatis mewarisi pemilik folder `/data` dari image (user `pcserver`). Jika Anda memakai Bind Mount ke folder di VPS, folder itu harus dimiliki user dengan UID 10001, kalau tidak server gagal membuat database: `sudo chown -R 10001:10001 /folder/anda && sudo chmod 0700 /folder/anda`.
 
@@ -153,23 +157,23 @@ Setiap kali kode di `server/` berubah dan masuk ke `main`, GitHub Actions membua
 
 **Otomatis lewat webhook (opsional).** Dokploy menyediakan Webhook URL per aplikasi (tab **Deployments**, bagian **Webhook URL** atau **Auto Deploy**; letaknya bisa berbeda antarversi). Anda bisa memanggil URL itu dari akhir workflow supaya deploy berjalan sendiri setelah image selesai. Simpan URL itu sebagai secret repositori (misalnya `DOKPLOY_WEBHOOK_URL`), jangan di file workflow. Untuk server yang dipakai satu keluarga, deploy manual setelah mengecek hasilnya lebih aman, jadi webhook tidak diaktifkan secara default.
 
-Untuk mundur ke versi lama: ubah **Docker Image** menjadi tag tertentu, misalnya `ghcr.io/darktama/parentalcontrol-server:a1b2c3d`, lalu Deploy.
+Untuk mundur ke versi lama: ubah **Docker Image** menjadi tag tertentu, misalnya `ghcr.io/darktama/titippc-server:a1b2c3d`, lalu Deploy.
 
 ### D.10 Backup
 
 - Server membuat salinan database tiap hari pukul 03:10 (mengikuti `PCS_TZ`) di `/data/backups/` di dalam volume, bernama `pcserver-AAAAMMDD.db`, dan menyimpan `PCS_BACKUP_KEEP` terakhir.
-- Folder itu ada di volume `parentalcontrol-data`, yang berada di disk VPS yang sama. Itu **belum** aman dari disk rusak atau VPS hilang. Simpan juga salinan di luar VPS.
+- Folder itu ada di volume `/data` (`parentalcontrol-data` atau `titippc-data`, lihat D.5), yang berada di disk VPS yang sama. Itu **belum** aman dari disk rusak atau VPS hilang. Simpan juga salinan di luar VPS.
 
 Salin ke PC (di PC, PowerShell). Langkah 1 dijalankan di VPS lewat SSH:
 
 ```
 ssh admin@203.0.113.10
-docker ps --format '{{.Names}}' | grep -i parentalcontrol
+docker ps --format '{{.Names}}  {{.Image}}' | grep -i server
 docker cp NAMA-CONTAINER:/data/backups/. /home/admin/salinan-pcserver/
 exit
 ```
 
-`NAMA-CONTAINER` adalah nama yang muncul dari perintah kedua. Lalu di PC:
+`NAMA-CONTAINER` adalah nama (kolom pertama) pada baris yang image-nya server ini, dari perintah kedua. Lalu di PC:
 
 ```
 scp -r admin@203.0.113.10:/home/admin/salinan-pcserver C:\Backup\pcserver
@@ -177,7 +181,7 @@ scp -r admin@203.0.113.10:/home/admin/salinan-pcserver C:\Backup\pcserver
 
 Hapus `/home/admin/salinan-pcserver` di VPS setelah diunduh. Alternatif: Dokploy punya fitur backup volume ke penyimpanan S3 di beberapa versi (cari **Volume Backups** di menu project); jika ada, itu bisa dipakai sebagai salinan di luar VPS.
 
-**Memulihkan:** hentikan aplikasi di Dokploy (**Stop**), taruh file backup sebagai `/data/pcserver.db` di volume (lewat `docker cp` ke container yang berjalan sementara, atau ke folder volume di `/var/lib/docker/volumes/parentalcontrol-data/_data/`), hapus `pcserver.db-wal` dan `pcserver.db-shm` jika ada, pastikan pemiliknya UID 10001, lalu **Start**. Akibatnya sama seperti Bagian 10.5.
+**Memulihkan:** hentikan aplikasi di Dokploy (**Stop**), taruh file backup sebagai `/data/pcserver.db` di volume (lewat `docker cp` ke container yang berjalan sementara, atau ke folder volume di `/var/lib/docker/volumes/NAMA-VOLUME/_data/`, dengan `NAMA-VOLUME` = `parentalcontrol-data` atau `titippc-data`), hapus `pcserver.db-wal` dan `pcserver.db-shm` jika ada, pastikan pemiliknya UID 10001, lalu **Start**. Akibatnya sama seperti Bagian 10.5.
 
 ### D.11 Catatan Traefik
 
@@ -186,6 +190,21 @@ Hapus `/home/admin/salinan-pcserver` di VPS setelah diunduh. Alternatif: Dokploy
 - **Header `Host` dan `Origin`** diteruskan utuh, jadi pemeriksaan asal dan passkey berjalan normal selama `PCS_DOMAIN` dan `PCS_ORIGIN` sama dengan domain di Dokploy.
 - **Satu domain, satu aplikasi.** Jangan pasang dua aplikasi di domain yang sama.
 - Server menolak start jika `PCS_TRUSTED_PROXIES` berisi nilai yang bukan alamat atau CIDR. Lihat tab **Logs** bila container terus restart.
+
+### D.12 Masalah umum di Dokploy
+
+| Gejala | Penyebab yang paling mungkin | Yang dilakukan |
+|---|---|---|
+| Dokploy gagal mengunduh image (`denied` atau `unauthorized`) | Package masih private, atau token salah | Ulangi D.2 |
+| Container restart terus, log menyebut `permission denied` di `/data` | Bind Mount dengan pemilik salah | Pakai Volume Mount (D.5) atau `chown` ke UID 10001 |
+| Log menyebut `PCS_DOMAIN` kosong | Env belum disimpan, atau belum Deploy ulang | Isi env, Save, lalu Deploy |
+| Browser menampilkan sertifikat salah atau `404 page not found` | Domain belum dibuat di tab Domains, DNS belum benar, atau port container bukan 8080 | Cek D.6 |
+| Passkey gagal, atau semua POST ditolak `403` | `PCS_ORIGIN` tidak sama dengan alamat yang dibuka di browser | Samakan, lalu Deploy ulang |
+| Setelah beberapa salah login, **semua** orang terkunci | `PCS_TRUSTED_PROXIES` kosong atau tidak mencakup alamat Traefik | Isi seperti D.4 |
+| Setelah ganti image, server seperti baru (tidak ada passkey, chat kosong) | Volume Name berubah, jadi database baru yang kosong | **Stop**, kembalikan Volume Name ke `parentalcontrol-data`, **Deploy** |
+| `pcserver: command not found` di terminal | Terminal dibuka di host, bukan di container aplikasi | Buka tab **Terminal** milik aplikasi itu |
+
+Daftar cek akhir ada di Bagian 13 (lewati yang khusus ufw dan SSH jika Dokploy sudah mengurusnya), ditambah di sini: `/healthz` menjawab `ok` lewat HTTPS, `PCS_TRUSTED_PROXIES` terisi, volume `/data` terpasang, satu salinan backup sudah dipindahkan ke luar VPS.
 
 ### D.13 Chat keluarga (project 5): variabel baru, ukuran volume, foto, kunci push
 
@@ -213,23 +232,28 @@ Alamat pengirim notifikasi push (subjek VAPID) diambil dari `PCS_ORIGIN`; tidak 
 pcserver push rotate-keys
 ```
 
-Kunci baru ditulis ke database; server yang sedang jalan memakainya pada push berikutnya. Semua langganan lama tidak berlaku lagi, dan setiap HP berlangganan ulang otomatis saat chat dibuka berikutnya (anak atau orang tua tidak perlu berbuat apa-apa selain membuka chat sekali). Setelah memulihkan backup lama, kunci ikut kembali ke nilai di backup itu.
+Kunci baru ditulis ke database; server yang sedang jalan memakainya pada push berikutnya. Semua langganan lama tidak berlaku lagi, dan setiap HP berlangganan ulang otomatis saat chat dibuka berikutnya (anak atau admin tidak perlu berbuat apa-apa selain membuka chat sekali). Setelah memulihkan backup lama, kunci ikut kembali ke nilai di backup itu.
 
 **Pemeriksaan kesehatan.** `GET /healthz` tetap menjawab `ok` untuk pemeriksaan container. `GET /healthz?deep=1` juga menguji database dan menulis lalu menghapus satu berkas kecil di `/data`; bila salah satunya gagal, ia menjawab 503 dengan kode `db` atau `disk` saja. PC memakainya setiap menit untuk memberi tahu Anda lewat Telegram bila VPS tidak terjangkau lebih dari lima menit (angkanya di Pengaturan).
 
-### D.12 Masalah umum di Dokploy
+### D.14 Pindah dari image lama (server 2.x)
 
-| Gejala | Penyebab yang paling mungkin | Yang dilakukan |
-|---|---|---|
-| Dokploy gagal mengunduh image (`denied` atau `unauthorized`) | Package masih private, atau token salah | Ulangi D.2 |
-| Container restart terus, log menyebut `permission denied` di `/data` | Bind Mount dengan pemilik salah | Pakai Volume Mount (D.5) atau `chown` ke UID 10001 |
-| Log menyebut `PCS_DOMAIN` kosong | Env belum disimpan, atau belum Deploy ulang | Isi env, Save, lalu Deploy |
-| Browser menampilkan sertifikat salah atau `404 page not found` | Domain belum dibuat di tab Domains, DNS belum benar, atau port container bukan 8080 | Cek D.6 |
-| Passkey gagal, atau semua POST ditolak `403` | `PCS_ORIGIN` tidak sama dengan alamat yang dibuka di browser | Samakan, lalu Deploy ulang |
-| Setelah beberapa salah login, **semua** orang terkunci | `PCS_TRUSTED_PROXIES` kosong atau tidak mencakup alamat Traefik | Isi seperti D.4 |
-| `pcserver: command not found` di terminal | Terminal dibuka di host, bukan di container aplikasi | Buka tab **Terminal** milik aplikasi itu |
+Mulai 3.0 image bernama `ghcr.io/darktama/titippc-server` (dulu `ghcr.io/darktama/parentalcontrol-server`). Hanya nama image yang berubah: **volume `parentalcontrol-data` dan semua variabel `PCS_*` tetap seperti adanya**, begitu juga domain, port, passkey, dan pairing PC. Database di dalamnya dipakai langsung, tidak ada yang perlu disalin.
 
-Daftar cek akhir ada di Bagian 13 (lewati yang khusus ufw dan SSH jika Dokploy sudah mengurusnya), ditambah di sini: `/healthz` menjawab `ok` lewat HTTPS, `PCS_TRUSTED_PROXIES` terisi, volume `/data` terpasang, satu salinan backup sudah dipindahkan ke luar VPS.
+> **Jangan ganti Volume Name.** Volume dengan nama baru dibuat kosong, sehingga server tampak seperti baru dipasang (database kosong). Jangan juga menghapus volume lama.
+
+PC 2.x bekerja dengan server 3.0 dan sebaliknya, jadi urutan memperbarui PC dan server bebas.
+
+**Pindah:**
+
+1. Buat backup dulu dari terminal Dokploy: `pcserver backup --out /data/backups/sebelum-titippc.db`.
+2. Pastikan image `titippc-server` bisa diunduh. Package baru di GHCR bisa berstatus private: ulangi D.2.
+3. Di Dokploy, aplikasi yang sudah ada, tab **General**: ganti **Docker Image** menjadi `ghcr.io/darktama/titippc-server:latest`. **Save**. Tab **Environment**, **Volumes**, dan **Domains** tidak diubah.
+4. Tekan **Deploy**, lalu periksa seperti D.7. Passkey lama tetap dipakai untuk masuk.
+
+**Kembali ke image lama:** ganti **Docker Image** menjadi `ghcr.io/darktama/parentalcontrol-server:2.1.0`, **Save**, **Deploy**. Volume dan variabel tidak diubah; database tetap sama, termasuk pesan yang masuk selama memakai 3.0.
+
+Yang berubah di HP: aplikasi yang sudah terpasang (PWA) tetap tertaut. Android memperbarui nama dan ikonnya sendiri, kadang setelah beberapa hari; iPhone menampilkan nama dan ikon lama sampai aplikasinya ditambahkan ulang ke Layar Utama.
 
 ---
 
@@ -461,7 +485,7 @@ Layar menampilkan kode, misalnya `ABCD-1234`. Kode ini:
 
 ### 6.2 Masukkan kode di PC
 
-Buka aplikasi setup ParentalControl di PC (jalankan sebagai administrator), buka halaman **Status**, lalu cari kartu **VPS** dan tekan **Hubungkan**. Isi:
+Buka aplikasi setup TitipPC di PC (jalankan sebagai administrator), buka halaman **Status**, lalu cari kartu **VPS** dan tekan **Hubungkan**. Isi:
 
 - **Alamat:** `https://pc.example.com`
 - **Kode pairing:** kode dari langkah 6.1

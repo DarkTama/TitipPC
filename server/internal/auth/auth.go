@@ -14,9 +14,9 @@ import (
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 	"github.com/go-webauthn/webauthn/webauthn"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/ratelimit"
-	"github.com/darktama/parentalcontrol/server/internal/web"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/ratelimit"
+	"github.com/darktama/titippc/server/internal/web"
 )
 
 const (
@@ -52,7 +52,7 @@ func New(d app.Deps) (*Service, error) {
 	}
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID:          d.Cfg.Domain,
-		RPDisplayName: "Parental Control",
+		RPDisplayName: "TitipPC",
 		RPOrigins:     []string{d.Cfg.Origin},
 		AuthenticatorSelection: protocol.AuthenticatorSelection{
 			ResidentKey:        protocol.ResidentKeyRequirementRequired,

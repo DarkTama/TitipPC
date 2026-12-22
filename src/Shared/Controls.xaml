@@ -2,7 +2,7 @@
      Muted text (the fg-muted token) must never end up on the raised surface, including hover and pressed states. -->
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:shared="clr-namespace:ParentalControl.Shared">
+                    xmlns:shared="clr-namespace:TitipPC.Shared">
 
     <!-- Gold keyboard focus ring (WPF shows FocusVisualStyle for keyboard focus only). -->
     <Style x:Key="FocusRing" TargetType="Control">

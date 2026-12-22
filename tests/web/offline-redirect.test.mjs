@@ -2,7 +2,7 @@
 // R7-I: the dashboard's request helper and the offline page decide where the visitor goes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { offlineRedirect, api } from '../../src/ParentalControl.Service/wwwroot/js/admin/api.js';
+import { offlineRedirect, api } from '../../src/TitipPC.Service/wwwroot/js/admin/api.js';
 import { nextPath, offlineView } from '../../server/internal/web/assets/js/offlinecore.js';
 
 test('503 pc_offline and 504 pc_timeout from the VPS go to the offline page with the current path and hash', () => {

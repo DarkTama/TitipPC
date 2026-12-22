@@ -6,7 +6,7 @@ import {
   storageLevel, usedBarPercent, formatBytes, previewVars, RETENTION_CHOICES, freePercent,
   quietEntry, quietPayload, inQuietHours, DEFAULT_QUIET, vpsHost,
   storageVars, photoChoicesFor, clampPhoto, previewPhotoVars, clearQuery, clearBody, clearVars, clearEmpty, convLabel,
-} from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-chat-model.js';
+} from '../../src/TitipPC.Service/wwwroot/js/admin/tabs/settings-chat-model.js';
 
 test('storage level: ok below 80% used, amber from 80, red from 95', () => {
   assert.equal(storageLevel({ diskTotal: 100, diskFree: 50 }), 'ok');
@@ -117,7 +117,7 @@ test('conversation names are the ones the chat shows', () => {
 });
 
 test('GIF setting: defaults are on and 5 MiB, unknown values fall back, only 2, 5 and 10 are posted', async () => {
-  const { GIF_CHOICES, DEFAULT_GIF_MIB, gifState, gifBody } = await import('../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-chat-model.js');
+  const { GIF_CHOICES, DEFAULT_GIF_MIB, gifState, gifBody } = await import('../../src/TitipPC.Service/wwwroot/js/admin/tabs/settings-chat-model.js');
   assert.deepEqual([...GIF_CHOICES], [2, 5, 10]);
   assert.equal(DEFAULT_GIF_MIB, 5);
   assert.deepEqual(gifState({}), { enabled: true, mib: 5 });

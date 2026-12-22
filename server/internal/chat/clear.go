@@ -96,6 +96,11 @@ func (c *Core) ClearNow(ctx context.Context, now time.Time, req ClearRequest) (C
 	detail := fmt.Sprintf("what=%s conv=%d range=%s msgs=%d imgs=%d bytes=%d", req.What, req.Conv, req.Range, out.Messages, out.Images, out.Bytes)
 	_, _ = c.env.DB.ExecContext(context.WithoutCancel(ctx), `INSERT INTO audit(at, actor, action, detail) VALUES(?,?,?,?)`,
 		now.Unix(), "admin", "chat.clear", detail)
+	if err == nil {
+		for _, hook := range c.env.OnClear {
+			hook(req, out, now)
+		}
+	}
 	if c.env.Log != nil {
 		c.env.Log.Info("chat manual clear", "what", req.What, "conv", req.Conv, "range", req.Range,
 			"msgs", out.Messages, "imgs", out.Images, "bytes", out.Bytes)

@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/config"
-	"github.com/darktama/parentalcontrol/server/internal/store"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/config"
+	"github.com/darktama/titippc/server/internal/store"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 const origin = "https://pc.test"

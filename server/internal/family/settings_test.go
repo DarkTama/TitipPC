@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/titippc/server/internal/app"
 )
 
 func TestSettingsOpStoresFlagAndTemplate(t *testing.T) {

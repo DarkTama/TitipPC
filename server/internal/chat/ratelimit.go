@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/ratelimit"
+	"github.com/darktama/titippc/server/internal/ratelimit"
 )
 
 type coreState struct {

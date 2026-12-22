@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TitipPC.Core\TitipPC.Core.csproj" />
+    <ProjectReference Include="..\..\src\TitipPC.Service\TitipPC.Service.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Common\TestTemp.cs" Link="TestTemp.cs" />
+  </ItemGroup>
+</Project>

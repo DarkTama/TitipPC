@@ -32,7 +32,6 @@ test('the dynamic key families have members in both languages', () => {
     'fam.ask.extra_time', 'fam.ask.schedule', 'fam.ask.turn',
     'fam.card.kind.extra_time', 'fam.card.kind.schedule', 'fam.card.kind.day_off', 'fam.card.kind.turn', 'fam.card.kind.link', 'fam.card.kind.unknown',
     'fam.dev.status.active', 'fam.dev.status.pending',
-    'fam.kids.confirm.grant', 'fam.kids.confirm.take', 'fam.kids.confirm.lock',
     'fam.storage.level.ok', 'fam.storage.level.amber', 'fam.storage.level.red',
     'fam.state.queued', 'fam.state.pending', 'fam.state.approved', 'fam.state.partial', 'fam.state.declined',
     'fam.state.cancelled', 'fam.state.dropped', 'fam.state.expired', 'fam.state.unknown',

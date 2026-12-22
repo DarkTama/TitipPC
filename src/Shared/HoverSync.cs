@@ -5,7 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
 
-namespace ParentalControl.Shared;
+namespace TitipPC.Shared;
 
 /// <summary>
 /// Clears hover that WPF leaves stuck. <c>IsMouseOver</c> is only recalculated when the mouse moves, so when the content under a still mouse

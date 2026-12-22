@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 // Principal is who is calling. Role is "admin", "child" or "member" as stored
@@ -94,15 +94,17 @@ type Env struct {
 	// CheckOrigin is the CSRF check for unsafe methods; nil means the Origin
 	// header must name this host (or Sec-Fetch-Site: same-origin).
 	CheckOrigin func(*http.Request) bool
-	Policy       Policy
-	Pusher       Pusher
+	Policy      Policy
+	Pusher      Pusher
 
 	// NoPush, when set, names the credentials that must not subscribe to web push.
-	NoPush func(Principal) bool
+	NoPush    func(Principal) bool
 	OnMessage []func(Message)
 	OnPurge   []func(msgIDs []int64)
-	OnSweep   []func(ctx context.Context, now time.Time)
-	OnRead    []func(personID, convID, upTo int64)
+	// OnClear runs after the admin cleared history by hand: what was asked and how much went.
+	OnClear []func(req ClearRequest, done ClearCounts, at time.Time)
+	OnSweep []func(ctx context.Context, now time.Time)
+	OnRead  []func(personID, convID, upTo int64)
 	// OnCredentialGone runs when a credential is revoked or logged out, after
 	// the core removed what hung off it (its push subscriptions).
 	OnCredentialGone []func(credentialID string)

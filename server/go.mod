@@ -1,4 +1,4 @@
-module github.com/darktama/parentalcontrol/server
+module github.com/darktama/titippc/server
 
 go 1.26.0
 

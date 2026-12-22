@@ -19,8 +19,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/darktama/parentalcontrol/server/internal/push"
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/push"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 type hubRig struct {

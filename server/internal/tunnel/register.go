@@ -1,7 +1,7 @@
 package tunnel
 
 import (
-	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/titippc/server/internal/app"
 	"errors"
 	"net/http"
 )

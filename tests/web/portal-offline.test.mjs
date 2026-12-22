@@ -2,7 +2,7 @@
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
-const source = await readFile(new URL('../../src/ParentalControl.Service/wwwroot/js/request-mode.js', import.meta.url), 'utf8');
+const source = await readFile(new URL('../../src/TitipPC.Service/wwwroot/js/request-mode.js', import.meta.url), 'utf8');
 const { portalMode } = await import('data:text/javascript,' + encodeURIComponent(source));
 
 const kids = ['Kakak', 'Adik'];

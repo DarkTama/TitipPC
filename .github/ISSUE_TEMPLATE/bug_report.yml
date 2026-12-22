@@ -1,18 +1,18 @@
 name: "🐛 Bug Report"
-description: "File a bug report to help us improve WindowsParentalControl"
+description: "File a bug report to help us improve TitipPC"
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report an issue! Please ensure you are running the latest version of WindowsParentalControl.
+        Thanks for taking the time to report an issue! Please ensure you are running the latest version of TitipPC.
   - type: input
     id: version
     attributes:
-      label: WindowsParentalControl Version
-      description: What version or commit hash are you running? (e.g. v2.0.0 or 65e9141)
-      placeholder: v2.0.0
+      label: TitipPC Version
+      description: What version or commit hash are you running? (e.g. v3.0.0 or 65e9141)
+      placeholder: v3.0.0
     validations:
       required: true
   - type: dropdown
@@ -21,13 +21,13 @@ body:
       label: Component Affected
       description: Which part of the system is experiencing the issue?
       options:
-        - Background Service (ParentalControl.Service)
-        - Desktop Admin UI (ParentalControl.Admin)
-        - Session Agent / Floating Widget (ParentalControl.Agent)
+        - Background Service (TitipPC.Service)
+        - Desktop Admin UI (TitipPC.Admin)
+        - Session Agent / Floating Widget (TitipPC.Agent)
         - Web Admin Portal (/admin)
         - User Request Portal (/request)
         - Telegram Bot Integration
-        - Installer / Setup (ParentalControlSetup.exe)
+        - Installer / Setup (TitipPCSetup.exe)
         - Other
     validations:
       required: true
@@ -73,5 +73,5 @@ body:
     id: logs
     attributes:
       label: Logs / Error Output
-      description: Paste relevant logs from C:\ProgramData\ParentalControl\logs or Event Viewer (DO NOT paste private bot tokens, chat IDs, or TOTP secrets!).
+      description: Paste relevant logs from C:\ProgramData\TitipPC\logs (for installer or upgrade problems, from C:\Windows\Logs\TitipPC) or Event Viewer (DO NOT paste private bot tokens, chat IDs, or TOTP secrets!).
       render: shell

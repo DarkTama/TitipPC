@@ -15,11 +15,11 @@ import (
 
 	"github.com/descope/virtualwebauthn"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/config"
-	"github.com/darktama/parentalcontrol/server/internal/devices"
-	"github.com/darktama/parentalcontrol/server/internal/store"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/config"
+	"github.com/darktama/titippc/server/internal/devices"
+	"github.com/darktama/titippc/server/internal/store"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 const origin = "https://pc.example.com"
@@ -85,7 +85,7 @@ func newEnv(t *testing.T) *env {
 	svc.Mount(mux)
 	return &env{
 		svc: svc, t: t, d: d, clk: clk, tun: tun, h: app.Handler(d, mux),
-		rp:   virtualwebauthn.RelyingParty{Name: "Parental Control", ID: "pc.example.com", Origin: origin},
+		rp:   virtualwebauthn.RelyingParty{Name: "TitipPC", ID: "pc.example.com", Origin: origin},
 		auth: virtualwebauthn.NewAuthenticator(), cred: virtualwebauthn.NewCredential(virtualwebauthn.KeyTypeEC2),
 	}
 }

@@ -4,7 +4,7 @@
 //
 // Entry point: register(api) → api.registerKindRenderer('card' | 'system', fn). The chat
 // shell calls fn({ message, payload, role, pcOnline, api }) and appends the returned element.
-// mountChildTime / mountAdminChildren take a root element and a family api.
+// mountChildTime takes a root element and a family api.
 
 import { t, loadI18n } from './i18n.js';
 import { makeApi } from './api.js';
@@ -12,7 +12,6 @@ import {
   cardButtons, cardDetail, cardTitleKey, formatLinkedAt, decideBody, partialError, reasonError, stateChip, isTime,
 } from './cards.js';
 import { remainingView, countdownParts, weekRows, localDate, dayPlanText } from './timeleft.js';
-import { qrSvg } from './qr.js';
 import {
   askMenuFor, buildAsk, errorKey, newClientId, queuedAnswer, stepMinutes, scheduleErrors, scheduleDefaults,
   changeSummary, sameAsPlan, pickableDays, MIN_SCHEDULE_MINUTES, MINUTES_STEP, MAX_ASK_MINUTES,
@@ -573,162 +572,4 @@ function historyEntry(item, { pcOnline, api }) {
     renderCard({ payload: item.payload, role: 'child', pcOnline, api }),
     item.queued ? h('p', { className: 'muted small', text: t('fam.history.waitingPc') }) : null,
     when ? h('p', { className: 'muted small', text: t('fam.history.when', { when }) }) : null);
-}
-
-// ---- admin: children panel ------------------------------------------------------------
-
-export async function mountAdminChildren(root, { api = makeApi(), nowFn = () => new Date() } = {}) {
-  await loadI18n();
-  const list = h('div', { className: 'children' });
-  const linkHost = h('div', { className: 'link-host' });
-  const reqHost = h('div', { className: 'pending-requests' });
-  const dash = h('a', { className: 'fam-dash-link', text: t('fam.kids.openDash'), attrs: { href: '/admin' } });
-  root.replaceChildren(h('p', { className: 'muted small', text: t('fam.kids.dashHint') }), dash, reqHost, list, linkHost);
-  let linkTimer = null;
-
-  // refresh(true) is the timer / frame / visibility refresh: it leaves an open sheet alone.
-  async function refresh(auto = false) {
-    if (auto && document.querySelector('.sheet-backdrop')) return;
-    const [res, reqRes] = await Promise.all([api.snapshot(), api.requests ? api.requests() : Promise.resolve(null)]);
-    if (res.ok) renderPending(reqRes && reqRes.ok && reqRes.body ? reqRes.body.requests : [], Boolean(res.body && res.body.pcOnline));
-    if (!res.ok) {
-      list.replaceChildren(h('p', { className: 'error', text: t(errorKey(res.body && res.body.code)) }));
-      return;
-    }
-    const { children = [], pcOnline = false, asOfLabel = '' } = res.body;
-    if (!pcOnline) list.replaceChildren(h('p', { className: 'notice', text: t('fam.kids.pcOff', { when: asOfLabel }) }));
-    else list.replaceChildren();
-    if (children.length === 0) {
-      list.append(h('p', { className: 'muted', text: t('fam.kids.none') }));
-      return;
-    }
-    for (const c of children) list.append(childCard(c, pcOnline));
-  }
-
-  // What waits for a decision: the same card as in the chat, so the admin can answer here too.
-  function renderPending(requests, pcOnline) {
-    const items = historyItems(requests).filter((x) => x.payload.state === 'pending');
-    reqHost.replaceChildren(h('h3', { text: t('fam.kids.pending') }));
-    if (!items.length) {
-      reqHost.append(h('p', { className: 'muted', text: t('fam.kids.noPending') }));
-      return;
-    }
-    for (const it of items) {
-      reqHost.append(h('div', { className: 'history-item' },
-        h('p', { className: 'muted small', text: it.childName }),
-        renderCard({ payload: it.payload, role: 'admin', pcOnline, api, onChanged: () => setTimeout(() => refresh(true), 1500) })));
-    }
-  }
-
-  function childCard(c, pcOnline) {
-    const status = [];
-    status.push(h('span', { className: 'chip chip-' + (c.active ? 'ok' : 'neutral'),
-      text: t(c.active ? 'fam.kids.onPc' : 'fam.kids.offPc') }));
-    if (c.locked) status.push(h('span', { className: 'chip chip-bad', text: t('fam.kids.locked') }));
-    if (c.capped) status.push(h('span', { className: 'chip chip-pending', text: t('fam.kids.capped') }));
-    const quick = (label, action, minutes) => h('button', {
-      className: 'secondary',
-      text: label,
-      disabled: !pcOnline,
-      attrs: pcOnline ? {} : { title: t('fam.card.pcOff') },
-      on: { click: () => quickAction(c, action, minutes, label) },
-    });
-    return h('article', { className: 'card child' },
-      h('p', { className: 'card-title', text: c.name }),
-      h('p', { text: t('fam.kids.remaining', { minutes: c.remainingMin }) }),
-      h('div', { className: 'actions wrap' }, status),
-      h('div', { className: 'actions wrap' },
-        quick(t('fam.kids.plus15'), 'grant', 15),
-        quick(t('fam.kids.minus15'), 'take', 15),
-        quick(t('fam.kids.lock'), 'lock', 0),
-        quick(t('fam.kids.message'), 'message', 0)),
-      h('button', {
-        className: 'secondary',
-        text: t('fam.kids.linkPhone'),
-        on: { click: () => makeLink(c) },
-      }));
-  }
-
-  function quickAction(c, action, minutes, label) {
-    if (action === 'message') {
-      const input = h('textarea', { attrs: { maxlength: '200', rows: '3' } });
-      const urgent = h('input', { attrs: { type: 'checkbox' } });
-      const sh = sheet(list, t('fam.kids.messageTitle', { name: c.name }),
-        h('div', { className: 'stack' }, h('label', { className: 'field' }, t('fam.kids.messageLabel'), input),
-          h('label', { className: 'check' }, urgent, t('fam.kids.urgent'))),
-        [
-          { label: t('fam.card.cancel'), onClick: () => sh.close() },
-          { label: t('fam.kids.send'), primary: true, onClick: async (showError) => {
-            const text = input.value.trim();
-            if (!text) return showError('fam.err.textEmpty');
-            const res = await api.actions({ childSid: c.sid, action: 'message', text, urgent: urgent.checked });
-            if (!res.ok) return showError(errorKey(res.body && res.body.code));
-            sh.close();
-            await refresh();
-          } },
-        ]);
-      return;
-    }
-    const sh = sheet(list, label + ' · ' + c.name,
-      h('p', { text: t('fam.kids.confirm.' + action, { name: c.name, minutes }) }),
-      [
-        { label: t('fam.card.cancel'), onClick: () => sh.close() },
-        { label: label, primary: true, onClick: async (showError) => {
-          const body = { childSid: c.sid, action };
-          if (action === 'grant' || action === 'take') body.minutes = minutes;
-          const res = await api.actions(body);
-          if (!res.ok) return showError(errorKey(res.body && res.body.code));
-          sh.close();
-          await refresh();
-        } },
-      ]);
-  }
-
-  async function makeLink(c) {
-    const res = await api.adminCreateLink(c.sid);
-    linkHost.replaceChildren();
-    if (!res.ok) {
-      linkHost.append(h('p', { className: 'error', text: t(errorKey(res.body && res.body.code)) }));
-      return;
-    }
-    const { url = '', code = '', expiresAt = 0 } = res.body;
-    const timeLine = h('p', { className: 'muted' });
-    const copy = h('button', {
-      className: 'secondary',
-      text: t('fam.link.copy'),
-      on: { click: async () => {
-        try { await navigator.clipboard.writeText(url); copy.textContent = t('fam.link.copied'); } catch (e) { /* no clipboard: the text is on screen */ }
-      } },
-    });
-    linkHost.append(
-      h('h3', { text: t('fam.link.title', { name: c.name }) }),
-      h('p', { className: 'muted small', text: t('fam.link.hint') }),
-      h('input', { className: 'mono', value: url, attrs: { readonly: 'readonly', 'aria-label': t('fam.link.title', { name: c.name }) } }),
-      copy,
-      h('div', { className: 'qr-box' }, [qrSvg(url, { label: t('fam.link.qr', { name: c.name }) })]),
-      h('p', { className: 'code', text: formatCode(code) }),
-      timeLine,
-    );
-    if (linkTimer) clearInterval(linkTimer);
-    const tick = () => {
-      const left = Math.max(0, Number(expiresAt) - Math.floor(nowFn().getTime() / 1000));
-      if (left <= 0) {
-        timeLine.textContent = t('fam.link.expired');
-        clearInterval(linkTimer);
-        linkTimer = null;
-        return;
-      }
-      timeLine.textContent = t('fam.link.countdown', { time: Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') });
-    };
-    tick();
-    linkTimer = setInterval(tick, 1000);
-  }
-
-  await refresh();
-  return { refresh, stop: () => { if (linkTimer) clearInterval(linkTimer); linkTimer = null; } };
-}
-
-function formatCode(code) {
-  const d = String(code || '');
-  return d.length === 6 ? d.slice(0, 3) + ' ' + d.slice(3) : d;
 }

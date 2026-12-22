@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/darktama/parentalcontrol/server/internal/web"
+	"github.com/darktama/titippc/server/internal/web"
 )
 
 // serveLogin sends a visitor who already has an admin session straight on

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   stackHours, axisFor, shadeRange, sessionLane, nowFraction, describeHour, describeSpan, clockText, OTHER_KEY, OTHER_COLOR
-} from '../../src/ParentalControl.Service/wwwroot/js/admin/timeline-model.js';
+} from '../../src/TitipPC.Service/wwwroot/js/admin/timeline-model.js';
 
 const part = (key, minutes, label = key) => ({ key, label, minutes });
 
@@ -143,11 +143,11 @@ test('tooltip texts', () => {
 });
 
 test('the palette is in the tokens, light and dark, and the page text exists in both languages', () => {
-  const css = fs.readFileSync('src/ParentalControl.Service/wwwroot/css/tokens.css', 'utf8');
+  const css = fs.readFileSync('src/TitipPC.Service/wwwroot/css/tokens.css', 'utf8');
   assert.equal((css.match(/--viz-1:/g) || []).length, 3, 'dark, light and system-light');
   for (let i = 1; i <= 6; i++) assert.equal((css.match(new RegExp(`--viz-${i}:`, 'g')) || []).length, 3, `--viz-${i}`);
   for (const lang of ['id', 'en']) {
-    const d = JSON.parse(fs.readFileSync(`src/ParentalControl.Service/wwwroot/i18n/${lang}.json`, 'utf8'));
+    const d = JSON.parse(fs.readFileSync(`src/TitipPC.Service/wwwroot/i18n/${lang}.json`, 'utf8'));
     for (const k of ['admin.r7.tl.other', 'admin.r7.tl.minutes', 'admin.r7.tl.in', 'admin.r7.tl.out', 'admin.r7.tl.open', 'admin.r7.tl.prev_day',
       'admin.r7.tl.summary', 'admin.r7.tl.sessions', 'admin.r7.tl.sessions_week', 'admin.r7.tl.allowed', 'admin.r7.tl.now', 'admin.r7.tl.y_unit',
       'admin.r7.tl.none', 'admin.r7.tl.no_session']) assert.ok(d[k], `${lang} ${k}`);

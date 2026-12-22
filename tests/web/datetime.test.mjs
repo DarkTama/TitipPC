@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatDate, formatTime, formatDateTime } from '../../src/ParentalControl.Service/wwwroot/js/components/datetime-core.js';
+import { formatDate, formatTime, formatDateTime } from '../../src/TitipPC.Service/wwwroot/js/components/datetime-core.js';
 
 const year = new Date().getFullYear();
 

@@ -147,3 +147,27 @@ func TestScannerAssetsServed(t *testing.T) {
 		t.Error("jsQR.min.js lost its licence header")
 	}
 }
+
+// A script that writes to an element its page does not have throws at load, and every
+// control it was about to wire stays dead (/enroll without a token did).
+func TestPageScriptsFindTheirElements(t *testing.T) {
+	reSrc := regexp.MustCompile(`src="/v/(assets/js/[a-z]+\.js)"`)
+	reID := regexp.MustCompile(`getElementById\('([A-Za-z0-9_-]+)'\)`)
+	for _, name := range []string{"enroll.html", "login.html"} {
+		page, err := files.ReadFile("pages/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, src := range reSrc.FindAllStringSubmatch(string(page), -1) {
+			js, err := files.ReadFile(src[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, id := range reID.FindAllStringSubmatch(string(js), -1) {
+				if !strings.Contains(string(page), `id="`+id[1]+`"`) {
+					t.Errorf("%s: %s looks for #%s, which the page does not have", name, src[1], id[1])
+				}
+			}
+		}
+	}
+}

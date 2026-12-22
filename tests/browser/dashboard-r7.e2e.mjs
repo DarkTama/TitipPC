@@ -1,6 +1,6 @@
 // Round 7 dashboard check in a real browser: Pengaturan as tabs, Jadwal as a month calendar, the richer Aktivitas timeline.
 //   node tests/browser/dashboard-r7.e2e.mjs [--shots <dir>]
-// The real dashboard files (src/ParentalControl.Service/wwwroot) are served by a small local http server on 127.0.0.1 with
+// The real dashboard files (src/TitipPC.Service/wwwroot) are served by a small local http server on 127.0.0.1 with
 // canned /api/admin answers, so no Go server and no VPS are needed. Take the browser lock first (see CLAUDE.md).
 // With --shots it also saves screenshots of the three pages at 360, 1366 and 1920 px, light and dark.
 import { createServer } from 'node:http';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { launch, sleep, findBrowser, cleanup } from './cdp.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const www = join(root, 'src', 'ParentalControl.Service', 'wwwroot');
+const www = join(root, 'src', 'TitipPC.Service', 'wwwroot');
 const args = process.argv.slice(2);
 const shots = args.includes('--shots') ? args[args.indexOf('--shots') + 1] : null;
 if (shots) mkdirSync(shots, { recursive: true });

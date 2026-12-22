@@ -5,19 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/auth"
-	"github.com/darktama/parentalcontrol/server/internal/chat"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
-)
-
-// AppName and AppIconFile are placeholders (owner decision 40 is open): the
-// working name and the current icon. Everything user-visible that needs the
-// product name reads it from here or from the i18n files; replace both in one
-// step when the owner decides.
-const (
-	AppName     = "Keluarga"
-	AppIconFile = "icon.ico"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/auth"
+	"github.com/darktama/titippc/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 // Register wires the parental layer onto the chat core: identity (admin
@@ -104,6 +95,9 @@ func (f *familyService) mount(mux *http.ServeMux) {
 	env.OnRead = append(env.OnRead, f.onRead)
 	env.OnPurge = append(env.OnPurge, f.onPurge)
 	env.OnSocket = append(env.OnSocket, f.onSocket)
+	env.OnClear = append(env.OnClear, f.onClear)
+	// onHello runs on the tunnel's read loop, which has to go on to receive the PC's replies.
+	chainHello(func(context.Context, string, func(any) error) { go f.flushPCEvents() })
 }
 
 func chainAck(fn func(context.Context, string, tunnel.Ack)) {

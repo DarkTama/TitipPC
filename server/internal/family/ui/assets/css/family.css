@@ -2,7 +2,7 @@
    loaded by the page); no gradients, no emoji, every control at least 44 px, text never set as markup.
    Dialogs ("sheets") are the chat app's bottom sheets (chat.css): .sheet-backdrop > .sheet. */
 
-.time-view, .children, .link-host, .storage, .stack, .panel, .ask-host, .week, .facts {
+.time-view, .storage, .stack, .panel, .ask-host, .week, .facts {
   display: block;
 }
 .stack { display: grid; gap: var(--sp-3); }
@@ -82,8 +82,6 @@ input, select, textarea {
 textarea { min-height: 96px; }
 .field { display: grid; gap: var(--sp-1); color: var(--fg-muted); font-size: var(--fs-sm); }
 .check { display: flex; gap: var(--sp-2); align-items: center; color: var(--fg); min-height: var(--tap); }
-.mono { font-family: ui-monospace, Consolas, monospace; width: 100%; }
-.code { font-family: ui-monospace, Consolas, monospace; font-size: var(--fs-xl); letter-spacing: 0.15em; color: var(--fg-strong); }
 
 .error { color: var(--danger); }
 .notice { color: var(--info); }
@@ -130,23 +128,15 @@ textarea { min-height: 96px; }
   padding: var(--sp-2) 0; border-bottom: 1px solid var(--line);
 }
 
-.qr-box { width: 100%; max-width: 224px; margin: var(--sp-2) 0; }
-.qr-box .qr { display: block; width: 100%; height: auto; border-radius: var(--r-sm); }
-
-/* tab content: history, pending requests, the dashboard link */
+/* tab content: history, pending requests */
 .history-item { margin: 0 0 var(--sp-2); }
-.fam-dash-link {
-  display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding: 0 var(--sp-4); box-sizing: border-box;
-  border: 1px solid var(--line-strong); border-radius: var(--r-md); background: transparent; color: var(--accent-text);
-  font-weight: 600; text-decoration: none;
-}
 .dash-link {
   display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2); flex: none;
   min-height: var(--tap); padding: 0 var(--sp-3); box-sizing: border-box; border-radius: var(--r-md);
   color: var(--accent-text); font-weight: 600; font-size: var(--fs-sm); text-decoration: none; touch-action: manipulation;
 }
 .dash-link:hover { background-color: var(--surface); }
-.dash-link:focus-visible, .fam-dash-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.dash-link:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 
 /* "Minta ubah jadwal": the day, the choice, the fields and the summary before Kirim. */
 .time-label { margin: var(--sp-3) 0 0; font-size: var(--fs-sm); }

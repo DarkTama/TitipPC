@@ -1,5 +1,11 @@
 # Domain Context & Glossary
 
+### TitipPC
+The product (version 3.0 and later; 2.x had another name, see `docs/adr/0009-rename-to-titippc.md`). On a PC it is the service `TitipPC.Service`, the programs in `C:\Program Files\TitipPC` and the data in `C:\ProgramData\TitipPC`; the optional server is `pcserver` in the image `ghcr.io/darktama/titippc-server`. Code takes installed names from `ProductNames`; the names of a 2.x install are in `LegacyNames`, only for the move.
+
+### Migration from 2.x
+The one-time move of an installed 2.x PC, run by the installer: the data is copied (never moved) and checked, the new service must answer, and only then is the old install removed. A failure puts the old version back. The old data folder is kept until 30 days have passed and the service has started on 7 different days.
+
 ### Allowance Time
 The maximum duration of active session time (in minutes) permitted for a User within a single calendar day. Resets automatically at midnight.
 
@@ -60,7 +66,7 @@ Historical daily aggregation of application usage durations and window titles fo
 Terminal Services sessions in `WTSDisconnected` state (e.g. fast user switch or locked screen) maintained in memory across service restarts without usage accumulation, re-enforcing curfew and quota constraints immediately upon unlock.
 
 ### Session Agent Auto-Spawner
-LocalSystem background mechanism utilizing `WTSQueryUserToken` and `CreateProcessAsUserW` to launch `ParentalControl.Agent.exe` directly into interactive user sessions (`winsta0\default`) on service start, unlock, or after installer upgrades.
+LocalSystem background mechanism utilizing `WTSQueryUserToken` and `CreateProcessAsUserW` to launch `TitipPC.Agent.exe` directly into interactive user sessions (`winsta0\default`) on service start, unlock, or after installer upgrades.
 
 ### Curfew Countdown Clamping
 Enforcement policy ensuring countdown widgets and user request portals display `Math.Min(dailyRemaining, curfewRemaining)` so restricted users are visually warned of schedule cutoffs even when daily quota remains.
@@ -72,7 +78,7 @@ A full virtual-desktop graphical snapshot captured silently within an active Res
 The trigger configuration for screen captures, supporting Single-Shot (on-demand snapshot request) and Watch Mode (continuous periodic snapshot refresh at a fixed interval, such as 10 seconds).
 
 ### Capture Storage
-The encrypted or access-controlled local disk directory (`%ProgramData%\ParentalControl\captures\`) retaining compressed JPEG screen captures mapped to database audit records, automatically pruned after a defined retention period (7 days).
+The encrypted or access-controlled local disk directory (`%ProgramData%\TitipPC\captures\`) retaining compressed JPEG screen captures mapped to database audit records, automatically pruned after a defined retention period (7 days).
 
 ### Play Schedule (Jadwal Main)
 The transparent, user-facing schedule view displayed on the screen time request portal (`/request`) detailing baseline allowance and curfew hours alongside day-specific special allocations.
@@ -81,7 +87,7 @@ The transparent, user-facing schedule view displayed on the screen time request 
 A persistence pattern where day-of-week limits are only stored in `schedule_days` when explicitly marked as custom by an Administrator; all untoggled days dynamically resolve to the baseline user limit.
 
 ### Built-in Updater
-An administrative subsystem capable of querying GitHub Releases for newer binary packages, presenting release changelogs, downloading `ParentalControlSetup.exe`, and initiating automated silent in-place upgrades.
+An administrative subsystem capable of querying GitHub Releases for newer binary packages, presenting release changelogs, downloading `TitipPCSetup.exe`, and initiating automated silent in-place upgrades.
 
 ### Schedule Exception
 A date-specific single-day override record defining custom Allowance Time and Schedule Windows for a specific calendar date, taking precedence over both Weekly Schedules and baseline limits before expiring automatically.
@@ -108,7 +114,7 @@ A 5-second unskippable Win32 `WTSSendMessageW` modal dialog displayed immediatel
 A date-specific single-day override record persisting explicit Allowance Time and Schedule Window boundaries independently of baseline limits, taking priority in the schedule resolution pipeline before expiring automatically.
 
 ### Widget Configuration File
-A per-user JSON configuration document stored at `%LOCALAPPDATA%\ParentalControl\widget.json` retaining preferred fullscreen display monitors, corner docking presets, and transparency settings for standard user accounts.
+A per-user JSON configuration document stored at `%LOCALAPPDATA%\TitipPC\widget.json` retaining preferred fullscreen display monitors, corner docking presets, and transparency settings for standard user accounts.
 
 ### Decline Toast
 An acrylic slide-out notification card displayed by the Session Agent for 8 seconds upon receipt of an administrative rejection notice, communicating the specific Decline Reason directly into the user session.

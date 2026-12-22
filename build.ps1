@@ -1,10 +1,10 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Publishes the ParentalControl projects and builds the Inno Setup installer.
+    Publishes the TitipPC projects and builds the Inno Setup installer.
 .DESCRIPTION
-    1. Publishes ParentalControl.Service and ParentalControl.Admin as self-contained win-x64.
-    2. Invokes the Inno Setup compiler to produce ParentalControlSetup.exe.
+    1. Publishes TitipPC.Service and TitipPC.Admin as self-contained win-x64.
+    2. Invokes the Inno Setup compiler to produce TitipPCSetup.exe.
 .PARAMETER InnoSetupPath
     Path to iscc.exe. Defaults to the standard Inno Setup 6 install location.
 .PARAMETER Configuration
@@ -21,7 +21,7 @@ $ErrorActionPreference = "Stop"
 $repoRoot   = $PSScriptRoot
 $srcDir     = Join-Path $repoRoot "src"
 $publishDir = Join-Path $repoRoot "publish"
-$issFile    = Join-Path $repoRoot "installer\ParentalControl.iss"
+$issFile    = Join-Path $repoRoot "installer\TitipPC.iss"
 
 # Resolve Inno Setup compiler path
 if ([string]::IsNullOrWhiteSpace($InnoSetupPath)) {
@@ -56,8 +56,8 @@ if (Test-Path $publishDir) {
 }
 
 # Publish Service
-Write-Host "`n=== Publishing ParentalControl.Service ===" -ForegroundColor Cyan
-dotnet publish "$srcDir\ParentalControl.Service\ParentalControl.Service.csproj" `
+Write-Host "`n=== Publishing TitipPC.Service ===" -ForegroundColor Cyan
+dotnet publish "$srcDir\TitipPC.Service\TitipPC.Service.csproj" `
     --configuration $Configuration `
     --runtime win-x64 `
     --self-contained true `
@@ -66,8 +66,8 @@ dotnet publish "$srcDir\ParentalControl.Service\ParentalControl.Service.csproj" 
 if ($LASTEXITCODE -ne 0) { Write-Error "Service publish failed."; exit 1 }
 
 # Publish Admin
-Write-Host "`n=== Publishing ParentalControl.Admin ===" -ForegroundColor Cyan
-dotnet publish "$srcDir\ParentalControl.Admin\ParentalControl.Admin.csproj" `
+Write-Host "`n=== Publishing TitipPC.Admin ===" -ForegroundColor Cyan
+dotnet publish "$srcDir\TitipPC.Admin\TitipPC.Admin.csproj" `
     --configuration $Configuration `
     --runtime win-x64 `
     --self-contained true `
@@ -76,8 +76,8 @@ dotnet publish "$srcDir\ParentalControl.Admin\ParentalControl.Admin.csproj" `
 if ($LASTEXITCODE -ne 0) { Write-Error "Admin publish failed."; exit 1 }
 
 # Publish Agent
-Write-Host "`n=== Publishing ParentalControl.Agent ===" -ForegroundColor Cyan
-dotnet publish "$srcDir\ParentalControl.Agent\ParentalControl.Agent.csproj" `
+Write-Host "`n=== Publishing TitipPC.Agent ===" -ForegroundColor Cyan
+dotnet publish "$srcDir\TitipPC.Agent\TitipPC.Agent.csproj" `
     --configuration $Configuration `
     --runtime win-x64 `
     --self-contained true `
@@ -91,6 +91,6 @@ Write-Host "`n=== Building Installer ===" -ForegroundColor Cyan
 
 if ($LASTEXITCODE -ne 0) { Write-Error "Inno Setup compilation failed."; exit 1 }
 
-$outputExe = Join-Path $repoRoot "installer\Output\ParentalControlSetup.exe"
+$outputExe = Join-Path $repoRoot "installer\Output\TitipPCSetup.exe"
 Write-Host "`n=== Build Complete ===" -ForegroundColor Green
 Write-Host "Installer: $outputExe"

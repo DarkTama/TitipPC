@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 func newTestCore(t *testing.T, policy Policy) *Core {

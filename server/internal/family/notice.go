@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/chat"
 )
 
 // A normal (Biasa) chat message reaches a PC session device as a small card in the corner of the PC screen.

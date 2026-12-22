@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/darktama/parentalcontrol/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/chat"
 )
 
 type fakeSockets struct{ open atomic.Int64 } // the person id that has a PC chat window open (0: none)

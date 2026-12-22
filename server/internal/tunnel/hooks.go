@@ -7,7 +7,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/titippc/server/internal/app"
 )
 
 // Hooks other packages set from their own Register (tunnel cannot import

@@ -59,7 +59,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			Timeout: 20 * time.Second, Jar: jar,
 			Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}, // dev certificate
 		},
-		rp: virtualwebauthn.RelyingParty{Name: "Parental Control", ID: u.Hostname(), Origin: strings.TrimRight(*origin, "/")},
+		rp: virtualwebauthn.RelyingParty{Name: "TitipPC", ID: u.Hostname(), Origin: strings.TrimRight(*origin, "/")},
 	}
 	rest := fs.Args()
 	switch rest[0] {

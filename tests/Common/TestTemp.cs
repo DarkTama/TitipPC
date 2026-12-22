@@ -11,7 +11,7 @@ using System.Security.Principal;
 /// Every temp folder a .NET test or the UI smoke creates lives under %TEMP%\pc-tests\&lt;run-id&gt;\.
 /// The whole run folder is deleted on exit (also after a failed run, through ProcessExit), and run folders older
 /// than 24 hours are swept at start, so an interrupted run never fills the disk.
-/// Linked into ParentalControl.Tests and ParentalControl.UiSmoke.
+/// Linked into TitipPC.Tests and TitipPC.UiSmoke.
 /// </summary>
 internal static class TestTemp
 {
@@ -22,7 +22,7 @@ internal static class TestTemp
     static TestTemp()
     {
         // A test host must never listen on the LAN: a firewall prompt per worktree is not acceptable.
-        Environment.SetEnvironmentVariable("PARENTAL_CONTROL_WEB_LOOPBACK", "1");
+        Environment.SetEnvironmentVariable("TITIPPC_WEB_LOOPBACK", "1");
         SweepOld();
         Directory.CreateDirectory(RunDir);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Cleanup();

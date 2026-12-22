@@ -87,12 +87,12 @@ stopProc(server); await sleep(400); startServer();
 if (!(await healthy())) { console.error('FAIL: pcserver did not restart'); process.exit(1); }
 
 // ---- fake PC (see fakepc.mjs): plays the PC end of the tunnel ----
-// The fake PC serves the real dashboard files (src/ParentalControl.Service/wwwroot) at /admin/dash, with
+// The fake PC serves the real dashboard files (src/TitipPC.Service/wwwroot) at /admin/dash, with
 // canned answers for the few PC APIs the Settings page reads. The family settings under test live on the
 // VPS, so those calls go to the real pcserver and are not faked.
 const lanMode = { on: false }; // true: the fake PC says the dashboard was not opened through the VPS
 function settingsDashPages() {
-  const www = join(root, 'src', 'ParentalControl.Service', 'wwwroot');
+  const www = join(root, 'src', 'TitipPC.Service', 'wwwroot');
   const types = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.html': 'text/html', '.svg': 'image/svg+xml' };
   const json = (o) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) });
   const settings = {
@@ -120,7 +120,7 @@ const fakeChildren = [{ sid: 'S-KAKAK', name: 'Kakak' }, { sid: 'S-ADIK', name: 
 const dash = realDashboardPages({ root, fakeRef, children: fakeChildren }); // the real Beranda, served by the fake PC
 try {
   fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: fakeChildren, pages: { ...dash.pages, ...settingsDashPages() },
-    handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}) } }); // the real PC turns these into popups and corner cards; the fake only records them
+    handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}), 'chat.cleared': async () => ({}) } }); // the real PC turns these into popups and corner cards; the fake only records them
   fakeRef.fake = fake;
 } catch (e) { console.error('FAIL: fake PC did not connect: ' + e.message); stopProc(server); process.exit(1); }
 
@@ -185,6 +185,26 @@ try {
   const after = await kid.until(`(() => { const t = [...document.querySelectorAll('[role=tab]')][1]; return t && t.textContent.trim() !== ${JSON.stringify(before)} ? t.textContent.trim() : ''; })()`, 6000);
   check('the Chat tab badge rises live while the child is on Waktu', Boolean(after), `before "${before}" after "${after}"`);
 
+  // ---- r8: the message box has no scrollbar until it is at its full height (100, 125 and 150 % screens) ----
+  await admin.goto(O + '/chat#/c/' + direct, 2500);
+  for (const [scale, mobile] of [[1, false], [1.25, false], [1.5, false], [2, true]]) {
+    await admin.send('Emulation.setDeviceMetricsOverride', { width: mobile ? 412 : 1366, height: 900, deviceScaleFactor: scale, mobile });
+    await sleep(500);
+    const boxes = JSON.parse(await admin.evalJs(`(() => { const a = document.querySelector('.composer-input'); const at = (v) => { a.value = v; a.dispatchEvent(new Event('input', { bubbles: true })); return { h: Math.round(a.getBoundingClientRect().height), sh: a.scrollHeight, ch: a.clientHeight }; }; const out = { empty: at(''), one: at('halo'), three: at('a\\nb\\nc'), many: at('x\\n'.repeat(30)) }; at(''); return JSON.stringify(out); })()`));
+    const fits = ['empty', 'one', 'three'].every((k) => boxes[k].sh <= boxes[k].ch) && boxes.three.h > boxes.one.h && boxes.one.h === boxes.empty.h;
+    check(`r8 composer at ${scale * 100} %: no scrollbar empty, with one line and with three; at the full height it scrolls`, fits && boxes.many.sh > boxes.many.ch && boxes.many.h <= 160 && boxes.empty.h >= 44, JSON.stringify(boxes));
+  }
+  for (const width of [840, 1366]) {
+    await admin.send('Emulation.setDeviceMetricsOverride', { width, height: 768, deviceScaleFactor: 1, mobile: false });
+    await sleep(300);
+    const at = JSON.parse(await admin.evalJs(`(() => { const r = (q) => { const e = document.querySelector(q)?.getBoundingClientRect(); return e && e.width ? [e.left, e.top, e.right, e.bottom].map(Math.round) : null; };
+      return JSON.stringify({ banner: r('.install-banner'), head: r('.pane-list .list-head'), chats: r('.conv-list'), thread: r('.pane-thread') }); })()`));
+    const { banner: b, head: h, chats: c, thread: th } = at;
+    check(`r8 banner: at ${width} px the install offer sits above the chat list and covers nothing`,
+      !!(b && h && c && th) && b[1] >= h[3] && b[3] <= c[1] && b[2] <= th[0], JSON.stringify(at));
+  }
+  await admin.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 900, deviceScaleFactor: 2, mobile: true });
+
   // ---- settings: no deadlock, one sheet, push opt-in ----
   await admin.send('Browser.grantPermissions', { origin: O, permissions: ['notifications'] });
   await admin.goto(O + '/chat#/settings', 3500);
@@ -239,7 +259,8 @@ try {
 
   check('sound checks: quiet hours moved away from this run', noQuietNow('S-KAKAK') && noQuietNow('S-ADIK'));
   // The chime: the real page code runs; only the WebAudio entry point is replaced by a counter (the sound itself cannot be heard here).
-  await kid.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__osc = 0; window.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; } resume() { return Promise.resolve(); } createOscillator() { window.__osc++; return { frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; } createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } };` });
+  const chimeStub = `window.__osc = 0; window.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; } resume() { return Promise.resolve(); } createOscillator() { window.__osc++; return { frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; } createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } };`;
+  await kid.send('Page.addScriptToEvaluateOnNewDocument', { source: chimeStub });
   await kid.goto('about:blank', 300); // a new document, so the stub is installed before the page runs
   await kid.goto(O + '/chat#/c/' + direct, 3500);
   const osc = () => kid.evalJs('window.__osc');
@@ -316,6 +337,17 @@ try {
   check('the approved phone enters the app by itself', Boolean(await phoneB.until(`location.pathname === '/chat'`, 15000)));
   check('no pending phone or card is left for the child', db.prepare(`SELECT COUNT(*) n FROM devices WHERE child_sid='S-ADIK' AND status='pending'`).get().n === 0
     && db.prepare(`SELECT COUNT(*) n FROM fam_card WHERE kind='link' AND state='pending'`).get().n === 0);
+
+  // ---- r8: /enroll without a token explains itself instead of a dead button ----
+  {
+    const bare = await launch('bare'); phones.push(bare);
+    const mark = bare.mark();
+    await bare.goto(O + '/enroll', 2500);
+    const got = await bare.evalJs(`(() => ({ box: document.getElementById('errbox')?.textContent || '', shown: Boolean(document.getElementById('errbox')?.getClientRects().length), button: Boolean(document.getElementById('enroll').getClientRects().length) }))()`);
+    check('r8 enroll without a token: says the link is incomplete and where to get a new one, no button',
+      got.shown && /tidak lengkap/i.test(got.box) && /dasbor di PC/i.test(got.box) && !got.button, JSON.stringify(got));
+    check('r8 enroll without a token: no script error', !bare.problems(mark).some((p) => /TypeError|Uncaught|exception/i.test(p)), JSON.stringify(bare.problems(mark)));
+  }
 
   // ---- fake PC checks (one block: pages forwarded to the PC, PC online, VPS -> PC calls) ----
   check('fake PC: the VPS saw the PC offline before it connected and online after', wasOnline === false && (await onlineNow()) === true, `before ${wasOnline}`);
@@ -450,6 +482,23 @@ try {
   check('clear: one "chat.clear" audit row with counts only', db.prepare(`SELECT detail FROM audit WHERE action='chat.clear'`).all().map((r) => r.detail).join('|') === `what=photos conv=0 range=all msgs=0 imgs=1 bytes=2560`, JSON.stringify(db.prepare(`SELECT detail FROM audit WHERE action='chat.clear'`).all()));
   check('clear: a request for the removed photo is 404 or 410, never 500', [404, 410].includes(await kid.evalJs(`fetch('/api/chat/img/${photoId}').then(r => r.status)`)));
   check('clear: a child cannot clear (403)', (await kid.evalJs(`fetch('/api/chat/admin/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: 'all', conv: 0, range: 'all' }) }).then(r => r.status)`)) === 403);
+  // r8: the clear reaches the PC's Aktivitas. The PC side writes it from these fields (TitipPC.Tests); here the call and the line.
+  const cleared = await fake.waitFor('chat.cleared', () => true, 6000).catch((e) => e);
+  const c = cleared.args || {};
+  check('r8 clear: the PC is told who cleared what and when, with counts only', c.by === 'Bunda Rina' && c.what === 'photos' && c.all === true && c.range === 'all' && c.imgs === 1 && c.msgs === 0
+    && Math.abs(c.at - now()) < 120 && c.id > 0 && !JSON.stringify(c).includes('foto lama'), JSON.stringify(cleared.args || cleared.message));
+  check('r8 clear: nothing waits any more', Boolean(await waitFor(() => db.prepare(`SELECT COUNT(*) n FROM fam_pc_event`).get().n === 0, 5000)));
+  dash.state.real = true;
+  dash.state.cleared = JSON.stringify(c);
+  await admin.goto('about:blank', 300);
+  await admin.goto(O + '/admin#/aktivitas', 3500);
+  const line = await admin.until(`[...document.querySelectorAll('.act-event')].map(e => e.innerText.replace(/\\s+/g, ' ')).find(t => /Riwayat chat dihapus/.test(t)) || ''`, 10000);
+  check('r8 clear: Aktivitas lists it, with what went and who did it', /Riwayat chat dihapus di VPS/.test(line) && /Foto saja · semua obrolan · seluruhnya · 1 foto · oleh Bunda Rina/.test(line), line);
+  if (shots) await admin.shot(join(shots, 'r8-aktivitas-cleared.png'));
+  dash.state.cleared = null;
+  dash.state.real = false;
+  await admin.goto(O + '/admin/dash#/pengaturan/riwayat', 3500);
+  await admin.until(`Boolean(document.getElementById('set-retention'))`, 8000);
   check('dashboard: each setting has one control (no chat on/off, admin-name or device list twin in the chat app)', await admin.evalJs(`document.querySelectorAll('#set-admin-name').length === 1 && document.querySelectorAll('#set-chat-enabled-label').length === 1`) === true);
 
   // ---- Round 7: the dashboard's "Izinkan GIF animasi" and "Batas ukuran GIF" (Riwayat & penyimpanan) ----
@@ -569,6 +618,29 @@ try {
   await say(admin, whileOpen);
   await sleep(2500);
   check('notice: no chat.notice while the chat window of that child is open and visible', fake.calls.filter((c) => c.op === 'chat.notice').length === noticesOpen);
+  // r8: on the PC no card comes while the chat window is focused, so the page itself sounds for another conversation.
+  await pc.send('Page.addScriptToEvaluateOnNewDocument', { source: chimeStub });
+  await pc.goto('about:blank', 300);
+  await pc.goto(O + '/chat#/c/' + direct, 3000);
+  const pcOsc = () => pc.evalJs('window.__osc');
+  const group = JSON.parse(await pc.evalJs(`fetch('/api/chat/me').then(r => r.text())`)).convs.find((c) => c.id !== direct && c.kind !== 'direct')?.id;
+  const sendTo = (conv) => admin.evalJs(`fetch('/api/chat/msgs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: ${conv}, clientId: 'r8-' + Math.random().toString(36).slice(2, 14), kind: 'text', body: 'r8 ${randomBytes(2).toString('hex')}' }) }).then(r => r.status)`);
+  const heard = async (conv) => { const n = await pcOsc(); const st = await sendTo(conv); await sleep(2500); return st === 200 || st === 201 ? (await pcOsc()) - n : 'send ' + st; };
+  const inOpen = await heard(direct);
+  check('r8 pc sound: a message in the open conversation of the focused chat window is silent', inOpen === 0, String(inOpen));
+  const noticesGroup = fake.calls.filter((c) => c.op === 'chat.notice').length;
+  const inOther = await heard(group);
+  check('r8 pc sound: a message in another conversation makes one sound in the focused window, and no card is asked from the PC', inOther === 1 && fake.calls.filter((c) => c.op === 'chat.notice').length === noticesGroup, `conv ${group}: ${inOther}`);
+  await blurPage(pc);
+  await sleep(600);
+  const behind = await heard(group);
+  check('r8 pc sound: with the window behind, the page stays silent and the PC gets the card (which sounds by itself)', behind === 0 && fake.calls.filter((c) => c.op === 'chat.notice').length === noticesGroup + 1, `${behind}`);
+  await focusPage(pc);
+  await pc.evalJs(`localStorage.setItem('pc.msgSound', '0')`);
+  await sleep(600);
+  const off = await heard(group);
+  check('r8 pc sound: nothing with "Suara pesan" off', off === 0, String(off));
+  await pc.evalJs(`localStorage.removeItem('pc.msgSound')`);
   await pc.goto('about:blank', 300);
 
   // ---- Beranda "Perlu tindakan" (round 2, worker H): the real dashboard files through the fake PC ----
@@ -636,6 +708,27 @@ try {
     check('beranda: confirming calls /api/admin/devices/revoke with that phone\'s id',
       Boolean(await (async () => { for (let i = 0; i < 30; i++) { if (dash.state.calls.some((c) => c.path === '/api/admin/devices/revoke' && c.body.id === idLima)) return true; await sleep(200); } return false; })()));
     check('beranda: the phone line refreshes (HP Lima is gone from Adik)', Boolean(await admin.until(`!${cabutSel} && ![...document.querySelectorAll('.child-card')].some(c => /Adik/.test(c.innerText) && /HP: HP Lima/.test(c.innerText))`, 12000)));
+
+    // r8: a child with no phone has "Hubungkan HP" on its card; it works by keyboard and ends on the child's phone.
+    const linkBtn = `[...document.querySelectorAll('.child-card')].find(c => /Adik/.test(c.querySelector('.child-name').textContent))?.querySelector('[data-focus="link:S-ADIK"]')`;
+    check('r8 beranda: "Belum terhubung" comes with a "Hubungkan HP" button, 44 px high',
+      Boolean(await admin.until(`Boolean(${linkBtn})`, 12000)) && (await admin.evalJs(`(() => { const b = ${linkBtn}; return b.tagName === 'BUTTON' && !b.disabled && b.textContent.trim() === 'Hubungkan HP' && b.getBoundingClientRect().height >= 44 && /Belum terhubung/.test(b.parentElement.textContent); })()`)) === true);
+    db.prepare(`DELETE FROM link_tokens WHERE child_sid='S-ADIK'`).run(); // the checks above used up this child's codes for the hour
+    await admin.evalJs(`${linkBtn}.focus(); 1`);
+    for (const type of ['keyDown', 'keyUp']) await admin.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    const sheetOk = await admin.until(`(() => { const s = document.querySelector('dialog.sheet'); return Boolean(s && s.querySelector('svg.link-qr[role=img] path') && /^\\d{3} \\d{3}$/.test(s.querySelector('.link-code')?.textContent || '') && /Berlaku \\d+:\\d\\d lagi/.test(s.innerText)); })()`, 10000);
+    check('r8 beranda: Enter on it opens the sheet with QR, 6-digit code and time left', sheetOk === true, await admin.evalJs(`document.querySelector('dialog.sheet')?.innerText`));
+    check('r8 beranda: the code was asked for that child', dash.state.calls.some((c) => c.path === '/api/admin/link/start' && c.body.sid === 'S-ADIK'));
+    if (shots) await admin.shot(join(shots, 'r8-link-sheet.png'));
+    const code = (await admin.evalJs(`document.querySelector('.link-code')?.textContent || ''`)).replace(/\D/g, '');
+    const row = db.prepare(`SELECT COUNT(*) n FROM link_tokens WHERE child_sid='S-ADIK' AND expires_at>?`).get(now());
+    check('r8 beranda: the VPS holds a live link for that child', row.n >= 1 && code.length === 6, JSON.stringify(row));
+    await phoneC.goto(O + '/', 3000);
+    await phoneC.evalJs(`fetch('/api/vps/link/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: '${code}', deviceName: 'HP Enam' }) }).then(r => r.status)`);
+    check('r8 beranda: the phone used the code and the sheet says so', Boolean(await admin.until(`/HP Enam sudah memindai kode/.test(document.querySelector('dialog.sheet')?.innerText || '')`, 15000)), await admin.evalJs(`document.querySelector('dialog.sheet')?.innerText`));
+    await press(admin, '/^Tutup$/');
+    check('r8 beranda: closing it shows the new phone waiting for approval', Boolean(await admin.until(`!document.querySelector('dialog.sheet') && /Adik ingin menghubungkan HP Enam/.test(document.querySelector('.action-box')?.innerText || '')`, 15000)));
+    db.prepare(`UPDATE devices SET status='revoked' WHERE child_sid='S-ADIK' AND name='HP Enam'`).run();
     dash.state.real = false;
   }
 
@@ -1216,7 +1309,7 @@ try {
 
     // The PC comes back: the offline page sends the visitor back to where they were, hash included.
     fake = await connectFakePC({ origin: O, pcId: 'pc1', secret: 'secret', children: fakeChildren, pages: { ...dash.pages, ...settingsDashPages() },
-      handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}) } });
+      handlers: { 'chat.alert': async () => ({}), 'chat.notice': async () => ({}), 'chat.cleared': async () => ({}) } });
     fakeRef.fake = fake;
     check('offline flow: with the PC back, the offline page returns to the dashboard, hash kept', Boolean(await admin.until(`location.pathname + location.hash === ${JSON.stringify(dashAt)}`, 20000, 500)), await admin.evalJs('location.href'));
     await sleep(6000); // let the dashboard finish loading its files before the PC goes again

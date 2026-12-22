@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/titippc/server/internal/app"
 )
 
 // allowed is the tunnel allow-list (both sides). Prefix entries end in "/" and

@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/auth"
-	"github.com/darktama/parentalcontrol/server/internal/chat"
-	"github.com/darktama/parentalcontrol/server/internal/config"
-	"github.com/darktama/parentalcontrol/server/internal/devices"
-	"github.com/darktama/parentalcontrol/server/internal/store"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/auth"
+	"github.com/darktama/titippc/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/config"
+	"github.com/darktama/titippc/server/internal/devices"
+	"github.com/darktama/titippc/server/internal/store"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 type fakePusher struct {
@@ -111,6 +111,7 @@ type fakeTunnel struct {
 	online    atomic.Bool
 	forwardFn func(ctx context.Context, r app.Req) (app.Res, error)
 	enqueueFn func(ctx context.Context, childSid, kind string, payload json.RawMessage) (int64, error)
+	callFn    func(op string, args any) error
 	reqs      []app.Req
 	notifies  []struct {
 		op   string
@@ -141,8 +142,17 @@ func (f *fakeTunnel) Forward(ctx context.Context, r app.Req) (app.Res, error) {
 	return app.Res{Status: 200, Body: []byte(`{"success":true}`)}, nil
 }
 
-func (f *fakeTunnel) Call(context.Context, string, any) (json.RawMessage, error) {
-	return nil, errors.New("unused")
+func (f *fakeTunnel) Call(_ context.Context, op string, args any) (json.RawMessage, error) {
+	f.mu.Lock()
+	fn := f.callFn
+	f.mu.Unlock()
+	if fn == nil {
+		return nil, errors.New("unused")
+	}
+	if !f.Online() {
+		return nil, tunnel.ErrOffline
+	}
+	return nil, fn(op, args)
 }
 
 func (f *fakeTunnel) Notify(_ context.Context, op string, args any) error {

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 const testSW = `import { decide } from './js/swrules.js';
@@ -19,13 +19,13 @@ const VERSION = 'dev';
 
 func testSources(id app.Identity) webSources {
 	chatFS := fstest.MapFS{
-		"sw.js":                {Data: []byte(testSW)},
-		"manifest.webmanifest": {Data: []byte(`{"name":"x"}`)},
-		"placeholder.txt":      {Data: []byte("p")},
-		"js/swrules.js":        {Data: []byte("export const a=1;")},
-		"js/brand.js":          {Data: []byte("export const b=1;")},
-		"offline.html":         {Data: []byte("<p>off</p>")},
-		"icons/icon-192.png":   {Data: []byte("png")},
+		"sw.js":                 {Data: []byte(testSW)},
+		"manifest.webmanifest":  {Data: []byte(`{"name":"x"}`)},
+		"placeholder.txt":       {Data: []byte("p")},
+		"js/swrules.js":         {Data: []byte("export const a=1;")},
+		"js/brand.js":           {Data: []byte("export const b=1;")},
+		"offline.html":          {Data: []byte("<p>off</p>")},
+		"icons/titippc-192.png": {Data: []byte("png")},
 	}
 	famFS := fstest.MapFS{"js/cards.js": {Data: []byte("export const c=1;")}, "placeholder.txt": {Data: []byte("p")}}
 	return webSources{
@@ -100,7 +100,7 @@ func TestPrecacheListMatchesEmbeddedAssets(t *testing.T) {
 			t.Errorf("precache entry %s is outside the asset folders", p)
 		}
 	}
-	for _, want := range []string{"/v/assets/chat/offline.html", "/v/assets/chat/js/brand.js", "/v/assets/chat/icons/icon-192.png", "/v/assets/fam/js/cards.js"} {
+	for _, want := range []string{"/v/assets/chat/offline.html", "/v/assets/chat/js/brand.js", "/v/assets/chat/icons/titippc-192.png", "/v/assets/fam/js/cards.js"} {
 		if !has[want] {
 			t.Errorf("precache lacks %s", want)
 		}
@@ -151,11 +151,11 @@ func TestChatPageNeedsAKnownVisitor(t *testing.T) {
 
 func TestAssetsHaveTypesEtagsAndNoPlaceholder(t *testing.T) {
 	mux, _ := mountTest(app.Identity{})
-	r := do(mux, "/v/assets/chat/icons/icon-192.png")
+	r := do(mux, "/v/assets/chat/icons/titippc-192.png")
 	if r.Header().Get("Content-Type") != "image/png" || r.Header().Get("ETag") == "" {
 		t.Fatalf("%v", r.Header())
 	}
-	if r2 := do(mux, "/v/assets/chat/icons/icon-192.png", "If-None-Match", r.Header().Get("ETag")); r2.Code != 304 {
+	if r2 := do(mux, "/v/assets/chat/icons/titippc-192.png", "If-None-Match", r.Header().Get("ETag")); r2.Code != 304 {
 		t.Fatalf("etag: %d", r2.Code)
 	}
 	for _, p := range []string{"/v/assets/chat/placeholder.txt", "/v/assets/fam/placeholder.txt", "/v/assets/chat/nope.js", "/v/assets/chat/../fam/js/cards.js", "/v/assets/chat/"} {

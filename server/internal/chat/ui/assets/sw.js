@@ -91,7 +91,7 @@ sw.addEventListener('push', (event) => {
     body: typeof data.body === 'string' ? data.body : '',
     tag: typeof data.tag === 'string' && data.tag ? data.tag : 'pcchat',
     icon: BRAND.icon192,
-    badge: BRAND.icon192,
+    badge: BRAND.badge,
     data: { url: typeof data.url === 'string' && data.url ? data.url : '/' },
   };
   // A tag replaces the notice of the same chat; without renotify that swap is silent, so every new message
