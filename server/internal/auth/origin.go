@@ -3,7 +3,7 @@ package auth
 import (
 	"net/http"
 
-	"github.com/darktama/parentalcontrol/server/internal/config"
+	"github.com/darktama/titippc/server/internal/config"
 )
 
 // CheckOrigin is the CSRF check for state-changing requests: the Origin header

@@ -15,9 +15,9 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/config"
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/config"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 type env struct {

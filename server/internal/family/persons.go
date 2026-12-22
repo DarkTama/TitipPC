@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/chat"
-	"github.com/darktama/parentalcontrol/server/internal/store"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/store"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 // persons keeps chat persons and conversations in step with what the PC says

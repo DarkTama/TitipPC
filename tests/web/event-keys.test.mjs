@@ -8,12 +8,12 @@ const root = new URL('../../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
 
 test('every EventType has an admin.event.* label in id and en', () => {
-  const enumSrc = read('src/ParentalControl.Core/Models/EventType.cs');
+  const enumSrc = read('src/TitipPC.Core/Models/EventType.cs');
   const kinds = [...enumSrc.matchAll(/^\s*([A-Z_]+),?\s*$/gm)].map((m) => m[1].toLowerCase());
   assert.ok(kinds.length > 20, 'parsed the enum');
-  const home = read('src/ParentalControl.Service/wwwroot/js/admin/tabs/home.js');
-  const id = JSON.parse(read('src/ParentalControl.Service/wwwroot/i18n/id.json'));
-  const en = JSON.parse(read('src/ParentalControl.Service/wwwroot/i18n/en.json'));
+  const home = read('src/TitipPC.Service/wwwroot/js/admin/tabs/home.js');
+  const id = JSON.parse(read('src/TitipPC.Service/wwwroot/i18n/id.json'));
+  const en = JSON.parse(read('src/TitipPC.Service/wwwroot/i18n/en.json'));
   for (const k of kinds) {
     const m = home.match(new RegExp(`\\b${k}: '(admin\\.event\\.[a-z_]+)'`));
     assert.ok(m, `EVENT_KEYS lacks ${k}`);

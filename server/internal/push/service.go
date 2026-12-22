@@ -15,7 +15,7 @@ import (
 
 	webpush "github.com/SherClockHolmes/webpush-go"
 
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 // Values from the plan's Global Constraints.

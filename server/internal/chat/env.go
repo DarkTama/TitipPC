@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 // Principal is who is calling. Role is "admin", "child" or "member" as stored

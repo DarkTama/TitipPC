@@ -14,9 +14,9 @@ import (
 	"github.com/go-webauthn/webauthn/protocol/webauthncose"
 	"github.com/go-webauthn/webauthn/webauthn"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/ratelimit"
-	"github.com/darktama/parentalcontrol/server/internal/web"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/ratelimit"
+	"github.com/darktama/titippc/server/internal/web"
 )
 
 const (

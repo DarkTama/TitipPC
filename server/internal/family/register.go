@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/auth"
-	"github.com/darktama/parentalcontrol/server/internal/chat"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/auth"
+	"github.com/darktama/titippc/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 // AppName and AppIconFile are placeholders (owner decision 40 is open): the

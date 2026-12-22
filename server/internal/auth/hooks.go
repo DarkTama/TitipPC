@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"github.com/darktama/parentalcontrol/server/internal/devices"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/devices"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 // wireTunnel sets the tunnel hooks this package owns and registers its RPC ops.

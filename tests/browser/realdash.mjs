@@ -1,4 +1,4 @@
-// The real PC dashboard (src/ParentalControl.Service/wwwroot) served by the fake PC, so a real browser can
+// The real PC dashboard (src/TitipPC.Service/wwwroot) served by the fake PC, so a real browser can
 // run the Beranda through the VPS. Only the data is made up: the dashboard, settings and VPS status
 // answers. The device list and the approve/decline calls go to the VPS the way the real PC does
 // (fake.rpc devices.list / devices.approve / devices.decline), so the VPS stays the source of truth.
@@ -38,7 +38,7 @@ function activityDashboard(kids) {
 }
 
 export function realDashboardPages({ root, fakeRef, children = [] }) {
-  const www = join(root, 'src', 'ParentalControl.Service', 'wwwroot');
+  const www = join(root, 'src', 'TitipPC.Service', 'wwwroot');
   // activity: what /api/admin/events says about the day. `eventTotal` events exist; the request's `limit` caps what is returned.
   const state = { real: false, calls: [], eventTotal: 3 };
   const rpc = (op, args) => fakeRef.fake.rpc(op, args);

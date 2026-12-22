@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src\TitipPC.Core\TitipPC.Core.csproj" />
+    <Project Path="src\TitipPC.Service\TitipPC.Service.csproj" />
+    <Project Path="src\TitipPC.Admin\TitipPC.Admin.csproj" />
+    <Project Path="src\TitipPC.Agent\TitipPC.Agent.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests\TitipPC.Tests\TitipPC.Tests.csproj" />
+    <Project Path="tests\TitipPC.UiSmoke\TitipPC.UiSmoke.csproj" />
+  </Folder>
+</Solution>

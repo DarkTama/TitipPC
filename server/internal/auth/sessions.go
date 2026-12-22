@@ -6,8 +6,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 // Cookie names are fixed by the spec.

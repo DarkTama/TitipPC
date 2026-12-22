@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace ParentalControl.Shared;
+namespace TitipPC.Shared;
 
 /// <summary>User-visible text from Strings.id.xaml / Strings.en.xaml. XAML uses {DynamicResource key}.</summary>
 public static class L

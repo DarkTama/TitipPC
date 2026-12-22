@@ -3,7 +3,7 @@ package family
 import (
 	"context"
 
-	"github.com/darktama/parentalcontrol/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/chat"
 )
 
 // "Di PC" (admin only). The admin sees "di PC" next to a child who is at the computer right now. Two facts

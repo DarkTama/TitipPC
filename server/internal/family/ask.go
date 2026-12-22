@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 const dedupeTTL = 48 * time.Hour

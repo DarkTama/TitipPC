@@ -4,12 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { GROUPS } from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-model.js';
+import { GROUPS } from '../../src/TitipPC.Service/wwwroot/js/admin/tabs/settings-model.js';
 import {
   parseSettingsHash, settingsHash, nextTab, TAB_IDS, DEFAULT_TAB, SECTION_IDS
-} from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-route.js';
+} from '../../src/TitipPC.Service/wwwroot/js/admin/tabs/settings-route.js';
 
-const WWW = 'src/ParentalControl.Service/wwwroot/';
+const WWW = 'src/TitipPC.Service/wwwroot/';
 
 test('the tab ids are the stable ids of the eight groups', () => {
   assert.deepEqual(TAB_IDS, ['umum', 'waktu', 'hp-chat', 'jam-tenang', 'pin', 'riwayat', 'telegram', 'keamanan']);

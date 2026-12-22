@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 type fakePusher struct {

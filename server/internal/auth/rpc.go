@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/titippc/server/internal/app"
 )
 
 // Handler is an RPC the PC can call on the VPS over the tunnel.

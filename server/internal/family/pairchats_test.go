@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/darktama/parentalcontrol/server/internal/chat"
-	"github.com/darktama/parentalcontrol/server/internal/push"
+	"github.com/darktama/titippc/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/push"
 )
 
 const sidC = "S-1-5-21-1-2-3-1003"

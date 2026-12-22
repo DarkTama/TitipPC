@@ -48,8 +48,8 @@ An enhanced screen time, application telemetry, and schedule curfew management s
   - Draggable with position persistence across reboots.
   - Double-click or tray click to toggle visibility.
   - **Adaptive Fullscreen & Multi-Monitor Docking**: Automatically detects foreground fullscreen games and applications, docking cleanly to configurable corner presets (`TopRight`, `TopLeft`, `BottomRight`, `BottomLeft`) or collapsing to a mini pill mode.
-  - Configurable monitor targeting and interactive visual corner preview in Settings, persisted per-user in `%LOCALAPPDATA%\ParentalControl\widget.json` without requiring administrator elevation.
-- **Session Tray Agent (`ParentalControl.Agent.exe`)**:
+  - Configurable monitor targeting and interactive visual corner preview in Settings, persisted per-user in `%LOCALAPPDATA%\TitipPC\widget.json` without requiring administrator elevation.
+- **Session Tray Agent (`TitipPC.Agent.exe`)**:
   - Native WPF message loop running in standard user sessions without dispatcher lag.
   - Samples `GetForegroundWindow()` every 20s and posts telemetry to the service API.
   - Automatic admin bypass (exits immediately if run under an elevated Administrator account).
@@ -59,7 +59,7 @@ An enhanced screen time, application telemetry, and schedule curfew management s
 - **Enforcement on Unlock**: Re-evaluates curfew and daily quota immediately upon unlock (`SessionUnlock`, `ConsoleConnect`, `RemoteConnect`). If expired while locked, displays an unskippable 5-second modal warning and immediately re-locks the desktop.
 - **Monotonic Clock Tampering Watchdog**: `UsageMonitorWorker` continuously compares monotonic CPU uptime (`Environment.TickCount64`) against wall-clock time (`DateTime.UtcNow`). Detected clock rollbacks or advances > 60s trigger security audit events, instant session lock, and Telegram alerts.
 - **Disconnected Session Monitoring**: Captures `WTSDisconnected` sessions across fast user switching and lock screens; service maintains state without accumulating usage during lock.
-- **LocalSystem Agent Auto-Spawner**: Service uses `WTSQueryUserToken`, `DuplicateTokenEx`, and `CreateProcessAsUserW` targeting `winsta0\default` to spawn or revive `ParentalControl.Agent.exe` on service startup, user unlock, and monitor ticks (recovers automatically even if killed via Task Manager or during upgrades).
+- **LocalSystem Agent Auto-Spawner**: Service uses `WTSQueryUserToken`, `DuplicateTokenEx`, and `CreateProcessAsUserW` targeting `winsta0\default` to spawn or revive `TitipPC.Agent.exe` on service startup, user unlock, and monitor ticks (recovers automatically even if killed via Task Manager or during upgrades).
 - **Non-Destructive Installer Upgrades**: Inno Setup installer stops the service, updates files, and restarts without deleting the service registration, eliminating Windows error 1072 (`ERROR_SERVICE_MARKED_FOR_DELETE`).
 
 ### 7. Silent Screen Capture & Web Admin Watch Mode
@@ -68,13 +68,13 @@ An enhanced screen time, application telemetry, and schedule curfew management s
 - **Guarded Execution**: Rejects capture requests if the user session is locked or disconnected, avoiding blank/black screen storage.
 - **Mobile Telegram Integration**: Capture desktop on-the-go via `/capture [username]`, check real-time status with `/status`, or send any Web Admin capture directly to Telegram with 1 click.
 - **Dynamic Telegram Approval Buttons**: Grace request approval keyboards dynamically scale to match requested minutes (e.g., offering `[Approve 60m]`, `[Approve 30m]`, `[Approve 15m]`, `[Decline]`).
-- **Storage Auto-Pruning**: JPEGs downscaled to 1920px max width (quality 70, ~150–250 KB) stored in `%ProgramData%\ParentalControl\captures\` with automatic rolling pruning (7-day retention + 500 MB hard storage cap).
+- **Storage Auto-Pruning**: JPEGs downscaled to 1920px max width (quality 70, ~150–250 KB) stored in `%ProgramData%\TitipPC\captures\` with automatic rolling pruning (7-day retention + 500 MB hard storage cap).
 
 
 ### 8. Transparent User Portal ("Jadwal Main") & In-Place GitHub Updater
 - **"Jadwal Main" Segmented Day Strip**: Children visiting `http://localhost:5050/request` see a modern 7-day segmented strip with active day indicators, remaining quota, curfew windows, and pinned rejection notices so expectations are clear without exposing admin settings.
 - **Touch-Responsive Mobile UI**: Web Admin and User Portal feature touch-friendly horizontal table scrolling and responsive card layouts tailored for phones and tablets.
-- **Built-in GitHub Releases Updater**: The Web Admin checks `DarkTama/WindowsParentalControl` for new releases, displays changelogs, downloads `ParentalControlSetup.exe`, and performs automated silent upgrades with service restart.
+- **Built-in GitHub Releases Updater**: The Web Admin checks `DarkTama/TitipPC` for new releases, displays changelogs, downloads `TitipPCSetup.exe`, and performs automated silent upgrades with service restart.
 
 ### 9. Schedule Exceptions & Advance Change Requests
 - **Self-Contained Single-Day Overrides**: Grant temporary quota or curfew exceptions for holidays, sick days, or exam weeks without modifying baseline 7-day schedules.
@@ -144,7 +144,7 @@ The VPS also serves a small chat app for the family (a PWA: it installs from the
                      | (Telegram Bot API)                              | (Web Admin :5050 + TOTP)
                      v                                                 v
 +-------------------------------------------------------------------------------+
-| ParentalControl.Service (Windows Service as LocalSystem, Session 0)           |
+| TitipPC.Service (Windows Service as LocalSystem, Session 0)           |
 |                                                                               |
 |  - UsageMonitorWorker (60s tick, curfew warnings, agent watchdog, lock)         |
 |  - SessionTracker (tracks active/disconnected sessions, unlock verification)  |
@@ -156,8 +156,8 @@ The VPS also serves a small chat app for the family (a PWA: it installs from the
                                      | (Shared SQLite via WAL)
                                      v
 +-------------------------------------------------------------------------------+
-| ParentalControl.Core                                                          |
-|  - Database: C:\ProgramData\ParentalControl\data.db (ACL: SYSTEM & Admins)   |
+| TitipPC.Core                                                          |
+|  - Database: C:\ProgramData\TitipPC\data.db (ACL: SYSTEM & Admins)   |
 |  - Repositories: Users, Limits, Schedules, Usage, GraceRequests, AppUsage, Captures|
 |  - Security: TotpService (RFC 6238 Base32 + QR PNG + constant-time verify)    |
 |  - Platform: SessionManager & NativeMethods (WTSSendMessage, WTSDisconnect)     |
@@ -165,7 +165,7 @@ The VPS also serves a small chat app for the family (a PWA: it installs from the
                ^                     ^                     ^
                |                     |                     |
 +----------------------------+               +----------------------------+
-| ParentalControl.Admin      |               | ParentalControl.Agent      |
+| TitipPC.Admin      |               | TitipPC.Agent      |
 | (Windows setup and status) |               | (Session Tray & Widget)    |
 |                            |               |                            |
 | - First-run setup wizard   |               | - Floating Countdown Widget|
@@ -192,7 +192,7 @@ Phone / laptop --HTTPS--> pcserver (VPS: passkeys, devices, offline queue)
                                  ^
                                  | one outbound WebSocket (wss) opened by the PC, pinged every 20 s
                                  v
-ParentalControl.Service  --loopback replay-->  WebServerHost (:5050)  (identity attached by the service itself)
+TitipPC.Service  --loopback replay-->  WebServerHost (:5050)  (identity attached by the service itself)
 ```
 With chat on, the VPS also serves `/chat`, `/pc`, `/ws/chat`, `/api/chat/` and `/api/fam/` by itself; none of them is ever forwarded down the tunnel. The PC sends it a snapshot (`fam.snapshot`), card changes (`fam.card.upsert`) and settings (`fam.settings.set`), and asks it for a Windows-session token (`fam.session.create`); the VPS tells the PC the unread count (`fam.unread`).
 
@@ -208,7 +208,7 @@ With chat on, the VPS also serves `/chat`, `/pc`, `/ws/chat`, `/api/chat/` and `
 | **Desktop Setup App** | **WPF**, **CommunityToolkit.Mvvm** | First-run setup wizard and a status page. Day-to-day management is on the Web Admin. |
 | **Session Agent & Widget** | **WPF**, Win32 Tray Context | Per-session tray app and frameless floating countdown widget with corner docking. Shares colour tokens, strings and control styles with the setup app (`src/Shared/`). |
 | **Native Interop (P/Invoke)** | `wtsapi32.dll`, `user32.dll`, `advapi32.dll`, `kernel32.dll`, `shell32.dll` | Direct Win32 integration: `WTSSendMessageW`, `WTSDisconnectSession`, `WTSQueryUserToken`, `CreateProcessAsUserW`, `GetForegroundWindow`, `SHAppBarMessage`. |
-| **Database & Storage** | **SQLite 3** (`Microsoft.Data.Sqlite`), **WAL Mode** | Embedded ACID database at `%ProgramData%\ParentalControl\data.db` secured with SYSTEM & Admin ACLs; non-blocking concurrent reads. |
+| **Database & Storage** | **SQLite 3** (`Microsoft.Data.Sqlite`), **WAL Mode** | Embedded ACID database at `%ProgramData%\TitipPC\data.db` secured with SYSTEM & Admin ACLs; non-blocking concurrent reads. |
 | **Security & 2FA** | **RFC 6238 TOTP**, **QRCoder**, `RandomNumberGenerator` | Hardware-agnostic two-factor authentication with QR code generation, `FixedTimeEquals` timing-safe comparison, and HttpOnly cookies. |
 | **Messaging & Bot** | **Telegram Bot API** (`Telegram.Bot` / Webhook Fallback) | Bidirectional mobile management with interactive inline keyboards, callback routing, and custom reply window trackers. |
 | **Telemetry & Capture** | **GDI+** (`System.Drawing.Common`) | Silent virtual desktop capture across all monitors (`SystemInformation.VirtualScreen`) with JPEG compression and rolling 7-day / 500 MB retention pruning. |
@@ -221,7 +221,7 @@ With chat on, the VPS also serves `/chat`, `/pc`, `/ws/chat`, `/api/chat/` and `
 
 ### For End-Users / Production Deployment
 - **OS**: Windows 10 or Windows 11 (64-bit only).
-- **Dependencies**: **None.** The compiled installer (`ParentalControlSetup.exe`) and published `.exe` packages are built with `--self-contained true`. All .NET runtime libraries, ASP.NET Core Kestrel web server, SQLite engine, and WPF components are bundled directly inside the executables.
+- **Dependencies**: **None.** The compiled installer (`TitipPCSetup.exe`) and published `.exe` packages are built with `--self-contained true`. All .NET runtime libraries, ASP.NET Core Kestrel web server, SQLite engine, and WPF components are bundled directly inside the executables.
 
 ### For Developers Running from Source
 - **OS**: Windows 10 or Windows 11 (x64).
@@ -236,7 +236,7 @@ With chat on, the VPS also serves `/chat`, `/pc`, `/ws/chat`, `/api/chat/` and `
 Run the built-in assert verification suite to test database models, TOTP crypto, 1-per-day grace rules, weekly schedule fallbacks, hourly activity bucketing, and curfew clamping logic:
 
 ```powershell
-dotnet run --project tests/ParentalControl.Tests
+dotnet run --project tests/TitipPC.Tests
 ```
 
 Every check prints a `✅` line and the run ends with `ALL ASSERTIONS PASSED`. A `⚠️ skipped (GitHub rate limit)` line for the update check is fine.
@@ -253,7 +253,7 @@ Besides the repository and rule checks, the suite scans the sources:
 This renders each screen of the setup app and the agent to PNG, in both themes and both languages, without showing a window:
 
 ```powershell
-dotnet run --project tests/ParentalControl.UiSmoke -c Debug -- <empty output folder>
+dotnet run --project tests/TitipPC.UiSmoke -c Debug -- <empty output folder>
 ```
 
 ---
@@ -262,7 +262,7 @@ dotnet run --project tests/ParentalControl.UiSmoke -c Debug -- <empty output fol
 
 #### Step A: Launch the setup app (as Administrator)
 ```powershell
-dotnet run --project src/ParentalControl.Admin
+dotnet run --project src/TitipPC.Admin
 ```
 - On a first run the wizard opens: pick the child accounts, set a base schedule, connect Telegram (optional) and turn on the sign-in code (required).
 - Afterwards it shows a status page with the web dashboard address and QR code. Limits, schedules, messages and updates are managed on the web.
@@ -279,16 +279,16 @@ dotnet run --project src/ParentalControl.Admin
 #### Step C: Run the Background Service (Elevated)
 Open PowerShell as **Administrator** and run:
 ```powershell
-dotnet run --project src/ParentalControl.Service
+dotnet run --project src/TitipPC.Service
 ```
 - Starts monitoring active sessions every 60 seconds.
-- Launches the embedded web server on `http://localhost:5050` (set `PARENTAL_CONTROL_WEB_PORT` to use another port; the installer's firewall rule covers 5050 only).
+- Launches the embedded web server on `http://localhost:5050` (set `TITIPPC_WEB_PORT` to use another port; the installer's firewall rule covers 5050 only).
 - Connects to Telegram updates loop if configured.
 
 #### Step D: Run the Session Tray Agent & Floating Widget
 In a standard user terminal:
 ```powershell
-dotnet run --project src/ParentalControl.Agent
+dotnet run --project src/TitipPC.Agent
 ```
 - Displays the floating countdown widget on the desktop.
 - Shows shield icon in taskbar system tray.
@@ -312,19 +312,19 @@ Run `dotnet publish` for each component to generate standalone Windows x64 execu
 
 ```powershell
 # 1. Publish Service
-dotnet publish src/ParentalControl.Service -c Release -r win-x64 --self-contained true -o publish/service
+dotnet publish src/TitipPC.Service -c Release -r win-x64 --self-contained true -o publish/service
 
 # 2. Publish Admin UI
-dotnet publish src/ParentalControl.Admin -c Release -r win-x64 --self-contained true -o publish/admin
+dotnet publish src/TitipPC.Admin -c Release -r win-x64 --self-contained true -o publish/admin
 
 # 3. Publish Session Agent
-dotnet publish src/ParentalControl.Agent -c Release -r win-x64 --self-contained true -o publish/agent
+dotnet publish src/TitipPC.Agent -c Release -r win-x64 --self-contained true -o publish/agent
 ```
 
 Binaries will be placed in:
-- `publish/service/ParentalControl.Service.exe`
-- `publish/admin/ParentalControl.Admin.exe`
-- `publish/agent/ParentalControl.Agent.exe`
+- `publish/service/TitipPC.Service.exe`
+- `publish/admin/TitipPC.Admin.exe`
+- `publish/agent/TitipPC.Agent.exe`
 
 ---
 
@@ -336,12 +336,12 @@ powershell.exe -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
 The script publishes all three components and compiles the final setup executable:
-- `installer/Output/ParentalControlSetup.exe`
+- `installer/Output/TitipPCSetup.exe`
 
 The installer automatically:
-1. Installs files to `C:\Program Files\ParentalControl\`
-2. Registers and starts `ParentalControl.Service` as an auto-start Windows Service under `LocalSystem`.
-3. Configures `ParentalControl.Agent.exe` in `HKLM\Software\Microsoft\Windows\CurrentVersion\Run` to start at user logon.
+1. Installs files to `C:\Program Files\TitipPC\`
+2. Registers and starts `TitipPC.Service` as an auto-start Windows Service under `LocalSystem`.
+3. Configures `TitipPC.Agent.exe` in `HKLM\Software\Microsoft\Windows\CurrentVersion\Run` to start at user logon.
 4. Auto-spawns the Agent into active user sessions on install/reinstall without requiring user logout.
 5. Creates Start Menu and Desktop shortcuts for the setup app.
 6. Adds an inbound Windows Firewall rule for TCP 5050 (Private networks only), removed again on uninstall.
@@ -351,7 +351,7 @@ The installer automatically:
 
 Contributions, suggestions, and issue reports are welcome!
 
-- **Bug Reports**: Open a [Bug Report](https://github.com/DarkTama/WindowsParentalControl/issues/new?template=bug_report.yml) with your Windows version, affected component (Service, Admin UI, Agent/Widget, Web Portal, Telegram), reproduction steps, and sanitized logs from `C:\ProgramData\ParentalControl\logs`.
+- **Bug Reports**: Open a [Bug Report](https://github.com/DarkTama/WindowsParentalControl/issues/new?template=bug_report.yml) with your Windows version, affected component (Service, Admin UI, Agent/Widget, Web Portal, Telegram), reproduction steps, and sanitized logs from `C:\ProgramData\TitipPC\logs`.
 - **Feature Requests**: Open a [Feature Request](https://github.com/DarkTama/WindowsParentalControl/issues/new?template=feature_request.yml) to suggest enhancements or new parental control features.
 - **Questions & Ideas**: Join the conversation in [GitHub Discussions](https://github.com/DarkTama/WindowsParentalControl/discussions).
 

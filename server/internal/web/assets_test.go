@@ -27,7 +27,7 @@ func scaleBlock(t *testing.T, name string, css []byte) string {
 // is restyled by its own change).
 func TestAssetCopiesMatchPCSource(t *testing.T) {
 	for _, name := range []string{"tokens.css", "base.css"} {
-		src := filepath.Join("..", "..", "..", "src", "ParentalControl.Service", "wwwroot", "css", name)
+		src := filepath.Join("..", "..", "..", "src", "TitipPC.Service", "wwwroot", "css", name)
 		want, err := os.ReadFile(src)
 		if err != nil {
 			t.Fatalf("read PC source %s: %v (run from server/internal/web)", name, err)

@@ -13,7 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/titippc/server/internal/app"
 )
 
 type clock struct {

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/chat"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 // Penting and Mendesak (see chat/alerts.go) reach the child's PC over the tunnel.

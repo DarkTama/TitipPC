@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/titippc/server/internal/app"
 )
 
 func TestUnimplementedSubcommandsExit2(t *testing.T) {

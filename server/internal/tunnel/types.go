@@ -7,7 +7,7 @@ package tunnel
 import (
 	"encoding/json"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/titippc/server/internal/app"
 
 	_ "github.com/coder/websocket" // pinned here; the server (Task 3) imports it for real
 )

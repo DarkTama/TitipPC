@@ -87,12 +87,12 @@ stopProc(server); await sleep(400); startServer();
 if (!(await healthy())) { console.error('FAIL: pcserver did not restart'); process.exit(1); }
 
 // ---- fake PC (see fakepc.mjs): plays the PC end of the tunnel ----
-// The fake PC serves the real dashboard files (src/ParentalControl.Service/wwwroot) at /admin/dash, with
+// The fake PC serves the real dashboard files (src/TitipPC.Service/wwwroot) at /admin/dash, with
 // canned answers for the few PC APIs the Settings page reads. The family settings under test live on the
 // VPS, so those calls go to the real pcserver and are not faked.
 const lanMode = { on: false }; // true: the fake PC says the dashboard was not opened through the VPS
 function settingsDashPages() {
-  const www = join(root, 'src', 'ParentalControl.Service', 'wwwroot');
+  const www = join(root, 'src', 'TitipPC.Service', 'wwwroot');
   const types = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.html': 'text/html', '.svg': 'image/svg+xml' };
   const json = (o) => ({ status: 200, headers: { 'content-type': 'application/json' }, body: JSON.stringify(o) });
   const settings = {

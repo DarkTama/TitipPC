@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/chat"
 )
 
 func (fr *famRig) alertNotifies() []AlertArgs {
