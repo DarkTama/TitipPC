@@ -16,6 +16,13 @@ public static class ProductNames
     /// <summary>Folder name under %LocalAppData% (and under %TEMP% when the data folder cannot be written).</summary>
     public const string UserFolder = "TitipPC";
 
+    /// <summary>Where the installer and the migration commands write their logs. No secrets in them.</summary>
+    public const string SetupLogDirectory = @"C:\ProgramData\TitipPCSetupLogs";
+    /// <summary>DPAPI entropy of the stored VPS secret.</summary>
+    public const string VpsSecretEntropy = "TitipPC.Vps.v1";
+    /// <summary>The name /api/health answers with.</summary>
+    public const string HealthName = "TitipPC";
+
     public const string RunValue = "TitipPCAgent";
     public const string FirewallRule = "TitipPC Web";
     /// <summary>The Agent's single-instance mutex; the user name follows.</summary>

@@ -1,0 +1,58 @@
+name: Migration test
+
+# Installs the published 2.1.0 on a throwaway Windows machine and moves it to TitipPC (tests/installer/migration-test.ps1).
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/titippc-rebrand
+    paths:
+      - "installer/**"
+      - "src/**"
+      - "build.ps1"
+      - ".github/workflows/migration-test.yml"
+      - "tests/installer/**"
+
+permissions:
+  contents: read
+
+jobs:
+  migration:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: .\build.ps1
+
+      - name: Download the published 2.1.0 installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v2.1.0 --repo ${{ github.repository }} --pattern "*.exe" --dir "$env:RUNNER_TEMP\old"
+
+      - name: Move 2.1.0 to TitipPC
+        shell: pwsh
+        run: |
+          .\tests\installer\migration-test.ps1 -NewSetup installer\Output\TitipPCSetup.exe `
+            -OldSetup (Get-ChildItem "$env:RUNNER_TEMP\old\*.exe").FullName -Work "$env:RUNNER_TEMP\migration"
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: migration-logs
+          path: ${{ runner.temp }}/migration/logs

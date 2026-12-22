@@ -7,6 +7,8 @@ namespace TitipPC.Core;
 public static class LegacyNames
 {
     public const string Service = "ParentalControl.Service";
+    /// <summary>The product name 2.x showed, in shortcuts and messages.</summary>
+    public const string DisplayName = "Parental Control";
     public const string AgentProcess = "ParentalControl.Agent";
     public const string AdminProcess = "ParentalControl.Admin";
     public const string ServiceProcess = Service;
@@ -24,6 +26,6 @@ public static class LegacyNames
     public const string UpdateTempFolder = "ParentalControlUpdate";
     public const string UpdateInstallerFile = "ParentalControlSetup_Update.exe";
 
-    /// <summary>DPAPI entropy of the stored VPS secret. Still the one in use until the migration re-encrypts it.</summary>
+    /// <summary>DPAPI entropy 2.x saved the VPS secret with. The migration re-encrypts it.</summary>
     public const string VpsSecretEntropy = "ParentalControl.Vps.v1";
 }

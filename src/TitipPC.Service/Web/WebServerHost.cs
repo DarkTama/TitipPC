@@ -192,6 +192,12 @@ public sealed class WebServerHost : BackgroundService
 
         app.MapGet("/", () => Results.Redirect("/request"));
 
+        // For the installer (wait-healthy): this PC only, never through the tunnel (VpsProtocol does not allow the path).
+        app.MapGet("/api/health", (HttpContext ctx) =>
+            ctx.Connection.RemoteIpAddress is { } from && System.Net.IPAddress.IsLoopback(from.IsIPv4MappedToIPv6 ? from.MapToIPv4() : from)
+                ? Results.Ok(new { app = ProductNames.HealthName, version = AppVersion.Current })
+                : Results.NotFound());
+
         // User Grace Request Portal
         app.MapGet("/request", () => WebAssets.Html("request/index.html"));
 

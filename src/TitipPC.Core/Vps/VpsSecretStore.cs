@@ -7,8 +7,9 @@ namespace TitipPC.Core.Vps;
 /// <summary>The PC's tunnel secret, protected with DPAPI (machine scope) before it reaches the database.</summary>
 public static class VpsSecretStore
 {
-    // The OLD entropy on purpose: secrets on installed PCs were saved with it. It changes together with the re-encryption.
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes(LegacyNames.VpsSecretEntropy);
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes(ProductNames.VpsSecretEntropy);
+    // Only read: a secret 2.x saved, on a PC whose data was copied without the migration.
+    private static readonly byte[] OldEntropy = Encoding.UTF8.GetBytes(LegacyNames.VpsSecretEntropy);
 
     public static void Save(string secret)
     {
@@ -23,7 +24,10 @@ public static class VpsSecretStore
         if (stored.Length == 0) return null;
         try
         {
-            var plain = ProtectedData.Unprotect(Convert.FromBase64String(stored), Entropy, DataProtectionScope.LocalMachine);
+            var blob = Convert.FromBase64String(stored);
+            byte[] plain;
+            try { plain = ProtectedData.Unprotect(blob, Entropy, DataProtectionScope.LocalMachine); }
+            catch (CryptographicException) { plain = ProtectedData.Unprotect(blob, OldEntropy, DataProtectionScope.LocalMachine); }
             return Encoding.UTF8.GetString(plain);
         }
         catch (Exception e) when (e is CryptographicException or FormatException)
