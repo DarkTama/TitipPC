@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using TitipPC.Core;
 using TitipPC.Core.Data;
+using TitipPC.Core.Security;
 using TitipPC.Core.Models;
 using TitipPC.Core.Platform;
 using TitipPC.Service.Tunnel;
@@ -63,42 +64,8 @@ public static class LinkEndpoints
             // Administrators and unknown accounts do not link phones.
             if (user is not { IsRestricted: true }) return Results.Json(new { code = "link.not_allowed" }, statusCode: StatusCodes.Status403Forbidden);
 
-            if (!SettingsRepository.IsVpsEnabled()) return Fail("vps.not_paired", StatusCodes.Status503ServiceUnavailable);
-            var rpc = Rpc();
-            if (rpc is not { Connected: true }) return Fail(VpsCallException.Offline, StatusCodes.Status503ServiceUnavailable);
-
-            var startedAt = Now();
-            try
-            {
-                var data = await rpc.CallAsync("link.create",
-                    new { childSid = user.Sid, childName = user.Username, requireApproval = SettingsRepository.IsLinkApprovalRequired() },
-                    ctx.RequestAborted);
-                if (data is not { ValueKind: JsonValueKind.Object } d || !d.TryGetProperty("url", out var u) || u.ValueKind != JsonValueKind.String)
-                    return Fail("link.bad_answer", StatusCodes.Status502BadGateway);
-
-                // Never trust a longer life than ours: the page counts down to this.
-                var expires = startedAt + TokenLife;
-                if (d.TryGetProperty("expiresAt", out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var unix))
-                {
-                    var theirs = DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime;
-                    if (theirs < expires) expires = theirs;
-                }
-                lock (Gate) Open[user.Sid] = new Attempt(startedAt, expires);
-                // The 6-digit code for the same link: for a phone that cannot scan. Absent from an older VPS.
-                var code = d.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
-                return Results.Json(new { url = u.GetString(), code, expiresAt = expires, address = DisplayAddress() });
-            }
-            catch (VpsCallException e) when (e.Code == VpsCallException.Offline) { return Fail(VpsCallException.Offline, StatusCodes.Status503ServiceUnavailable); }
-            catch (VpsCallException e)
-            {
-                var status = e.Code switch
-                {
-                    "device_cap" => StatusCodes.Status409Conflict,
-                    "link_rate" => StatusCodes.Status429TooManyRequests,
-                    _ => StatusCodes.Status502BadGateway
-                };
-                return Fail("vps." + e.Code, status);
-            }
+            var (refused, made) = await CreateAsync(user, ctx.RequestAborted);
+            return refused ?? Results.Json(new { url = made!.Url, code = made.Code, expiresAt = made.ExpiresAt, address = DisplayAddress() });
         });
 
         // The link window or cover is the foreground window: usage is not charged while this is fresh (20 s).
@@ -144,6 +111,83 @@ public static class LinkEndpoints
             if (user is not { IsRestricted: true }) return Results.Json(new { code = "link.not_allowed" }, statusCode: StatusCodes.Status403Forbidden);
             var (state, device) = StatusFor(user.Sid);
             return Results.Json(new { state, deviceName = device, address = DisplayAddress() });
+        });
+    }
+
+    private sealed record Created(string Url, string? Code, DateTime ExpiresAt);
+
+    /// <summary>Asks the VPS for a new single-use link for this child, for the Agent's window and the dashboard's sheet.</summary>
+    private static async Task<(IResult? Refused, Created? Made)> CreateAsync(User user, CancellationToken ct)
+    {
+        if (!SettingsRepository.IsVpsEnabled()) return (Fail("vps.not_paired", StatusCodes.Status503ServiceUnavailable), null);
+        var rpc = Rpc();
+        if (rpc is not { Connected: true }) return (Fail(VpsCallException.Offline, StatusCodes.Status503ServiceUnavailable), null);
+
+        var startedAt = Now();
+        try
+        {
+            var data = await rpc.CallAsync("link.create",
+                new { childSid = user.Sid, childName = user.Username, requireApproval = SettingsRepository.IsLinkApprovalRequired() }, ct);
+            if (data is not { ValueKind: JsonValueKind.Object } d || !d.TryGetProperty("url", out var u) || u.ValueKind != JsonValueKind.String)
+                return (Fail("link.bad_answer", StatusCodes.Status502BadGateway), null);
+
+            // Never trust a longer life than ours: the page counts down to this.
+            var expires = startedAt + TokenLife;
+            if (d.TryGetProperty("expiresAt", out var e) && e.ValueKind == JsonValueKind.Number && e.TryGetInt64(out var unix))
+            {
+                var theirs = DateTimeOffset.FromUnixTimeSeconds(unix).LocalDateTime;
+                if (theirs < expires) expires = theirs;
+            }
+            lock (Gate) Open[user.Sid] = new Attempt(startedAt, expires);
+            // The 6-digit code for the same link: for a phone that cannot scan. Absent from an older VPS.
+            var code = d.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            return (null, new Created(u.GetString()!, code, expires));
+        }
+        catch (VpsCallException e) when (e.Code == VpsCallException.Offline) { return (Fail(VpsCallException.Offline, StatusCodes.Status503ServiceUnavailable), null); }
+        catch (VpsCallException e)
+        {
+            var status = e.Code switch
+            {
+                "device_cap" => StatusCodes.Status409Conflict,
+                "link_rate" => StatusCodes.Status429TooManyRequests,
+                _ => StatusCodes.Status502BadGateway
+            };
+            return (Fail("vps." + e.Code, status), null);
+        }
+    }
+
+    /// <summary>
+    /// The dashboard's "Hubungkan HP" on a child's card: the same link the child's own window makes, for the admin to show.
+    /// Works at home and through the VPS (the PC makes it either way). The QR comes as rows of modules so the page can
+    /// draw it itself (the VPS pages allow no data: images).
+    /// </summary>
+    public static void MapAdminLinkEndpoints(this WebApplication app, Func<HttpContext, bool> checkAuth)
+    {
+        app.MapPost("/api/admin/link/start", async Task<IResult> (HttpContext ctx) =>
+        {
+            if (!checkAuth(ctx)) return Results.Unauthorized();
+            ctx.Response.Headers.CacheControl = "no-store";
+            string? sid = null;
+            try
+            {
+                using var doc = await JsonDocument.ParseAsync(ctx.Request.Body);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty("sid", out var v) && v.ValueKind == JsonValueKind.String)
+                    sid = v.GetString();
+            }
+            catch (JsonException) { }
+            var user = string.IsNullOrEmpty(sid) ? null : UserRepository.GetBySid(sid);
+            if (user is not { IsRestricted: true }) return Results.Json(new { code = "link.no_child" }, statusCode: StatusCodes.Status404NotFound);
+            var (refused, made) = await CreateAsync(user, ctx.RequestAborted);
+            return refused ?? Results.Json(new { url = made!.Url, code = made.Code, secondsLeft = Math.Max(0, (int)(made.ExpiresAt - Now()).TotalSeconds),
+                address = DisplayAddress(), qr = TotpService.QrRows(made.Url) });
+        });
+
+        app.MapGet("/api/admin/link/status", (HttpContext ctx) =>
+        {
+            if (!checkAuth(ctx)) return Results.Unauthorized();
+            ctx.Response.Headers.CacheControl = "no-store";
+            var (state, device) = StatusFor(ctx.Request.Query["sid"].ToString());
+            return Results.Json(new { state, deviceName = device });
         });
     }
 

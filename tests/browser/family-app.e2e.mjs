@@ -688,6 +688,27 @@ try {
     check('beranda: confirming calls /api/admin/devices/revoke with that phone\'s id',
       Boolean(await (async () => { for (let i = 0; i < 30; i++) { if (dash.state.calls.some((c) => c.path === '/api/admin/devices/revoke' && c.body.id === idLima)) return true; await sleep(200); } return false; })()));
     check('beranda: the phone line refreshes (HP Lima is gone from Adik)', Boolean(await admin.until(`!${cabutSel} && ![...document.querySelectorAll('.child-card')].some(c => /Adik/.test(c.innerText) && /HP: HP Lima/.test(c.innerText))`, 12000)));
+
+    // r8: a child with no phone has "Hubungkan HP" on its card; it works by keyboard and ends on the child's phone.
+    const linkBtn = `[...document.querySelectorAll('.child-card')].find(c => /Adik/.test(c.querySelector('.child-name').textContent))?.querySelector('[data-focus="link:S-ADIK"]')`;
+    check('r8 beranda: "Belum terhubung" comes with a "Hubungkan HP" button, 44 px high',
+      Boolean(await admin.until(`Boolean(${linkBtn})`, 12000)) && (await admin.evalJs(`(() => { const b = ${linkBtn}; return b.tagName === 'BUTTON' && !b.disabled && b.textContent.trim() === 'Hubungkan HP' && b.getBoundingClientRect().height >= 44 && /Belum terhubung/.test(b.parentElement.textContent); })()`)) === true);
+    db.prepare(`DELETE FROM link_tokens WHERE child_sid='S-ADIK'`).run(); // the checks above used up this child's codes for the hour
+    await admin.evalJs(`${linkBtn}.focus(); 1`);
+    for (const type of ['keyDown', 'keyUp']) await admin.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    const sheetOk = await admin.until(`(() => { const s = document.querySelector('dialog.sheet'); return Boolean(s && s.querySelector('svg.link-qr[role=img] path') && /^\\d{3} \\d{3}$/.test(s.querySelector('.link-code')?.textContent || '') && /Berlaku \\d+:\\d\\d lagi/.test(s.innerText)); })()`, 10000);
+    check('r8 beranda: Enter on it opens the sheet with QR, 6-digit code and time left', sheetOk === true, await admin.evalJs(`document.querySelector('dialog.sheet')?.innerText`));
+    check('r8 beranda: the code was asked for that child', dash.state.calls.some((c) => c.path === '/api/admin/link/start' && c.body.sid === 'S-ADIK'));
+    if (shots) await admin.shot(join(shots, 'r8-link-sheet.png'));
+    const code = (await admin.evalJs(`document.querySelector('.link-code')?.textContent || ''`)).replace(/\D/g, '');
+    const row = db.prepare(`SELECT COUNT(*) n FROM link_tokens WHERE child_sid='S-ADIK' AND expires_at>?`).get(now());
+    check('r8 beranda: the VPS holds a live link for that child', row.n >= 1 && code.length === 6, JSON.stringify(row));
+    await phoneC.goto(O + '/', 3000);
+    await phoneC.evalJs(`fetch('/api/vps/link/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: '${code}', deviceName: 'HP Enam' }) }).then(r => r.status)`);
+    check('r8 beranda: the phone used the code and the sheet says so', Boolean(await admin.until(`/HP Enam sudah memindai kode/.test(document.querySelector('dialog.sheet')?.innerText || '')`, 15000)), await admin.evalJs(`document.querySelector('dialog.sheet')?.innerText`));
+    await press(admin, '/^Tutup$/');
+    check('r8 beranda: closing it shows the new phone waiting for approval', Boolean(await admin.until(`!document.querySelector('dialog.sheet') && /Adik ingin menghubungkan HP Enam/.test(document.querySelector('.action-box')?.innerText || '')`, 15000)));
+    db.prepare(`UPDATE devices SET status='revoked' WHERE child_sid='S-ADIK' AND name='HP Enam'`).run();
     dash.state.real = false;
   }
 
