@@ -189,7 +189,7 @@ The VPS also serves a small chat app for the family (a PWA: it installs from the
 |                                                                               |
 |  - UsageMonitorWorker (60s tick, curfew warnings, agent watchdog, lock)       |
 |  - SessionTracker (tracks active/disconnected sessions, unlock verification)  |
-|  - AgentSpawner (WTSQueryUserToken + CreateProcessAsUserW into winsta0\default)|
+|  - AgentSpawner (WTSQueryUserToken + CreateProcessAsUserW, winsta0\default)  |
 |  - TelegramWorker (polls callback queries, grants bonus minutes)              |
 |  - WebServerHost (Kestrel :5050 — /request portal, /admin ActivityWatch UI)   |
 +------------------------------------+------------------------------------------+
@@ -199,7 +199,7 @@ The VPS also serves a small chat app for the family (a PWA: it installs from the
 +-------------------------------------------------------------------------------+
 | TitipPC.Core                                                                  |
 |  - Database: C:\ProgramData\TitipPC\data.db (ACL: SYSTEM & Admins)            |
-|  - Repositories: Users, Limits, Schedules, Usage, GraceRequests, AppUsage, Captures|
+|  - Repos: Users, Limits, Schedules, Usage, Requests, AppUsage, Captures       |
 |  - Security: TotpService (RFC 6238 Base32 + QR PNG + constant-time verify)    |
 |  - Platform: SessionManager & NativeMethods (WTSSendMessage, WTSDisconnect)   |
 +------------------------------------+------------------------------------------+
