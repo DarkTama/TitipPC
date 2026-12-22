@@ -317,14 +317,17 @@ try {
 
     Step '3.0 over 3.0: a normal upgrade'
     Db 'mark' $newData | Out-Null
-    $marker = Get-Content "$newData\migration.json" -Raw
+    $marker = Get-Content "$newData\migration.json" -Raw | ConvertFrom-Json
     Check ((Run-Setup $NewSetup 'upgrade') -eq 0) 'exit code 0'
     Check ((Get-Content (Join-Path $logs 'upgrade.log') -Raw) -notmatch 'migrate-from-2x') 'no migration'
     Wait-Until { Answers '/api/health' } 'the service answers'
     Check-NewInstall
     Check ((Db 'marked' $newData).Trim() -eq '1') 'data written after the move is kept'
     Check ((Db 'fingerprint' $newData) -eq $fingerprint) 'the seeded rows are the same'
-    Check ((Get-Content "$newData\migration.json" -Raw) -eq $marker) 'the marker is unchanged'
+    # startDays is meant to change: the service notes the days it started on, for the 30-day clean-up.
+    $after = Get-Content "$newData\migration.json" -Raw | ConvertFrom-Json
+    foreach ($field in 'source', 'version', 'time', 'state', 'completedAt') { Check ($after.$field -eq $marker.$field) "the marker keeps its $field" }
+    Check (@($after.startDays).Count -eq 1) 'the service noted the day it started on'
     Check (-not (Get-ChildItem 'C:\ProgramData' -Directory -Filter 'TitipPC.aside-*')) 'the genuine folder was not set aside'
 
     Step 'Uninstall: the old backup stays'
