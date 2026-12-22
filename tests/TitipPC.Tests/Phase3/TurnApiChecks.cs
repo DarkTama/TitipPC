@@ -1,14 +1,14 @@
 using System.Diagnostics;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Turns;
-using ParentalControl.Tests.Phase2c;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Core.Services;
+using TitipPC.Core.Turns;
+using TitipPC.Tests.Phase2c;
 
-namespace ParentalControl.Tests.Phase3;
+namespace TitipPC.Tests.Phase3;
 
 /// <summary>The service side of turns: parent messages, child popups and wiring.</summary>
 internal static class TurnApiChecks
@@ -42,13 +42,13 @@ internal static class TurnApiChecks
         Debug.Assert(PopupText.TurnHeld("id", "Adik") != PopupText.TurnHeld("en", "Adik"), "Both languages");
         Debug.Assert(EventFeed.Kind(EventType.TURN_PASSED, "Turn passed to Adik") == "turn_passed", "Event kind");
 
-        var src = TestPaths.RepoRoot() + "/src/ParentalControl.Service/";
+        var src = TestPaths.RepoRoot() + "/src/TitipPC.Service/";
         var endpoints = File.ReadAllText(src + "Web/TurnEndpoints.cs");
         var tracker = File.ReadAllText(src + "SessionTracker.cs");
         Debug.Assert(endpoints.Contains("IPAddress.IsLoopback"), "Only this PC answers for the holder");
         Debug.Assert(Regex.Matches(tracker, @"TurnService\.HeldBy").Count >= 2, "Hold applies to unlock and sign-in");
         Debug.Assert(File.ReadAllText(src + "ServiceRegistration.cs").Contains("AddHostedService<TurnWorker>"), "Worker registered");
-        var www = TestPaths.RepoRoot() + "/src/ParentalControl.Service/wwwroot/";
+        var www = TestPaths.RepoRoot() + "/src/TitipPC.Service/wwwroot/";
         var turnJs = File.ReadAllText(www + "js/request-turn.js");
         Debug.Assert(!turnJs.Contains("pc.me") && !turnJs.Contains("localStorage") && !turnJs.Contains("request.turn.me"), "The turn panel takes the session identity, no picker");
         Debug.Assert(turnJs.Contains("initialUser"), "The turn panel starts from the portal's identity");

@@ -1,6 +1,6 @@
 using Microsoft.Data.Sqlite;
 
-namespace ParentalControl.Core.Data;
+namespace TitipPC.Core.Data;
 
 public static class SettingsRepository
 {

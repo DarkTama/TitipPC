@@ -1,4 +1,4 @@
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 /// <summary>
 /// The time a child really has left: the smaller of the remaining allowance and the time until the allowed window ends.

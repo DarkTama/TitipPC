@@ -1,9 +1,9 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using ParentalControl.Core.Data;
+using TitipPC.Core.Data;
 
-namespace ParentalControl.Service.Web;
+namespace TitipPC.Service.Web;
 
 public static class AppUsageEndpoints
 {

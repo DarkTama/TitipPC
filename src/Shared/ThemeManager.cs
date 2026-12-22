@@ -6,9 +6,9 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
-using ParentalControl.Core;
+using TitipPC.Core;
 
-namespace ParentalControl.Shared;
+namespace TitipPC.Shared;
 
 /// <summary>Applies Tokens.Dark/Light to the app, following Windows when the mode is "system".</summary>
 public static class ThemeManager

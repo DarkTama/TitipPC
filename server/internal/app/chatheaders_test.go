@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/darktama/parentalcontrol/server/internal/config"
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/config"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 func csp(t *testing.T, h http.Handler, path string) string {

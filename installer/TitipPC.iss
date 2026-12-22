@@ -1,28 +1,28 @@
-; ParentalControl Inno Setup Installer
+; TitipPC Inno Setup Installer
 ; Requires Inno Setup 6.2+ (https://jrsoftware.org/isdownload.php)
 
-#define MyAppName      "Parental Control"
+#define MyAppName      "TitipPC"
 #define MyAppVersion   "2.1.0"
-#define MyAppPublisher "ParentalControl"
-#define MyAppExeName   "ParentalControl.Admin.exe"
-#define ServiceExeName "ParentalControl.Service.exe"
-#define ServiceName    "ParentalControl.Service"
-#define AgentExeName   "ParentalControl.Agent.exe"
-; The web dashboard's default port. A PARENTAL_CONTROL_WEB_PORT override needs its own firewall rule.
+#define MyAppPublisher "TitipPC"
+#define MyAppExeName   "TitipPC.Admin.exe"
+#define ServiceExeName "TitipPC.Service.exe"
+#define ServiceName    "TitipPC.Service"
+#define AgentExeName   "TitipPC.Agent.exe"
+; The web dashboard's default port. A TITIPPC_WEB_PORT override needs its own firewall rule.
 #define WebPort        "5050"
-#define FirewallRule   "Parental Control Web"
+#define FirewallRule   "TitipPC Web"
 
 [Setup]
 AppId={{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
-DefaultDirName={commonpf}\ParentalControl
+DefaultDirName={commonpf}\TitipPC
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 OutputDir=Output
-OutputBaseFilename=ParentalControlSetup
+OutputBaseFilename=TitipPCSetup
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible
@@ -45,20 +45,20 @@ Source: "..\publish\admin\*"; DestDir: "{app}\admin"; Flags: ignoreversion recur
 Source: "..\publish\agent\*"; DestDir: "{app}\agent"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Registry]
-Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "ParentalControlAgent"; ValueData: """{app}\agent\{#AgentExeName}"""; Flags: uninsdeletevalue
+Root: HKLM; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "TitipPCAgent"; ValueData: """{app}\agent\{#AgentExeName}"""; Flags: uninsdeletevalue
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\admin\{#MyAppExeName}"; \
-    IconFilename: "{app}\admin\{#MyAppExeName}"; Comment: "Launch Parental Control Admin"
+    IconFilename: "{app}\admin\{#MyAppExeName}"; Comment: "Launch TitipPC Admin"
 Name: "{commondesktop}\{#MyAppName}"; Filename: "{app}\admin\{#MyAppExeName}"; \
-    IconFilename: "{app}\admin\{#MyAppExeName}"; Comment: "Launch Parental Control Admin"
+    IconFilename: "{app}\admin\{#MyAppExeName}"; Comment: "Launch TitipPC Admin"
 
 [Dirs]
 ; The data folder holds the database and the VPS secret: SYSTEM and Administrators only (the service also applies this at start)
-Name: "{commonappdata}\ParentalControl"
+Name: "{commonappdata}\TitipPC"
 
 [Run]
-Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\ParentalControl"" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F";     StatusMsg: "Securing the data folder..."; Flags: runhidden waituntilterminated
+Filename: "{sys}\icacls.exe"; Parameters: """{commonappdata}\TitipPC"" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F";     StatusMsg: "Securing the data folder..."; Flags: runhidden waituntilterminated
 Filename: "{app}\admin\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent runascurrentuser
 
 [UninstallRun]
@@ -76,8 +76,8 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 ; Remove desktop shortcut
 Type: files; Name: "{commondesktop}\{#MyAppName}.lnk"
 ; Remove ProgramData folder on uninstall (logs, database)
-Type: filesandordirs; Name: "C:\ProgramData\ParentalControl"
-; Remove entire install directory (Program Files\ParentalControl)
+Type: filesandordirs; Name: "C:\ProgramData\TitipPC"
+; Remove entire install directory (Program Files\TitipPC)
 Type: filesandordirs; Name: "{app}"
 
 [Code]
@@ -125,12 +125,12 @@ begin
          + ' binPath= ' + BinPath
          + ' start= auto'
          + ' obj= LocalSystem'
-         + ' DisplayName= "Parental Control Service"',
+         + ' DisplayName= "TitipPC Service"',
          '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
     // Set description
     Exec('sc', ExpandConstant('description {#ServiceName}')
-         + ' "Monitors and enforces parental control time limits."',
+         + ' "Monitors and enforces TitipPC time limits."',
          '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 
     // Configure service to restart on failure (10s, 30s, 60s)
@@ -170,7 +170,7 @@ begin
     end;
 
     if not Started then
-        MsgBox('The Parental Control service could not be started automatically. '
+        MsgBox('The TitipPC service could not be started automatically. '
                + 'It will start after the next reboot, or you can start it manually '
                + 'from the Services console (services.msc).',
                mbInformation, MB_OK);

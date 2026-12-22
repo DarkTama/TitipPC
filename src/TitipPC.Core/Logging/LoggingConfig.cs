@@ -1,12 +1,12 @@
 using Serilog;
 
-namespace ParentalControl.Core.Logging;
+namespace TitipPC.Core.Logging;
 
 public static class LoggingConfig
 {
-    // Follows PARENTAL_CONTROL_DATA_DIR like the database, so test and scratch hosts keep their logs to themselves.
+    // Follows TITIPPC_DATA_DIR like the database, so test and scratch hosts keep their logs to themselves.
     private static string DefaultLogDirectory => Path.Combine(
-        Environment.GetEnvironmentVariable("PARENTAL_CONTROL_DATA_DIR") ?? @"C:\ProgramData\ParentalControl", "logs");
+        Environment.GetEnvironmentVariable("TITIPPC_DATA_DIR") ?? ProductNames.DataDirectory, "logs");
 
     public static ILogger CreateLogger(string componentName, string? customLogDirectory = null)
     {
@@ -17,7 +17,7 @@ public static class LoggingConfig
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException)
         {
-            logDir = Path.Combine(Path.GetTempPath(), "ParentalControl", "logs");
+            logDir = Path.Combine(Path.GetTempPath(), ProductNames.UserFolder, "logs");
             Directory.CreateDirectory(logDir);
         }
         return new LoggerConfiguration()

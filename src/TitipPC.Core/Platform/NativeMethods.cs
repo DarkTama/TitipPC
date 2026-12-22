@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace ParentalControl.Core.Platform;
+namespace TitipPC.Core.Platform;
 
 internal static class NativeMethods
 {

@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace ParentalControl.Tests.Phase2c;
+namespace TitipPC.Tests.Phase2c;
 
 /// <summary>Helpers for the file-based checks.</summary>
 internal static class TestPaths
@@ -8,9 +8,9 @@ internal static class TestPaths
     public static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "ParentalControl.slnx")))
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "TitipPC.slnx")))
             dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("Repo root (ParentalControl.slnx) not found");
+        return dir?.FullName ?? throw new InvalidOperationException("Repo root (TitipPC.slnx) not found");
     }
 
     /// <summary>The custom properties of the CSS block with exactly this selector; values upper-cased.</summary>

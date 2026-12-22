@@ -1,20 +1,20 @@
 using Microsoft.Extensions.Hosting.WindowsServices;
-using ParentalControl.Service.Web;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Logging;
-using ParentalControl.Service;
+using TitipPC.Service.Web;
+using TitipPC.Core.Services;
+using TitipPC.Core.Data;
+using TitipPC.Core.Logging;
+using TitipPC.Service;
 
 DatabaseManager.Initialize();
-// Children must not read the database or the VPS secret. A no-op when PARENTAL_CONTROL_DATA_DIR is set.
-ParentalControl.Core.Setup.DataDirAcl.Apply(Path.GetDirectoryName(DatabaseManager.DatabasePath)!);
+// Children must not read the database or the VPS secret. A no-op when TITIPPC_DATA_DIR is set.
+TitipPC.Core.Setup.DataDirAcl.Apply(Path.GetDirectoryName(DatabaseManager.DatabasePath)!);
 AdminSessions.PruneExpired();
 var logger = LoggingConfig.CreateLogger("Service");
-logger.Information("Parental Control Service starting");
+logger.Information("TitipPC Service starting");
 
 var builder = Host.CreateApplicationBuilder(args);
 
-builder.Services.AddParentalControl(logger);
+builder.Services.AddTitipPC(logger);
 if (WindowsServiceHelpers.IsWindowsService())
 {
     builder.Services.AddSingleton<IHostLifetime>(sp =>
@@ -27,7 +27,7 @@ if (WindowsServiceHelpers.IsWindowsService())
     var sessionTracker = sp.GetRequiredService<SessionTracker>();
     var serilogLogger = sp.GetRequiredService<Serilog.ILogger>();
 
-        return new ParentalControlServiceLifetime(
+        return new TitipPCServiceLifetime(
             env, appLifetime, loggerFactory, hostOptions, serviceOptions, sessionTracker, serilogLogger);
     });
 }

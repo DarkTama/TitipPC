@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/chat"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 type actionReq struct {

@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Http;
 
-namespace ParentalControl.Service.Web;
+namespace TitipPC.Service.Web;
 
 /// <summary>An error the web can translate: code is one of ErrorCodes, args fill its text.</summary>
 public static class ApiError

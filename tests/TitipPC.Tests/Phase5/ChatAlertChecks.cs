@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Vps;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Tests.Phase4;
+using TitipPC.Core.Data;
+using TitipPC.Core.Vps;
+using TitipPC.Service.Tunnel;
+using TitipPC.Tests.Phase4;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>Penting and Mendesak from the family chat: chat.alert becomes a prompt for the child, and what happens to it goes back to the VPS.</summary>
 internal static class ChatAlertChecks

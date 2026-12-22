@@ -1,8 +1,8 @@
 using System.Security.Principal;
-using ParentalControl.Core;
-using ParentalControl.Shared;
+using TitipPC.Core;
+using TitipPC.Shared;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 internal static class Program
 {
@@ -12,7 +12,7 @@ internal static class Program
     private static void Main(string[] args)
     {
         // 1. Prevent duplicate agent instances for the same user session.
-        var mutexName = $"Global\\ParentalControlAgent_{Environment.UserName}";
+        var mutexName = ProductNames.AgentMutexPrefix + Environment.UserName;
         _mutex = new Mutex(true, mutexName, out var createdNew);
         if (!createdNew)
         {

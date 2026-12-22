@@ -1,4 +1,4 @@
-using ParentalControl.Core.Links;
+using TitipPC.Core.Links;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -7,16 +7,16 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Core.Security;
-using ParentalControl.Core.Services;
-using ParentalControl.Core;
-using ParentalControl.Service.Chat;
-using ParentalControl.Service.Tunnel;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Core.Security;
+using TitipPC.Core.Services;
+using TitipPC.Core;
+using TitipPC.Service.Chat;
+using TitipPC.Service.Tunnel;
 
-namespace ParentalControl.Service.Web;
+namespace TitipPC.Service.Web;
 
 public sealed class WebServerHost : BackgroundService
 {
@@ -26,8 +26,8 @@ public sealed class WebServerHost : BackgroundService
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string ProcessName, string WindowTitle, DateTime LastSeen)> _liveActivities = new(StringComparer.OrdinalIgnoreCase);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CaptureCommandState> _captureStates = new(StringComparer.OrdinalIgnoreCase);
     public static event Action<ScreenCaptureRecord>? OnCaptureReceived;
-    public const string LoopbackEnv = "PARENTAL_CONTROL_WEB_LOOPBACK";
-    /// <summary>True when PARENTAL_CONTROL_WEB_LOOPBACK=1: listen on 127.0.0.1 only (tests and tools).</summary>
+    public const string LoopbackEnv = "TITIPPC_WEB_LOOPBACK";
+    /// <summary>True when TITIPPC_WEB_LOOPBACK=1: listen on 127.0.0.1 only (tests and tools).</summary>
     public static bool LoopbackOnly => Environment.GetEnvironmentVariable(LoopbackEnv) == "1";
     public WebServerHost(SessionTracker sessionTracker, TelegramBotService telegramBotService, Serilog.ILogger logger)
     {
@@ -40,7 +40,7 @@ public sealed class WebServerHost : BackgroundService
     {
         var builder = WebApplication.CreateBuilder();
 
-        var port = WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"));
+        var port = WebAddress.Port(Environment.GetEnvironmentVariable("TITIPPC_WEB_PORT"));
 
         builder.WebHost.ConfigureKestrel(options =>
         {
@@ -235,7 +235,7 @@ public sealed class WebServerHost : BackgroundService
             return (await RequestSubmission.SubmitAsync(body, forced, true, _sessionTracker, _telegramBotService, _logger)).ToResult();
         });
 
-        // Agent Status API (polled by ParentalControl.Agent running in standard user session)
+        // Agent Status API (polled by TitipPC.Agent running in standard user session)
         app.MapGet("/api/agent/status", (HttpContext ctx) =>
         {
             var username = ctx.Request.Query["user"].ToString();
@@ -468,7 +468,7 @@ public sealed class WebServerHost : BackgroundService
             }
         });
 
-        // Agent Activity Reporting API (posted by ParentalControl.Agent to record foreground window)
+        // Agent Activity Reporting API (posted by TitipPC.Agent to record foreground window)
         app.MapPost("/api/agent/activity", async (HttpContext ctx) =>
         {
             try
@@ -836,7 +836,7 @@ public sealed class WebServerHost : BackgroundService
                 hourlyBreakdown,
                 totalMinutes,
                 availableUsers,
-                vpsOutage = ParentalControl.Service.Tunnel.VpsHealthMonitor.CurrentOutage(),
+                vpsOutage = TitipPC.Service.Tunnel.VpsHealthMonitor.CurrentOutage(),
                 selectedUser = string.IsNullOrWhiteSpace(filterUser) ? "all" : filterUser,
                 selectedDate = targetDate.ToString("yyyy-MM-dd"),
                 selectedRange = string.Equals(filterRange, "week", StringComparison.OrdinalIgnoreCase) ? "week" : "day"
@@ -1084,7 +1084,7 @@ public sealed class WebServerHost : BackgroundService
                 {
                     _sessionTracker.EnsureAgentRunning(activeSession.SessionId);
 
-                    if (!SessionManager.IsProcessRunningInSession("ParentalControl.Agent", activeSession.SessionId))
+                    if (!SessionManager.IsProcessRunningInSession(ProductNames.AgentProcess, activeSession.SessionId))
                     {
                         var popupTitle = PopupText.Title(urgency == "URGENT" ? PopupTitle.UrgentMessage : PopupTitle.ParentMessage, PopupText.Language());
                         NotificationManager.SendMessage(activeSession.SessionId, popupTitle, message, urgency == "URGENT", timeoutSeconds: 30);

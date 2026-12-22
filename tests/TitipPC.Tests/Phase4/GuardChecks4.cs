@@ -2,10 +2,10 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using ParentalControl.Core.Vps;
-using ParentalControl.Tests.Phase2c;
+using TitipPC.Core.Vps;
+using TitipPC.Tests.Phase2c;
 
-namespace ParentalControl.Tests.Phase4;
+namespace TitipPC.Tests.Phase4;
 
 /// <summary>Project 4 rules that are easy to break later: the two allow-lists agree, nothing secret is forwarded, no stray literals, web hygiene.</summary>
 internal static class GuardChecks4
@@ -62,7 +62,7 @@ internal static class GuardChecks4
         var proxy = Read(root, "server/internal/tunnel/proxy.go");
         Debug.Assert(!Regex.IsMatch(proxy, @"hdr\[\s*""(?i:cookie|authorization)"""), "proxy.go never copies a cookie or authorization header");
         // The PC side keeps the same short list and puts its own proof and identity on top
-        var replay = Read(root, "src/ParentalControl.Service/Tunnel/TunnelReplay.cs");
+        var replay = Read(root, "src/TitipPC.Service/Tunnel/TunnelReplay.cs");
         var netList = Regex.Match(replay, @"ForwardedRequestHeaders\s*=\s*\{([^}]*)\}");
         Debug.Assert(netList.Success, "TunnelReplay declares the forwarded header list");
         var netHeaders = Regex.Matches(netList.Groups[1].Value, "\"([^\"]+)\"").Select(m => m.Groups[1].Value.ToLowerInvariant()).ToHashSet();
@@ -113,7 +113,7 @@ internal static class GuardChecks4
                      "wwwroot/js/request-mode.js", "wwwroot/js/request.js", "wwwroot/js/login.js", "wwwroot/admin/login.html",
                      "wwwroot/js/admin/tabs/settings-vps.js", "wwwroot/js/admin/tabs/settings.js", "wwwroot/js/admin/tabs/home.js",
                  })
-            files.Add(Path.Combine(root, "src/ParentalControl.Service", rel));
+            files.Add(Path.Combine(root, "src/TitipPC.Service", rel));
         Debug.Assert(files.Count > 12, "The web hygiene guard sees the project 4 files");
         foreach (var file in files)
         {
@@ -131,7 +131,7 @@ internal static class GuardChecks4
 
     private static void I18nParity(string root)
     {
-        foreach (var dir in new[] { "src/ParentalControl.Service/wwwroot/i18n", "server/internal/web/assets/i18n" })
+        foreach (var dir in new[] { "src/TitipPC.Service/wwwroot/i18n", "server/internal/web/assets/i18n" })
         {
             var id = Keys(Path.Combine(root, dir, "id.json"));
             var en = Keys(Path.Combine(root, dir, "en.json"));
@@ -152,8 +152,8 @@ internal static class GuardChecks4
         Debug.Assert(!File.Exists(Path.Combine(web, "link.i18n.json")), "Link strings live in the shared VPS i18n files");
 
         // Web keys of project 4 used from the portal and the dashboard
-        var portal = Keys(Path.Combine(root, "src/ParentalControl.Service/wwwroot/i18n/id.json"));
-        var js = Path.Combine(root, "src/ParentalControl.Service/wwwroot/js");
+        var portal = Keys(Path.Combine(root, "src/TitipPC.Service/wwwroot/i18n/id.json"));
+        var js = Path.Combine(root, "src/TitipPC.Service/wwwroot/js");
         foreach (var rel in new[] { "request.js", "login.js", "admin/tabs/settings-vps.js", "admin/tabs/home.js" })
             foreach (Match m in Regex.Matches(File.ReadAllText(Path.Combine(js, rel)), @"(?<![\w.])t\(\s*['""]((?:request\.offline|admin\.devices|admin\.passkeys|admin\.home\.new_device|error\.queue|error\.turn\.pc_off|login\.remember)[\w.]*)['""]"))
                 Debug.Assert(portal.Contains(m.Groups[1].Value), $"{rel}: no text for {m.Groups[1].Value}");

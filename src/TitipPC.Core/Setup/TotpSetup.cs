@@ -1,7 +1,7 @@
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Security;
+using TitipPC.Core.Data;
+using TitipPC.Core.Security;
 
-namespace ParentalControl.Core.Setup;
+namespace TitipPC.Core.Setup;
 
 public static class TotpSetup
 {

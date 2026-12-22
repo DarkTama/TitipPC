@@ -1,7 +1,7 @@
 using System.Globalization;
-using ParentalControl.Core.Data;
+using TitipPC.Core.Data;
 
-namespace ParentalControl.Core.Links;
+namespace TitipPC.Core.Links;
 
 /// <summary>One row of the VPS <c>devices.list</c> reply, only the fields the link rule reads.</summary>
 public sealed record DeviceRow(string Id, string? ChildSid, string Kind, string Status);

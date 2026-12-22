@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using ParentalControl.Core.Platform;
+using TitipPC.Core.Platform;
 
-namespace ParentalControl.Tests.Phase3;
+namespace TitipPC.Tests.Phase3;
 
 /// <summary>A Win+L lock keeps the session connected, so the connect state alone is not enough.</summary>
 internal static class LockStateChecks

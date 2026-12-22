@@ -2,11 +2,11 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using ParentalControl.Core.Data;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Service.Web;
+using TitipPC.Core.Data;
+using TitipPC.Service.Tunnel;
+using TitipPC.Service.Web;
 
-namespace ParentalControl.Service.Chat;
+namespace TitipPC.Service.Chat;
 
 /// <summary>
 /// Loopback-only endpoints for the Agent to open the VPS chat/ask page with a short-lived PC session token and

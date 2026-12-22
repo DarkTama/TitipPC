@@ -2,13 +2,13 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using ParentalControl.Core;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Service.Tunnel;
+using TitipPC.Core;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Service.Tunnel;
 
-namespace ParentalControl.Service.Web;
+namespace TitipPC.Service.Web;
 
 /// <summary>
 /// Agent "Hubungkan HP". The caller is the Windows user who owns the TCP connection, never a name in the request, so a
@@ -43,7 +43,7 @@ public static class LinkEndpoints
         try
         {
             var ip = WebAddress.PickLanAddress(Network());
-            return ip == null ? null : $"http://{ip}:{WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"))}";
+            return ip == null ? null : $"http://{ip}:{WebAddress.Port(Environment.GetEnvironmentVariable("TITIPPC_WEB_PORT"))}";
         }
         catch { return null; }
     }

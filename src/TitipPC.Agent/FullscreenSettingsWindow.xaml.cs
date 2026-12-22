@@ -1,9 +1,9 @@
 using System.Windows;
 using System.Windows.Controls;
-using ParentalControl.Shared;
+using TitipPC.Shared;
 using WinFormsScreen = System.Windows.Forms.Screen;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 public partial class FullscreenSettingsWindow : Window
 {

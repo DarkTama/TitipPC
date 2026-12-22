@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 // seed inserts a phone with a known cookie value ("k-"+id) and returns the cookie.

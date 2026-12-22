@@ -1,4 +1,4 @@
-<Window x:Class="ParentalControl.Agent.PromptDialogWindow"
+<Window x:Class="TitipPC.Agent.PromptDialogWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource agent.prompt.title}"

@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Windows.Data;
 
-namespace ParentalControl.Admin.Views;
+namespace TitipPC.Admin.Views;
 
 /// <summary>(current step index from 0, step number from 1) to "done", "current" or "todo".</summary>
 public sealed class StepStateConverter : IMultiValueConverter

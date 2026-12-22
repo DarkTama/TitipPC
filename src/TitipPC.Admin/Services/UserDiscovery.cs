@@ -1,8 +1,8 @@
 using System.Security.Principal;
 using System.DirectoryServices.AccountManagement;
-using ParentalControl.Core.Setup;
+using TitipPC.Core.Setup;
 
-namespace ParentalControl.Admin.Services;
+namespace TitipPC.Admin.Services;
 
 public static class UserDiscovery
 {

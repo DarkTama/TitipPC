@@ -1,9 +1,9 @@
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
 
-namespace ParentalControl.Service.Tunnel;
+namespace TitipPC.Service.Tunnel;
 
 /// <summary>
 /// Penting and Mendesak messages from the family chat. The VPS calls <c>chat.alert</c>; this turns it into a session prompt for the child

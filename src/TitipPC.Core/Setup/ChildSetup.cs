@@ -1,7 +1,7 @@
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Core.Setup;
+namespace TitipPC.Core.Setup;
 
 public static class ChildSetup
 {

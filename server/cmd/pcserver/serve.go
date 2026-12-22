@@ -21,14 +21,14 @@ import (
 
 	"golang.org/x/crypto/acme/autocert"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/auth"
-	"github.com/darktama/parentalcontrol/server/internal/chat"
-	"github.com/darktama/parentalcontrol/server/internal/config"
-	"github.com/darktama/parentalcontrol/server/internal/devices"
-	"github.com/darktama/parentalcontrol/server/internal/family"
-	"github.com/darktama/parentalcontrol/server/internal/store"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/auth"
+	"github.com/darktama/titippc/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/config"
+	"github.com/darktama/titippc/server/internal/devices"
+	"github.com/darktama/titippc/server/internal/family"
+	"github.com/darktama/titippc/server/internal/store"
+	"github.com/darktama/titippc/server/internal/tunnel"
 )
 
 func newLogger(level string, w *os.File) *slog.Logger {

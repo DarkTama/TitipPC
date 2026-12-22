@@ -1,11 +1,11 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using ParentalControl.Core;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Services;
+using TitipPC.Core;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Services;
 
-namespace ParentalControl.Service.Web;
+namespace TitipPC.Service.Web;
 
 /// <summary>What happened to a child's time request: the HTTP answer, plus the status and code a queue ack needs.</summary>
 public sealed class SubmitOutcome

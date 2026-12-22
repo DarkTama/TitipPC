@@ -1,4 +1,4 @@
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 /// <summary>Codes sent beside an API error text; the web shows "error.&lt;code&gt;" in the viewer's language.</summary>
 public static class ErrorCodes

@@ -65,7 +65,7 @@ stopProc(server); await sleep(400); startServer();
 if (!(await healthy())) { console.error('FAIL: pcserver did not restart'); process.exit(1); }
 
 // ---- fake PC with the real dashboard files and richer canned answers ----
-const www = join(root, 'src', 'ParentalControl.Service', 'wwwroot');
+const www = join(root, 'src', 'TitipPC.Service', 'wwwroot');
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.html': 'text/html', '.svg': 'image/svg+xml' };
 const J = (o, status = 200) => ({ status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }, body: JSON.stringify(o) });
 const lan = { on: false };

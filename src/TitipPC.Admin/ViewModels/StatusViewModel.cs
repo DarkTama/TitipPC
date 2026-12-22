@@ -1,10 +1,10 @@
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ParentalControl.Admin.Services;
-using ParentalControl.Core;
+using TitipPC.Admin.Services;
+using TitipPC.Core;
 
-namespace ParentalControl.Admin.ViewModels;
+namespace TitipPC.Admin.ViewModels;
 
 public partial class StatusViewModel : ObservableObject
 {

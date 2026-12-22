@@ -8,13 +8,13 @@ using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Data.Sqlite;
-using ParentalControl.Admin.Services;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Vps;
-using ParentalControl.Shared;
+using TitipPC.Admin.Services;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Vps;
+using TitipPC.Shared;
 
-namespace ParentalControl.Admin.ViewModels;
+namespace TitipPC.Admin.ViewModels;
 
 /// <summary>The answer of POST /api/pc/enroll: the passkey link, or the short reason it was not made.</summary>
 public sealed record EnrollOutcome(string? Url, string? Error);

@@ -2,11 +2,11 @@ using System.Media;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using ParentalControl.Shared;
+using TitipPC.Shared;
 using WpfButton = System.Windows.Controls.Button;
 using WinFormsScreen = System.Windows.Forms.Screen;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 public partial class PromptDialogWindow : Window
 {

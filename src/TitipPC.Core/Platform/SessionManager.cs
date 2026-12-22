@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 
-namespace ParentalControl.Core.Platform;
+namespace TitipPC.Core.Platform;
 
 public static class SessionManager
 {

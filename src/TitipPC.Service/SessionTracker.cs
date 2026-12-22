@@ -1,11 +1,12 @@
-using ParentalControl.Core.Links;
+using TitipPC.Core;
+using TitipPC.Core.Links;
 using System.Collections.Concurrent;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Turns;
-namespace ParentalControl.Service;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Core.Services;
+using TitipPC.Core.Turns;
+namespace TitipPC.Service;
 
 public sealed record ActiveSession(int SessionId, string UserSid, string Username, DateTime LastTick, bool IsLocked = false);
 
@@ -388,7 +389,7 @@ public sealed class SessionTracker
     {
         try
         {
-            if (SessionManager.IsProcessRunningInSession("ParentalControl.Agent", sessionId))
+            if (SessionManager.IsProcessRunningInSession(ProductNames.AgentProcess, sessionId))
             {
                 return;
             }
@@ -420,15 +421,15 @@ public sealed class SessionTracker
     {
         var baseDir = AppContext.BaseDirectory;
         // 1. Production layout: service is in {app}\service, agent is in {app}\agent
-        var path1 = Path.GetFullPath(Path.Combine(baseDir, "..", "agent", "ParentalControl.Agent.exe"));
+        var path1 = Path.GetFullPath(Path.Combine(baseDir, "..", "agent", ProductNames.AgentProcess + ".exe"));
         if (File.Exists(path1)) return path1;
 
         // 2. Same directory (tests or flat build)
-        var path2 = Path.Combine(baseDir, "ParentalControl.Agent.exe");
+        var path2 = Path.Combine(baseDir, ProductNames.AgentProcess + ".exe");
         if (File.Exists(path2)) return path2;
 
         // 3. Standard Program Files installation path
-        var path3 = @"C:\Program Files\ParentalControl\agent\ParentalControl.Agent.exe";
+        var path3 = Path.Combine(ProductNames.InstallDirectory, "agent", ProductNames.AgentProcess + ".exe");
         if (File.Exists(path3)) return path3;
 
         return null;

@@ -1,4 +1,4 @@
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 /// <summary>A child's screen time for one day. Without a configured limit nothing is "remaining".</summary>
 public sealed record ChildStatus(bool HasLimit, int RemainingMinutes, int UsedMinutes, int TotalAllowed)

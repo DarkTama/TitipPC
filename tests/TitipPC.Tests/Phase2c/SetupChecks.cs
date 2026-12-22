@@ -1,12 +1,12 @@
 using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Security.Cryptography;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Security;
-using ParentalControl.Core.Setup;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Security;
+using TitipPC.Core.Setup;
 
-namespace ParentalControl.Tests.Phase2c;
+namespace TitipPC.Tests.Phase2c;
 
 internal static class SetupChecks
 {

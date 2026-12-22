@@ -2,12 +2,12 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Vps;
-using ParentalControl.Tests.Phase2c;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Vps;
+using TitipPC.Tests.Phase2c;
 
-namespace ParentalControl.Tests.Phase4;
+namespace TitipPC.Tests.Phase4;
 
 internal static class VpsCoreChecks
 {

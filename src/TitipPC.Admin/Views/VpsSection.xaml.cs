@@ -1,4 +1,4 @@
-namespace ParentalControl.Admin.Views;
+namespace TitipPC.Admin.Views;
 
 public partial class VpsSection : System.Windows.Controls.UserControl
 {

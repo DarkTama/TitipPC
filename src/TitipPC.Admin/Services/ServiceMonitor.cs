@@ -1,13 +1,14 @@
+using TitipPC.Core;
 using System.Diagnostics;
 using System.ServiceProcess;
 
-namespace ParentalControl.Admin.Services;
+namespace TitipPC.Admin.Services;
 
 public enum ServiceState { Running, Console, Stopped }
 
 public static class ServiceMonitor
 {
-    private const string ServiceName = "ParentalControl.Service";
+    private const string ServiceName = ProductNames.Service;
 
     public static ServiceState Check()
     {

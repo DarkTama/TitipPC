@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using ParentalControl.Core.Setup;
-using ParentalControl.Service.Web;
-using ParentalControl.Tests.Phase2c;
+using TitipPC.Core.Setup;
+using TitipPC.Service.Web;
+using TitipPC.Tests.Phase2c;
 
-namespace ParentalControl.Tests.Phase4;
+namespace TitipPC.Tests.Phase4;
 
 /// <summary>LAN admin sessions in the database, remember device, login throttle, data folder ACL.</summary>
 internal static class AdminSessionChecks
@@ -38,11 +38,11 @@ internal static class AdminSessionChecks
         Debug.Assert(LoginThrottle.TryAcquire("10.0.0.9"), "A good login resets the count");
 
         var root = TestPaths.RepoRoot();
-        var host = File.ReadAllText(Path.Combine(root, "src/ParentalControl.Service/Web/WebServerHost.cs"));
+        var host = File.ReadAllText(Path.Combine(root, "src/TitipPC.Service/Web/WebServerHost.cs"));
         Debug.Assert(!host.Contains("_validAdminTokens"), "No in-memory admin token set is left");
         Debug.Assert(host.Contains("LoginThrottle.TryAcquire") && host.Contains("StatusCodes.Status429TooManyRequests"), "Login answers 429 when throttled");
         Debug.Assert(host.Contains("form[\"remember\"]") && host.Contains("SameSite = SameSiteMode.Strict") && host.Contains("HttpOnly = true"), "Remember field read, cookie flags kept");
-        var web = Path.Combine(root, "src/ParentalControl.Service/wwwroot");
+        var web = Path.Combine(root, "src/TitipPC.Service/wwwroot");
         Debug.Assert(File.ReadAllText(Path.Combine(web, "admin/login.html")).Contains("name=\"remember\" value=\"1\""), "Login page sends remember=1");
         foreach (var lang in new[] { "id", "en" })
         {
@@ -52,15 +52,15 @@ internal static class AdminSessionChecks
         Debug.Assert(File.ReadAllText(Path.Combine(web, "i18n/id.json")).Contains("Ingat perangkat ini (30 hari)"), "Indonesian label");
 
         // Installer locks the folder
-        var iss = File.ReadAllText(Path.Combine(root, "installer/ParentalControl.iss"));
-        Debug.Assert(iss.Contains("icacls.exe") && iss.Contains(@"{commonappdata}\ParentalControl") && iss.Contains("/inheritance:r") && iss.Contains("*S-1-5-18") && iss.Contains("*S-1-5-32-544"), "Installer runs icacls on the data folder");
-        Debug.Assert(File.ReadAllText(Path.Combine(root, "src/ParentalControl.Service/Program.cs")).Contains("DataDirAcl.Apply("), "Service applies the ACL at start");
+        var iss = File.ReadAllText(Path.Combine(root, "installer/TitipPC.iss"));
+        Debug.Assert(iss.Contains("icacls.exe") && iss.Contains(@"{commonappdata}\TitipPC") && iss.Contains("/inheritance:r") && iss.Contains("*S-1-5-18") && iss.Contains("*S-1-5-32-544"), "Installer runs icacls on the data folder");
+        Debug.Assert(File.ReadAllText(Path.Combine(root, "src/TitipPC.Service/Program.cs")).Contains("DataDirAcl.Apply("), "Service applies the ACL at start");
 
         // ACL: no-op under the override, else only SYSTEM and Administrators remain
         var scratch = TestTemp.NewDir("pc-acl");
         try
         {
-            Debug.Assert(!DataDirAcl.Apply(scratch), "No-op while PARENTAL_CONTROL_DATA_DIR is set");
+            Debug.Assert(!DataDirAcl.Apply(scratch), "No-op while TITIPPC_DATA_DIR is set");
             Debug.Assert(new DirectoryInfo(scratch).GetAccessControl().AreAccessRulesProtected == false, "Folder untouched by the no-op");
             Debug.Assert(DataDirAcl.Apply(scratch, ignoreOverride: true), "Applied when forced");
             var sec = new DirectoryInfo(scratch).GetAccessControl();

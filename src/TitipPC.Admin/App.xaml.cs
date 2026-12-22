@@ -1,11 +1,11 @@
 using System.Windows;
-using ParentalControl.Admin.Services;
-using ParentalControl.Admin.ViewModels;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Setup;
-using ParentalControl.Shared;
+using TitipPC.Admin.Services;
+using TitipPC.Admin.ViewModels;
+using TitipPC.Core.Data;
+using TitipPC.Core.Setup;
+using TitipPC.Shared;
 
-namespace ParentalControl.Admin;
+namespace TitipPC.Admin;
 
 public partial class App : Application
 {

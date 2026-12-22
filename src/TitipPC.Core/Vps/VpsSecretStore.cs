@@ -1,13 +1,14 @@
 using System.Security.Cryptography;
 using System.Text;
-using ParentalControl.Core.Data;
+using TitipPC.Core.Data;
 
-namespace ParentalControl.Core.Vps;
+namespace TitipPC.Core.Vps;
 
 /// <summary>The PC's tunnel secret, protected with DPAPI (machine scope) before it reaches the database.</summary>
 public static class VpsSecretStore
 {
-    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("ParentalControl.Vps.v1");
+    // The OLD entropy on purpose: secrets on installed PCs were saved with it. It changes together with the re-encryption.
+    private static readonly byte[] Entropy = Encoding.UTF8.GetBytes(LegacyNames.VpsSecretEntropy);
 
     public static void Save(string secret)
     {

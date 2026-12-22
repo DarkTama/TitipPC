@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Links;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Data;
+using TitipPC.Core.Links;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>The mandatory phone link: LinkGate, ChildAllowance and the stored link state.</summary>
 internal static class AllowanceChecks

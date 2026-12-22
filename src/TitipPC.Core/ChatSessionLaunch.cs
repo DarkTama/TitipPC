@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 
-namespace ParentalControl.Core;
+namespace TitipPC.Core;
 
 public enum ChatOpenOutcome { Opened, Offline, Failed }
 

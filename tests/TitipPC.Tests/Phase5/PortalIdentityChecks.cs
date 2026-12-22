@@ -2,15 +2,15 @@ using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Links;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Services;
-using ParentalControl.Service;
-using ParentalControl.Service.Web;
-using ParentalControl.Tests.Phase2c;
+using TitipPC.Core.Data;
+using TitipPC.Core.Links;
+using TitipPC.Core.Models;
+using TitipPC.Core.Services;
+using TitipPC.Service;
+using TitipPC.Service.Web;
+using TitipPC.Tests.Phase2c;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>Portal identity from Windows session (TCP owner), no LAN picker, and link/chat/vps settings round-trip.</summary>
 internal static class PortalIdentityChecks
@@ -90,9 +90,9 @@ internal static class PortalIdentityChecks
 
         // 6. Source guards.
         var root = TestPaths.RepoRoot();
-        var agentSrc = File.ReadAllText(Path.Combine(root, "src/ParentalControl.Agent/AgentController.cs"));
+        var agentSrc = File.ReadAllText(Path.Combine(root, "src/TitipPC.Agent/AgentController.cs"));
         Debug.Assert(!agentSrc.Contains("/request?user="), "OpenRequestPage stops sending ?user=");
-        var requestJs = File.ReadAllText(Path.Combine(root, "src/ParentalControl.Service/wwwroot/js/request.js"));
+        var requestJs = File.ReadAllText(Path.Combine(root, "src/TitipPC.Service/wwwroot/js/request.js"));
         Debug.Assert(!requestJs.Contains("pc.me"), "No pc.me remains in request.js");
 
         Console.WriteLine("✅ Portal Identity & Settings Checks Passed.");

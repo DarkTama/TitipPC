@@ -3,10 +3,10 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using ParentalControl.Core.Vps;
-using ParentalControl.Tests.Phase2c;
+using TitipPC.Core.Vps;
+using TitipPC.Tests.Phase2c;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>Project 5 rules that are easy to break later: the chat core boundary, what the tunnel may forward, enforcement call sites, web hygiene, words, logs and docs.</summary>
 internal static class GuardChecks5
@@ -176,18 +176,18 @@ internal static class GuardChecks5
     {
         var realAllowed = new HashSet<string>
         {
-            "src/ParentalControl.Core/Models/ChildStatus.cs",       // the definition
-            "src/ParentalControl.Core/Links/ChildAllowance.cs",     // the cap is built on it
-            "src/ParentalControl.Core/Models/BonusGrant.cs",        // bonus arithmetic on the real allowance
-            "src/ParentalControl.Service/Links/LinkEnforcement.cs", // "used >= real" is the real lock
-            "src/ParentalControl.Service/SessionTracker.cs",        // sign-in and unlock check the real limit; the cover handles the cap
-            "src/ParentalControl.Service/Web/WebServerHost.cs",     // the admin dashboard shows the real allowance with a cap flag
-            "src/ParentalControl.Core/Turns/TurnRules.cs",          // a null user has no gate
+            "src/TitipPC.Core/Models/ChildStatus.cs",       // the definition
+            "src/TitipPC.Core/Links/ChildAllowance.cs",     // the cap is built on it
+            "src/TitipPC.Core/Models/BonusGrant.cs",        // bonus arithmetic on the real allowance
+            "src/TitipPC.Service/Links/LinkEnforcement.cs", // "used >= real" is the real lock
+            "src/TitipPC.Service/SessionTracker.cs",        // sign-in and unlock check the real limit; the cover handles the cap
+            "src/TitipPC.Service/Web/WebServerHost.cs",     // the admin dashboard shows the real allowance with a cap flag
+            "src/TitipPC.Core/Turns/TurnRules.cs",          // a null user has no gate
         };
         var childFacing = new[]
         {
-            "src/ParentalControl.Service/Web/RequestState.cs", "src/ParentalControl.Service/Chat/SnapshotBuilder.cs",
-            "src/ParentalControl.Service/Web/AgentEndpoints.cs",
+            "src/TitipPC.Service/Web/RequestState.cs", "src/TitipPC.Service/Chat/SnapshotBuilder.cs",
+            "src/TitipPC.Service/Web/AgentEndpoints.cs",
         };
         var seen = new List<string>();
         foreach (var file in Files(root, "src", ".cs"))
@@ -201,9 +201,9 @@ internal static class GuardChecks5
         Debug.Assert(seen.Count >= 4, "The call-site guard sees the real-allowance files");
         foreach (var rel in childFacing.Where(r => File.Exists(Path.Combine(root, r))))
             Debug.Assert(!Regex.IsMatch(Read(root, rel), @"\bChildStatus\.(Total|Compute)\("), "A child-facing number is not computed from the uncapped allowance: " + rel);
-        foreach (var file in Files(root, "src/ParentalControl.Agent", ".cs"))
+        foreach (var file in Files(root, "src/TitipPC.Agent", ".cs"))
             Debug.Assert(!Regex.IsMatch(File.ReadAllText(file), @"\bChildStatus\.(Total|Compute)\("), "The Agent never computes an allowance: " + Rel(root, file));
-        var allowance = Read(root, "src/ParentalControl.Core/Links/ChildAllowance.cs");
+        var allowance = Read(root, "src/TitipPC.Core/Links/ChildAllowance.cs");
         Debug.Assert(allowance.Contains("gate.IsCapped", StringComparison.Ordinal), "ChildAllowance applies the gate");
     }
 
@@ -216,7 +216,7 @@ internal static class GuardChecks5
         var files = new List<string>();
         foreach (var dir in new[] { "server/internal/chat/ui", "server/internal/family/ui", "server/internal/web" })
             files.AddRange(Files(root, dir, ".js", ".mjs", ".html"));
-        files.AddRange(Files(root, "src/ParentalControl.Service/wwwroot", ".js", ".html"));
+        files.AddRange(Files(root, "src/TitipPC.Service/wwwroot", ".js", ".html"));
         Debug.Assert(files.Count > 40, "The web hygiene guard sees the chat, family and PC files");
         foreach (var file in files)
         {
@@ -240,7 +240,7 @@ internal static class GuardChecks5
     private static readonly string[] JsonDirs =
     [
         "server/internal/chat/ui/assets/i18n", "server/internal/family/ui/assets/i18n",
-        "server/internal/web/assets/i18n", "src/ParentalControl.Service/wwwroot/i18n",
+        "server/internal/web/assets/i18n", "src/TitipPC.Service/wwwroot/i18n",
     ];
 
     /// <summary>Every id.json/en.json pair has the same keys, and the Agent/WPF Strings files do too.</summary>
@@ -334,7 +334,7 @@ internal static class GuardChecks5
 
     private static void MonitorGuards(string root)
     {
-        var monitor = Read(root, "src/ParentalControl.Service/Tunnel/VpsHealthMonitor.cs");
+        var monitor = Read(root, "src/TitipPC.Service/Tunnel/VpsHealthMonitor.cs");
         Debug.Assert(Regex.Matches(monitor, @"\.SendTextMessageAsync\(").Count == 1, "The monitor sends through SendTextMessageAsync, in one place");
         foreach (var line in monitor.Split('\n').Where(l => Regex.IsMatch(l, @"_logger\??\.(Debug|Information|Warning|Error)\(")))
             Debug.Assert(!Regex.IsMatch(line, @"(?i)\b(url|uri|secret|token|vpsurl)\b"), "The monitor never logs the VPS address or a secret: " + line.Trim());

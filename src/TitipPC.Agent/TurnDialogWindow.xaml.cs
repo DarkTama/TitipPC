@@ -1,8 +1,8 @@
 using System.Windows;
 using System.Windows.Threading;
-using ParentalControl.Shared;
+using TitipPC.Shared;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 /// <summary>
 /// Tells the holder that a sibling wants the PC. ASKING offers three answers; a forced countdown only informs.

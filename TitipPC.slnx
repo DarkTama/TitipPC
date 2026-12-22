@@ -1,12 +1,12 @@
 <Solution>
   <Folder Name="/src/">
-    <Project Path="src\ParentalControl.Core\ParentalControl.Core.csproj" />
-    <Project Path="src\ParentalControl.Service\ParentalControl.Service.csproj" />
-    <Project Path="src\ParentalControl.Admin\ParentalControl.Admin.csproj" />
-    <Project Path="src\ParentalControl.Agent\ParentalControl.Agent.csproj" />
+    <Project Path="src\TitipPC.Core\TitipPC.Core.csproj" />
+    <Project Path="src\TitipPC.Service\TitipPC.Service.csproj" />
+    <Project Path="src\TitipPC.Admin\TitipPC.Admin.csproj" />
+    <Project Path="src\TitipPC.Agent\TitipPC.Agent.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests\ParentalControl.Tests\ParentalControl.Tests.csproj" />
-    <Project Path="tests\ParentalControl.UiSmoke\ParentalControl.UiSmoke.csproj" />
+    <Project Path="tests\TitipPC.Tests\TitipPC.Tests.csproj" />
+    <Project Path="tests\TitipPC.UiSmoke\TitipPC.UiSmoke.csproj" />
   </Folder>
 </Solution>

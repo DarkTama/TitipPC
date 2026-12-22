@@ -15,9 +15,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/config"
-	"github.com/darktama/parentalcontrol/server/internal/ratelimit"
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/config"
+	"github.com/darktama/titippc/server/internal/ratelimit"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 // Identity is who the VPS says is calling the PC (wire shape, see tunnel).

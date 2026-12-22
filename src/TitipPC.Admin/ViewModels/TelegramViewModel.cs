@@ -3,11 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Setup;
-using ParentalControl.Shared;
+using TitipPC.Core.Data;
+using TitipPC.Core.Setup;
+using TitipPC.Shared;
 
-namespace ParentalControl.Admin.ViewModels;
+namespace TitipPC.Admin.ViewModels;
 
 public partial class TelegramViewModel : ObservableObject
 {

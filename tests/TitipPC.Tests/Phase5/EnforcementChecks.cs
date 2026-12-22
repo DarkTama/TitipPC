@@ -1,14 +1,14 @@
 using System.Diagnostics;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Links;
-using ParentalControl.Core.Models;
-using ParentalControl.Service;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Service.Web;
-using ParentalControl.Tests.Phase4;
+using TitipPC.Core.Data;
+using TitipPC.Core.Links;
+using TitipPC.Core.Models;
+using TitipPC.Service;
+using TitipPC.Service.Tunnel;
+using TitipPC.Service.Web;
+using TitipPC.Tests.Phase4;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>The mandatory phone link on the PC: cap, cover, heartbeat, snooze, fail-open and the status block.</summary>
 internal static class EnforcementChecks
@@ -71,7 +71,7 @@ internal static class EnforcementChecks
         Console.WriteLine("✅ Link enforcement (cap, cover, heartbeat, snooze, fail-open) verification passed.");
     }
 
-    private static bool SessionManagerLock(int id) => ParentalControl.Core.Platform.SessionManager.LockSession(id);
+    private static bool SessionManagerLock(int id) => TitipPC.Core.Platform.SessionManager.LockSession(id);
 
     private static void Arrange(int used, bool linked, bool connected = true, LinkMode mode = LinkMode.Required)
     {

@@ -1,6 +1,6 @@
-using ParentalControl.Core.Services;
+using TitipPC.Core.Services;
 
-namespace ParentalControl.Service;
+namespace TitipPC.Service;
 
 public sealed class TelegramWorker : BackgroundService
 {

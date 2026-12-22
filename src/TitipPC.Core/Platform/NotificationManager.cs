@@ -1,6 +1,6 @@
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-namespace ParentalControl.Core.Platform;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+namespace TitipPC.Core.Platform;
 
 public static class NotificationManager
 {

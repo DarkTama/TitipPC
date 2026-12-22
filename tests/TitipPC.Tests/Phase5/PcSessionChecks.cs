@@ -3,15 +3,15 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using ParentalControl.Core;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Service.Chat;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Service.Web;
-using ParentalControl.Tests.Phase4;
+using TitipPC.Core;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Service.Chat;
+using TitipPC.Service.Tunnel;
+using TitipPC.Service.Web;
+using TitipPC.Tests.Phase4;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>Task 13: PC session endpoints (/api/agent/chat/open, /api/agent/chat/unread) and Agent Edge/browser launch.</summary>
 internal static class PcSessionChecks

@@ -1,8 +1,8 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
-using ParentalControl.Core.Turns;
+using TitipPC.Core.Turns;
 
-namespace ParentalControl.Core.Data;
+namespace TitipPC.Core.Data;
 
 public static class TurnRequestRepository
 {

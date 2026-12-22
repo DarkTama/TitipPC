@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/chat"
 )
 
 // Hub is the subset of the WebSocket hub that the family adapter uses to push

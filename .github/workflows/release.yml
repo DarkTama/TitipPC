@@ -58,6 +58,6 @@ jobs:
           fi
 
           gh release create "$TAG" \
-            installer/Output/ParentalControlSetup.exe \
+            installer/Output/TitipPCSetup.exe \
             --title "$TAG" \
             --notes-file notes.md

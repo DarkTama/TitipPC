@@ -1,8 +1,8 @@
 using Microsoft.Data.Sqlite;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Models;
 using Serilog;
 
-namespace ParentalControl.Core.Data;
+namespace TitipPC.Core.Data;
 
 public static class ScreenCaptureRepository
 {

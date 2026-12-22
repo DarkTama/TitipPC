@@ -1,7 +1,7 @@
 using System.Net.Http.Headers;
-using ParentalControl.Core.Vps;
+using TitipPC.Core.Vps;
 
-namespace ParentalControl.Service.Tunnel;
+namespace TitipPC.Service.Tunnel;
 
 /// <summary>Replays a request from the VPS on this service's own loopback listener, with the proof the gate wants.</summary>
 public sealed class TunnelReplay

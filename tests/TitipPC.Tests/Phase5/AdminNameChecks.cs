@@ -1,14 +1,14 @@
 using System.Diagnostics;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Core.Setup;
-using ParentalControl.Core.Vps;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Service.Web;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Core.Setup;
+using TitipPC.Core.Vps;
+using TitipPC.Service.Tunnel;
+using TitipPC.Service.Web;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>The admin's own name: stored once, validated, sent to the VPS and used in the texts the child reads.</summary>
 internal static class AdminNameChecks

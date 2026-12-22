@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Vps;
-using ParentalControl.Service.Web;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Services;
+using TitipPC.Core.Vps;
+using TitipPC.Service.Web;
 
-namespace ParentalControl.Service.Tunnel;
+namespace TitipPC.Service.Tunnel;
 
 /// <summary>
 /// Turns a request queued on the VPS while this PC was off into a normal request, once. The applied_queue table

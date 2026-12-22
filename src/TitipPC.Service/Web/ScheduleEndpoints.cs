@@ -2,11 +2,11 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core;
 
-namespace ParentalControl.Service.Web;
+namespace TitipPC.Service.Web;
 
 public static class ScheduleEndpoints
 {

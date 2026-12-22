@@ -1,7 +1,7 @@
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Core.Links;
+namespace TitipPC.Core.Links;
 
 public enum LinkGateState { None, Capped, Cover }
 

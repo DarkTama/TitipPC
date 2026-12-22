@@ -1,7 +1,7 @@
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Core.Services;
+namespace TitipPC.Core.Services;
 
 public enum RequestOutcome { NotFound, Invalid, AlreadyResolved, Approved, ScheduleApproved, Declined }
 

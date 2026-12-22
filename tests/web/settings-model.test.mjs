@@ -4,9 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { GROUPS, ALL_ITEMS, groupOf, MOVED_FROM_CHAT, vpsGroupMode } from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/settings-model.js';
+import { GROUPS, ALL_ITEMS, groupOf, MOVED_FROM_CHAT, vpsGroupMode } from '../../src/TitipPC.Service/wwwroot/js/admin/tabs/settings-model.js';
 
-const WWW = 'src/ParentalControl.Service/wwwroot/';
+const WWW = 'src/TitipPC.Service/wwwroot/';
 const read = (p) => fs.readFileSync(p, 'utf8');
 const dict = (lang) => JSON.parse(read(`${WWW}i18n/${lang}.json`));
 

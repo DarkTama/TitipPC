@@ -2,14 +2,14 @@ using System.ServiceProcess;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Options;
 
-namespace ParentalControl.Service;
+namespace TitipPC.Service;
 
-public sealed class ParentalControlServiceLifetime : WindowsServiceLifetime
+public sealed class TitipPCServiceLifetime : WindowsServiceLifetime
 {
     private readonly SessionTracker _sessionTracker;
     private readonly Serilog.ILogger _logger;
 
-    public ParentalControlServiceLifetime(
+    public TitipPCServiceLifetime(
         IHostEnvironment environment,
         IHostApplicationLifetime applicationLifetime,
         ILoggerFactory loggerFactory,

@@ -15,8 +15,8 @@
     <Using Remove="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\src\ParentalControl.Admin\ParentalControl.Admin.csproj" />
-    <ProjectReference Include="..\..\src\ParentalControl.Agent\ParentalControl.Agent.csproj" />
+    <ProjectReference Include="..\..\src\TitipPC.Admin\TitipPC.Admin.csproj" />
+    <ProjectReference Include="..\..\src\TitipPC.Agent\TitipPC.Agent.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Common\TestTemp.cs" Link="TestTemp.cs" />

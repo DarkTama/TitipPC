@@ -1,7 +1,7 @@
 using Microsoft.Data.Sqlite;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Core.Data;
+namespace TitipPC.Core.Data;
 
 /// <summary>An app in the frequently-used list: minutes over the last 7 and 30 days.</summary>
 public sealed record AppRank(string ProcessName, string WindowTitle, int Minutes7, int Minutes30, DateOnly LastUsed, string DisplayName = "");

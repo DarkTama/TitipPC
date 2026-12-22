@@ -2,14 +2,14 @@ using System.Diagnostics;
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Vps;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Service.Web;
-using ParentalControl.Tests.Phase2c;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Vps;
+using TitipPC.Service.Tunnel;
+using TitipPC.Service.Web;
+using TitipPC.Tests.Phase2c;
 
-namespace ParentalControl.Tests.Phase4;
+namespace TitipPC.Tests.Phase4;
 
 /// <summary>What a request through the VPS may be, against the real web host with TOTP off.</summary>
 internal static class IdentityChecks
@@ -120,7 +120,7 @@ internal static class IdentityChecks
             Debug.Assert(Tunnelled("GET", "/api/turn/state", Anon).Status == 401, "anon is refused on turns");
 
             // Source guards
-            var host = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/Web/WebServerHost.cs"));
+            var host = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/Web/WebServerHost.cs"));
             Debug.Assert(host.IndexOf("UseTunnelGate()", StringComparison.Ordinal) is > 0 && host.IndexOf("UseTunnelGate()", StringComparison.Ordinal) < host.IndexOf("UseTunnelPolicy()", StringComparison.Ordinal)
                 && host.IndexOf("UseTunnelPolicy()", StringComparison.Ordinal) < host.IndexOf("app.UseStaticFiles", StringComparison.Ordinal), "The gate is registered first, then the policy");
             Debug.Assert(host.Contains("if (ctx.TunnelIdentity() is { } tunnelled) return tunnelled.Role == \"admin\";"), "CheckAuth puts the tunnel rule before the TOTP rule");

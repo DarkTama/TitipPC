@@ -6,10 +6,10 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
-using ParentalControl.Shared;
+using TitipPC.Shared;
 using WinFormsScreen = System.Windows.Forms.Screen;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 public partial class WidgetWindow : Window
 {

@@ -1,12 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Vps;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Service.Web;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Vps;
+using TitipPC.Service.Tunnel;
+using TitipPC.Service.Web;
 
-namespace ParentalControl.Tests.Phase4;
+namespace TitipPC.Tests.Phase4;
 
 /// <summary>Asks queued on the VPS become one request each, once, through the live request's rules.</summary>
 internal static class QueueApplyChecks

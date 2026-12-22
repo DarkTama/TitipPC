@@ -1,4 +1,4 @@
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 /// <summary>Warning time before a remote lock. 0 locks at once; otherwise 5 to 60 seconds.</summary>
 public static class LockDelay

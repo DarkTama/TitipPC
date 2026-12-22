@@ -1,10 +1,10 @@
 using System.Diagnostics;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Tests.Phase4;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Tests.Phase4;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>Round 7 dashboard: the date-range schedule answer, the per-hour breakdown, the session lane events.</summary>
 internal static class R7DashboardChecks
@@ -65,13 +65,13 @@ internal static class R7DashboardChecks
             using (var c = DatabaseManager.CreateConnection())
             {
                 using var own = c.CreateCommand();
-                own.CommandText = "INSERT INTO app_activity_hourly (user_id, date, hour, process_name, minutes) VALUES (@u, @d, 9, 'ParentalControl.Agent', 40)";
+                own.CommandText = "INSERT INTO app_activity_hourly (user_id, date, hour, process_name, minutes) VALUES (@u, @d, 9, 'ParentalControl.Agent', 40), (@u, @d, 9, 'TitipPC.Agent', 40)";
                 own.Parameters.AddWithValue("@u", ann.Id);
                 own.Parameters.AddWithValue("@d", day.ToString("yyyy-MM-dd"));
                 own.ExecuteNonQuery();
             }
             var apps = AppUsageRepository.GetHourlyBreakdown(ann.Id, day, day, byChild: false);
-            Debug.Assert(apps.All(p => !p.Label.Contains("ParentalControl")), "Own processes are not in the breakdown");
+            Debug.Assert(apps.All(p => !p.Label.Contains("ParentalControl") && !p.Label.Contains("TitipPC")), "Own processes are not in the breakdown");
             Debug.Assert(apps.Count(p => p.Hour == 9) == 2, "Hour 9 has two parts (Brave merged, Discord): " + string.Join(";", apps.Where(p => p.Hour == 9).Select(p => $"{p.Label}={p.Minutes}")));
             var brave = apps.Single(p => p is { Hour: 9 } && p.Label.Equals("Brave", StringComparison.OrdinalIgnoreCase));
             Debug.Assert(brave.Minutes == 23, "Both process names of Brave are added up");

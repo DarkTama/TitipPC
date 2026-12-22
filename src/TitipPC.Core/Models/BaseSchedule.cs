@@ -1,4 +1,4 @@
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 /// <summary>
 /// A child's standard schedule as the schedule editor shows it. Without a configured limit the values

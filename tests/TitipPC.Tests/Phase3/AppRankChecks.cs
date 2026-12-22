@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using ParentalControl.Core.Data;
+using TitipPC.Core.Data;
 
-namespace ParentalControl.Tests.Phase3;
+namespace TitipPC.Tests.Phase3;
 
 /// <summary>Frequently used apps: 7 and 30 day windows, case merged, newest name and title.</summary>
 internal static class AppRankChecks

@@ -1,7 +1,7 @@
 using System.Globalization;
-using ParentalControl.Core.Data;
+using TitipPC.Core.Data;
 
-namespace ParentalControl.Core.Platform;
+namespace TitipPC.Core.Platform;
 
 public enum PopupTitle
 {

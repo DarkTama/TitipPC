@@ -1,13 +1,13 @@
 using System.Collections.Concurrent;
 using System.Globalization;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Links;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Service.Web;
+using TitipPC.Core.Data;
+using TitipPC.Core.Links;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Service.Tunnel;
+using TitipPC.Service.Web;
 
-namespace ParentalControl.Service;
+namespace TitipPC.Service;
 
 /// <summary>What the usage tick does when a child has used up the allowance.</summary>
 public enum LimitVerdict

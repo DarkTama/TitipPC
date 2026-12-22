@@ -2,11 +2,11 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using Microsoft.Data.Sqlite;
 
-namespace ParentalControl.Core.Data;
+namespace TitipPC.Core.Data;
 
 public static class DatabaseManager
 {
-    private static string DataDirectory => Environment.GetEnvironmentVariable("PARENTAL_CONTROL_DATA_DIR") ?? @"C:\ProgramData\ParentalControl";
+    private static string DataDirectory => Environment.GetEnvironmentVariable("TITIPPC_DATA_DIR") ?? ProductNames.DataDirectory;
     private const string DatabaseFileName = "data.db";
     public const int RetentionDays = 30;
     public const int CapturesRetentionDays = 7;
@@ -23,7 +23,7 @@ public static class DatabaseManager
         if (!dirInfo.Exists)
         {
             Directory.CreateDirectory(DataDirectory);
-            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_DATA_DIR")))
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TITIPPC_DATA_DIR")))
             {
                 try
                 {

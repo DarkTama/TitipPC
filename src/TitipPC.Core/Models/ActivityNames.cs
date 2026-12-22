@@ -1,6 +1,6 @@
-using ParentalControl.Core.Platform;
+using TitipPC.Core.Platform;
 
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 /// <summary>
 /// What the activity record calls an app: which processes are ours (never counted as the child's usage), the family chat
@@ -16,7 +16,12 @@ public static class ActivityNames
     public static readonly string[] ChatWindowNames = ["Keluarga"];
 
     /// <summary>Our own programs. Their windows are not something the child used.</summary>
-    public static readonly string[] OwnProcesses = ["ParentalControl.Agent", "ParentalControl.Admin", "ParentalControl.Service"];
+    public static readonly string[] OwnProcesses = 
+    [
+        ProductNames.AgentProcess, ProductNames.AdminProcess, ProductNames.ServiceProcess,
+        // Rows recorded by a 2.x install stay hidden.
+        LegacyNames.AgentProcess, LegacyNames.AdminProcess, LegacyNames.ServiceProcess
+    ];
 
     private static readonly Dictionary<string, string> Known = new(StringComparer.OrdinalIgnoreCase)
     {

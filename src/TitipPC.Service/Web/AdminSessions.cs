@@ -2,9 +2,9 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
-using ParentalControl.Core.Data;
+using TitipPC.Core.Data;
 
-namespace ParentalControl.Service.Web;
+namespace TitipPC.Service.Web;
 
 /// <summary>
 /// Admin web sessions on the table <c>admin_sessions</c>. Only the SHA-256 of a token is stored, so a copy of the

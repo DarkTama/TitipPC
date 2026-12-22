@@ -3,14 +3,14 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using ParentalControl.Core;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Service.Web;
+using TitipPC.Core;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Service.Tunnel;
+using TitipPC.Service.Web;
 
-namespace ParentalControl.Tests.Phase4;
+namespace TitipPC.Tests.Phase4;
 
 /// <summary>Agent "Hubungkan HP": who the caller is, what the service refuses, and how the status follows the VPS.</summary>
 internal static class LinkChecks

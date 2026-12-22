@@ -2,12 +2,12 @@ using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Vps;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Services;
+using TitipPC.Core.Vps;
 
-namespace ParentalControl.Service.Tunnel;
+namespace TitipPC.Service.Tunnel;
 
 /// <summary>
 /// Watches the VPS from the PC and sends at most one Telegram alert when it stays unreachable past

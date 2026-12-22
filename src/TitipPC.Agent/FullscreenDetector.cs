@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 public static class FullscreenDetector
 {

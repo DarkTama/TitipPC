@@ -1,8 +1,8 @@
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Platform;
+using TitipPC.Core.Data;
+using TitipPC.Core.Platform;
 
-namespace ParentalControl.Service.Tunnel;
+namespace TitipPC.Service.Tunnel;
 
 /// <summary>
 /// A normal chat message for a child who reads the chat on this PC. The VPS calls <c>chat.notice</c> (msgId, convId, from, text, sid);

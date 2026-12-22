@@ -1,13 +1,13 @@
 using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ParentalControl.Admin.Services;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Security;
-using ParentalControl.Core.Setup;
-using ParentalControl.Shared;
+using TitipPC.Admin.Services;
+using TitipPC.Core.Data;
+using TitipPC.Core.Security;
+using TitipPC.Core.Setup;
+using TitipPC.Shared;
 
-namespace ParentalControl.Admin.ViewModels;
+namespace TitipPC.Admin.ViewModels;
 
 /// <summary>The web sign-in code. A key that is only shown (pending) is stored once a code from it passes.</summary>
 public partial class TotpViewModel : ObservableObject

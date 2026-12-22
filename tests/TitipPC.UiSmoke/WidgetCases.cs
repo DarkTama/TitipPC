@@ -1,7 +1,7 @@
 using System.Windows;
-using ParentalControl.Agent;
+using TitipPC.Agent;
 
-namespace ParentalControl.UiSmoke;
+namespace TitipPC.UiSmoke;
 
 internal static class WidgetCases
 {

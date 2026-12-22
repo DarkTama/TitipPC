@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace ParentalControl.Core.Setup;
+namespace TitipPC.Core.Setup;
 
 /// <summary>
 /// The admin's default display name: the full name of the Windows account that runs the Admin app, else its

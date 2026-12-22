@@ -11,10 +11,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/chat"
-	"github.com/darktama/parentalcontrol/server/internal/tunnel"
-	"github.com/darktama/parentalcontrol/server/internal/web"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/chat"
+	"github.com/darktama/titippc/server/internal/tunnel"
+	"github.com/darktama/titippc/server/internal/web"
 )
 
 // famTree is the family UI's own folder (its assets are served at

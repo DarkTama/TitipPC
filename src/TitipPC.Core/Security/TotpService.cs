@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 
-namespace ParentalControl.Core.Security;
+namespace TitipPC.Core.Security;
 
 public static class TotpService
 {

@@ -1,20 +1,20 @@
 using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Links;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Turns;
-using ParentalControl.Core.Vps;
-using ParentalControl.Service;
-using ParentalControl.Service.Chat;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Service.Web;
-using ParentalControl.Tests.Phase2c;
-using ParentalControl.Tests.Phase4;
+using TitipPC.Core.Data;
+using TitipPC.Core.Links;
+using TitipPC.Core.Models;
+using TitipPC.Core.Services;
+using TitipPC.Core.Turns;
+using TitipPC.Core.Vps;
+using TitipPC.Service;
+using TitipPC.Service.Chat;
+using TitipPC.Service.Tunnel;
+using TitipPC.Service.Web;
+using TitipPC.Tests.Phase2c;
+using TitipPC.Tests.Phase4;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>ChatBridge: snapshots, card upserts, unread, partial schedule approval, and the tunnel flag the link gate reads.</summary>
 internal static class ChatBridgeChecks

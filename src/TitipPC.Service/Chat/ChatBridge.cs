@@ -1,13 +1,13 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Turns;
-using ParentalControl.Service.Tunnel;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Services;
+using TitipPC.Core.Turns;
+using TitipPC.Service.Tunnel;
 
-namespace ParentalControl.Service.Chat;
+namespace TitipPC.Service.Chat;
 
 /// <summary>
 /// Mirrors what the family chat on the VPS shows: a snapshot of the PC (<c>fam.snapshot</c>), one card per request

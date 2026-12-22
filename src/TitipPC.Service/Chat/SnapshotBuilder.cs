@@ -1,9 +1,9 @@
 using System.Globalization;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Links;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Data;
+using TitipPC.Core.Links;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Service.Chat;
+namespace TitipPC.Service.Chat;
 
 /// <summary>One day of a child's schedule, as the chat shows it.</summary>
 public sealed record SnapshotDay(string Date, int Minutes, string Start, string End, bool IsException);
@@ -31,7 +31,7 @@ public static class SnapshotBuilder
     }
 
     /// <summary>What changed-detection compares: the snapshot without its clock.</summary>
-    public static string Key(FamSnapshot s) => System.Text.Json.JsonSerializer.Serialize(s with { AsOf = 0 }, ParentalControl.Core.Vps.VpsProtocol.Json);
+    public static string Key(FamSnapshot s) => System.Text.Json.JsonSerializer.Serialize(s with { AsOf = 0 }, TitipPC.Core.Vps.VpsProtocol.Json);
 
     private static SnapshotChild BuildChild(User user, List<ActiveSession> sessions, DateTime now)
     {

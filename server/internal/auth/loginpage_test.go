@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/darktama/parentalcontrol/server/internal/web"
+	"github.com/darktama/titippc/server/internal/web"
 )
 
 // Every page under /v/ for an anonymous visitor and for a signed-in admin:

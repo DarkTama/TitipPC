@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Services;
-using ParentalControl.Tests.Phase2c;
+using TitipPC.Core.Models;
+using TitipPC.Core.Services;
+using TitipPC.Tests.Phase2c;
 
-namespace ParentalControl.Tests.Phase3;
+namespace TitipPC.Tests.Phase3;
 
 /// <summary>Whose page /request shows. A phone is never sent to the admin login.</summary>
 internal static class PortalChecks
@@ -28,7 +28,7 @@ internal static class PortalChecks
         Debug.Assert(PortalUser.Resolve(null, "Ibu", true, two) == (null, false), "Admin ?user= cannot name a parent");
         Debug.Assert(PortalUser.Resolve(null, null, true, two) == (null, false), "Admin with no ?user= has no target");
 
-        var src = TestPaths.RepoRoot() + "/src/ParentalControl.Service/";
+        var src = TestPaths.RepoRoot() + "/src/TitipPC.Service/";
         var state = File.ReadAllText(src + "Web/RequestState.cs");
         Debug.Assert(state.Contains("PortalUser.Resolve") && !state.Contains("/admin"), "The portal has no redirect to the admin pages");
         Debug.Assert(File.ReadAllText(src + "Web/WebServerHost.cs").Contains("app.MapGet(\"/request\", () => WebAssets.Html(\"request/index.html\"))"), "/request always serves the portal");

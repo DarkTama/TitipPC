@@ -1,12 +1,12 @@
-// Usage: dotnet run --project tests/ParentalControl.UiSmoke -c Debug -- <empty output folder>
+// Usage: dotnet run --project tests/TitipPC.UiSmoke -c Debug -- <empty output folder>
 // Writes <case>-<theme>-<lang>.png for every case; any exception gives exit code 1.
-// Never name a ParentalControl.Shared type here: Admin and Agent both define them.
+// Never name a TitipPC.Shared type here: Admin and Agent both define them.
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using ParentalControl.UiSmoke;
+using TitipPC.UiSmoke;
 
 internal static class Program
 {
@@ -15,14 +15,14 @@ internal static class Program
     {
         if (args.Length != 1)
         {
-            Console.Error.WriteLine("Usage: ParentalControl.UiSmoke <output folder>");
+            Console.Error.WriteLine("Usage: TitipPC.UiSmoke <output folder>");
             return 1;
         }
 
-        ParentalControl.Agent.NoticeSounds.Enabled = false; // a smoke run is silent
+        TitipPC.Agent.NoticeSounds.Enabled = false; // a smoke run is silent
         var output = Directory.CreateDirectory(args[0]).FullName;
         var dataDir = TestTemp.NewDir("uismoke");
-        Environment.SetEnvironmentVariable("PARENTAL_CONTROL_DATA_DIR", dataDir);
+        Environment.SetEnvironmentVariable("TITIPPC_DATA_DIR", dataDir);
         TestTemp.BeforeDelete = Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools;
         var current = "startup";
         try
@@ -36,7 +36,7 @@ internal static class Program
                 foreach (var name in new[] { theme == "dark" ? "Tokens.Dark" : "Tokens.Light", "Controls" })
                     app.Resources.MergedDictionaries.Add(new ResourceDictionary
                     {
-                        Source = new Uri($"/ParentalControl.Admin;component/Shared/{name}.xaml", UriKind.Relative)
+                        Source = new Uri($"/TitipPC.Admin;component/Shared/{name}.xaml", UriKind.Relative)
                     });
                 // The strings go in the way the real apps do it (L.Load puts the admin's name in place of {admin}).
                 // L exists in both assemblies, so it is called through reflection from the Agent's copy.
@@ -73,7 +73,7 @@ internal static class Program
 
     private static void LoadStrings(Application app, string lang)
     {
-        var l = Type.GetType("ParentalControl.Shared.L, ParentalControl.Agent", throwOnError: true)!;
+        var l = Type.GetType("TitipPC.Shared.L, TitipPC.Agent", throwOnError: true)!;
         l.GetMethod("Load")!.Invoke(null, [app, lang, SmokeAdminName]);
     }
 

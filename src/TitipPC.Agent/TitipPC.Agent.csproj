@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\ParentalControl.Core\ParentalControl.Core.csproj" />
+    <ProjectReference Include="..\TitipPC.Core\TitipPC.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- Tokens, strings, control styles and theme helpers shared by both WPF apps -->

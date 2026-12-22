@@ -1,4 +1,4 @@
-namespace ParentalControl.Core.Turns;
+namespace TitipPC.Core.Turns;
 
 /// <summary>
 /// ASKING: the holder has the three choices. ESCALATED: waiting for the parent. COUNTDOWN: the holder's

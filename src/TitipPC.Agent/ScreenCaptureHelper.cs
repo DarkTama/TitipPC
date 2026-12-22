@@ -4,7 +4,7 @@ using System.Drawing.Imaging;
 using System.Windows.Forms;
 using System.IO;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 public static class ScreenCaptureHelper
 {

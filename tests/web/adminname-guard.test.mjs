@@ -13,7 +13,7 @@ const I18N_DIRS = [
   'server/internal/web/assets/i18n',
   'server/internal/chat/ui/assets/i18n',
   'server/internal/family/ui/assets/i18n',
-  'src/ParentalControl.Service/wwwroot/i18n',
+  'src/TitipPC.Service/wwwroot/i18n',
 ];
 const jsonFiles = I18N_DIRS.flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith('.json')).map((f) => path.join(d, f)));
 
@@ -40,11 +40,11 @@ test('the WPF string files and the portal decline sheet do not say "orang tua" o
     assert.ok(texts.length > 50, f);
     for (const v of texts) assert.ok(!BAD.test(v), `${f}: ${v}`);
   }
-  assert.ok(!BAD.test(strip(read('src/ParentalControl.Service/wwwroot/js/components/decline-sheet.js'))));
+  assert.ok(!BAD.test(strip(read('src/TitipPC.Service/wwwroot/js/components/decline-sheet.js'))));
 });
 
 test('PopupText.cs string literals do not say "orang tua" or "parent"', () => {
-  const code = read('src/ParentalControl.Core/Platform/PopupText.cs').replace(/\/\/\/.*$/gm, '').replace(/\/\/.*$/gm, '');
+  const code = read('src/TitipPC.Core/Platform/PopupText.cs').replace(/\/\/\/.*$/gm, '').replace(/\/\/.*$/gm, '');
   const literals = [...code.matchAll(/\$?"[^"]*"/g)].map((m) => m[0]);
   assert.ok(literals.length > 20);
   for (const l of literals) assert.ok(!BAD.test(l), l);

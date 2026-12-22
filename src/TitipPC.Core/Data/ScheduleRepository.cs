@@ -1,7 +1,7 @@
 using Microsoft.Data.Sqlite;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Core.Data;
+namespace TitipPC.Core.Data;
 
 public static class ScheduleRepository
 {

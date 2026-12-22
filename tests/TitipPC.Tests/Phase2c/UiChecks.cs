@@ -1,15 +1,15 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
-using ParentalControl.Core;
+using TitipPC.Core;
 
-namespace ParentalControl.Tests.Phase2c;
+namespace TitipPC.Tests.Phase2c;
 
 internal static class UiChecks
 {
     public static void Run()
     {
-        var css = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot/css/tokens.css"));
+        var css = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/wwwroot/css/tokens.css"));
         var dark = TestPaths.CssVars(css, ":root").Where(v => v.Value.StartsWith('#')).ToDictionary(v => v.Key, v => v.Value);
         var light = TestPaths.CssVars(css, ":root[data-theme=light]");
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";

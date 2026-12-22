@@ -15,11 +15,11 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/config"
-	"github.com/darktama/parentalcontrol/server/internal/ratelimit"
-	"github.com/darktama/parentalcontrol/server/internal/store"
-	"github.com/darktama/parentalcontrol/server/internal/web"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/config"
+	"github.com/darktama/titippc/server/internal/ratelimit"
+	"github.com/darktama/titippc/server/internal/store"
+	"github.com/darktama/titippc/server/internal/web"
 )
 
 // DefaultForwardTimeout is how long Forward waits for the PC's res.

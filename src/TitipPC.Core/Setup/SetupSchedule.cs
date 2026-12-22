@@ -1,4 +1,4 @@
-namespace ParentalControl.Core.Setup;
+namespace TitipPC.Core.Setup;
 
 public enum ScheduleError { None, Minutes, Time, Window }
 

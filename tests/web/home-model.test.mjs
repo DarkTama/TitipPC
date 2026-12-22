@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { sessionIdOf, actionRows, chatHref, chatTarget, pendingPhones, phoneLine } from '../../src/ParentalControl.Service/wwwroot/js/admin/tabs/home-model.js';
+import { sessionIdOf, actionRows, chatHref, chatTarget, pendingPhones, phoneLine } from '../../src/TitipPC.Service/wwwroot/js/admin/tabs/home-model.js';
 
 const phone = (id, childSid, status, createdAt = 100, kind = 'phone') => ({ id, childSid, childName: childSid, name: 'HP ' + id, kind, status, createdAt });
 
@@ -49,14 +49,14 @@ test('Chat and Pesan: the chat app through the VPS, the old sheet on the LAN', (
 });
 
 test('the old "HP baru terhubung" strip and its localStorage dismiss are gone', () => {
-  const src = fs.readFileSync('src/ParentalControl.Service/wwwroot/js/admin/tabs/home.js', 'utf8');
+  const src = fs.readFileSync('src/TitipPC.Service/wwwroot/js/admin/tabs/home.js', 'utf8');
   assert.ok(!/newDevices|newDevicesDismissed|localStorage/.test(src));
 });
 
 test('every new Beranda string exists in both languages', () => {
-  const id = JSON.parse(fs.readFileSync('src/ParentalControl.Service/wwwroot/i18n/id.json', 'utf8'));
-  const en = JSON.parse(fs.readFileSync('src/ParentalControl.Service/wwwroot/i18n/en.json', 'utf8'));
-  const src = fs.readFileSync('src/ParentalControl.Service/wwwroot/js/admin/tabs/home.js', 'utf8');
+  const id = JSON.parse(fs.readFileSync('src/TitipPC.Service/wwwroot/i18n/id.json', 'utf8'));
+  const en = JSON.parse(fs.readFileSync('src/TitipPC.Service/wwwroot/i18n/en.json', 'utf8'));
+  const src = fs.readFileSync('src/TitipPC.Service/wwwroot/js/admin/tabs/home.js', 'utf8');
   const keys = [...src.matchAll(/t\(\s*'(admin\.(?:action|home)\.[\w.]+)'/g)].map(m => m[1]);
   assert.ok(keys.length > 10);
   for (const k of keys) assert.ok(id[k] && en[k], k);
@@ -73,11 +73,11 @@ test('sessionIdOf: the Kunci button gets a number, or null so it is disabled wit
 });
 
 test('BUG-3: the real /api/admin/dashboard always sends sessionId, and Beranda uses it only through sessionIdOf', () => {
-  const cs = fs.readFileSync('src/ParentalControl.Service/Web/WebServerHost.cs', 'utf8');
+  const cs = fs.readFileSync('src/TitipPC.Service/Web/WebServerHost.cs', 'utf8');
   // both session objects of the dashboard answer (the sessions list and each child's session) carry sessionId
   assert.ok(/session = session == null \? null : new \{ sessionId = session\.SessionId,/.test(cs), 'child session lacks sessionId');
   assert.ok(/\{\s*sessionId,\s*username = activeSession\.Username/.test(cs), 'the session list lacks sessionId');
-  const home = fs.readFileSync('src/ParentalControl.Service/wwwroot/js/admin/tabs/home.js', 'utf8');
+  const home = fs.readFileSync('src/TitipPC.Service/wwwroot/js/admin/tabs/home.js', 'utf8');
   assert.ok(/lockButton\(username, sessionIdOf\(child\.session\)/.test(home));
   assert.ok(/const sessionId = sessionIdOf\(session\)/.test(home));
 });

@@ -8,8 +8,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\ParentalControl.Core\ParentalControl.Core.csproj" />
-    <ProjectReference Include="..\..\src\ParentalControl.Service\ParentalControl.Service.csproj" />
+    <ProjectReference Include="..\..\src\TitipPC.Core\TitipPC.Core.csproj" />
+    <ProjectReference Include="..\..\src\TitipPC.Service\TitipPC.Service.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\Common\TestTemp.cs" Link="TestTemp.cs" />

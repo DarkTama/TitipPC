@@ -1,9 +1,9 @@
 using System.Windows;
-using ParentalControl.Agent;
-using ParentalControl.Core.Platform;
+using TitipPC.Agent;
+using TitipPC.Core.Platform;
 
 
-namespace ParentalControl.UiSmoke;
+namespace TitipPC.UiSmoke;
 
 internal static class DialogCases
 {

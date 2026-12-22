@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
-namespace ParentalControl.Core;
+namespace TitipPC.Core;
 
 public sealed record NetworkCandidate(string Address, bool HasGateway, bool IsVirtual);
 

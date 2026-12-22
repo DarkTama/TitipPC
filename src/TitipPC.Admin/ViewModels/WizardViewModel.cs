@@ -1,13 +1,13 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using ParentalControl.Admin.Services;
-using ParentalControl.Core;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Setup;
-using ParentalControl.Shared;
+using TitipPC.Admin.Services;
+using TitipPC.Core;
+using TitipPC.Core.Data;
+using TitipPC.Core.Setup;
+using TitipPC.Shared;
 
-namespace ParentalControl.Admin.ViewModels;
+namespace TitipPC.Admin.ViewModels;
 
 /// <summary>
 /// First-run setup: children, base schedule, Telegram and sign-in code, done. Limits are written once,

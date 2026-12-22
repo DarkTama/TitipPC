@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
-namespace ParentalControl.Core.Platform;
+namespace TitipPC.Core.Platform;
 
 /// <summary>
 /// Who owns the other end of a loopback connection: client port, then the process that holds it, then the Windows

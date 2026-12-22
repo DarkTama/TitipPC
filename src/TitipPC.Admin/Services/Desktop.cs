@@ -1,9 +1,9 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Media.Imaging;
-using ParentalControl.Core.Security;
+using TitipPC.Core.Security;
 
-namespace ParentalControl.Admin.Services;
+namespace TitipPC.Admin.Services;
 
 /// <summary>Small desktop helpers the view models share.</summary>
 public static class Desktop

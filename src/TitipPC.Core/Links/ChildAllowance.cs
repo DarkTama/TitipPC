@@ -1,6 +1,6 @@
-using ParentalControl.Core.Models;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Core.Links;
+namespace TitipPC.Core.Links;
 
 /// <summary>
 /// A child's allowance with the phone-link cap applied: <c>min(ChildStatus.Total, free)</c> while capped. A bonus raises the real

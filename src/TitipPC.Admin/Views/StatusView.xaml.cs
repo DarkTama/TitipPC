@@ -1,4 +1,4 @@
-namespace ParentalControl.Admin.Views;
+namespace TitipPC.Admin.Views;
 
 public partial class StatusView : System.Windows.Controls.UserControl
 {

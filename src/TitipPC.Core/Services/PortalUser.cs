@@ -1,6 +1,6 @@
-using ParentalControl.Core.Models;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Core.Services;
+namespace TitipPC.Core.Services;
 
 /// <summary>Whose page the child portal (/request) shows. It never sends the browser to the admin login.</summary>
 public static class PortalUser

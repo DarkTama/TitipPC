@@ -1,20 +1,20 @@
-using ParentalControl.Core.Platform;
+using TitipPC.Core.Platform;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Security;
-using ParentalControl.Core;
-using ParentalControl.Core.Services;
-using ParentalControl.Tests.Phase2c;
-using ParentalControl.Tests.Phase3;
-using ParentalControl.Tests.Phase4;
-using ParentalControl.Tests.Phase5;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Security;
+using TitipPC.Core;
+using TitipPC.Core.Services;
+using TitipPC.Tests.Phase2c;
+using TitipPC.Tests.Phase3;
+using TitipPC.Tests.Phase4;
+using TitipPC.Tests.Phase5;
 
 TestTemp.Init();
 TestTemp.BeforeDelete = Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools;
 // loopback-only hosts, one temp parent, cleanup at exit
-Console.WriteLine("=== Running ParentalControl Self-Checks ===");
+Console.WriteLine("=== Running TitipPC Self-Checks ===");
 
 // 1. Test TOTP service
 var secret = TotpService.GenerateSecret();
@@ -32,7 +32,7 @@ Debug.Assert(qrBytes != null && qrBytes.Length > 0, "QR Code PNG bytes should no
 Debug.Assert(qrBytes[0] == 0x89 && qrBytes[1] == 0x50 && qrBytes[2] == 0x4E && qrBytes[3] == 0x47, "QR should be valid PNG");
 Console.WriteLine("✅ TOTP Service & QR Generation Verification Passed.");
 var tempDir = TestTemp.NewDir("data");
-Environment.SetEnvironmentVariable("PARENTAL_CONTROL_DATA_DIR", tempDir);
+Environment.SetEnvironmentVariable("TITIPPC_DATA_DIR", tempDir);
 try
 {
     // 2. Initialize Database in test environment
@@ -347,7 +347,7 @@ Console.WriteLine("✅ Schedule Exception Precedence & Extended Grace Requests V
 // 15. Test AppVersion & UpdateService SemVer Logic
 Debug.Assert(AppVersion.Current == "2.1.0", "Current version should be 2.1.0");
 Debug.Assert(AppVersion.DisplayName == "v2.1.0", "Display name should be v2.1.0");
-Debug.Assert(AppVersion.GitHubRepo == "DarkTama/WindowsParentalControl", "GitHub repo match");
+Debug.Assert(AppVersion.GitHubRepo == "DarkTama/TitipPC", "GitHub repo match");
 
 Debug.Assert(UpdateService.IsNewerVersion("1.5.1", "1.5.0") == true, "1.5.1 is newer than 1.5.0");
 Debug.Assert(UpdateService.IsNewerVersion("2.0.0", "1.5.0") == true, "2.0.0 is newer than 1.5.0");
@@ -409,8 +409,8 @@ EventRepository.LogEvent(testSid, EventType.SECURITY_ALERT, "Unauthorized admini
 var secEvents = EventRepository.GetEvents(userSid: testSid);
 Debug.Assert(secEvents.Any(e => e.EventType == EventType.SECURITY_ALERT), "SECURITY_ALERT event should be stored and retrievable");
 
-var testLogger = ParentalControl.Core.Logging.LoggingConfig.CreateLogger("Test");
-Debug.Assert(Directory.Exists(Path.Combine(tempDir, "logs")), "Logs follow PARENTAL_CONTROL_DATA_DIR");
+var testLogger = TitipPC.Core.Logging.LoggingConfig.CreateLogger("Test");
+Debug.Assert(Directory.Exists(Path.Combine(tempDir, "logs")), "Logs follow TITIPPC_DATA_DIR");
 var botService = new TelegramBotService(testLogger);
 var resSignIn = botService.SendUserSignInNotificationAsync("testuser", "TEST-PC", DateTime.Now, 120, new TimeOnly(8, 0), new TimeOnly(20, 0)).GetAwaiter().GetResult();
 Debug.Assert(!resSignIn, "SendUserSignInNotificationAsync should return false gracefully when token is unconfigured");
@@ -612,7 +612,7 @@ Debug.Assert(remainingEvents.Any(e => e.Details == "trim-test-4"), "Newest event
 Console.WriteLine("✅ Event Log Cap Verification Passed.");
 
 // Web tokens: contrast, token values and banned CSS
-var wwwRoot = Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot");
+var wwwRoot = Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/wwwroot");
 var tokensCss = File.ReadAllText(Path.Combine(wwwRoot, "css/tokens.css"));
 var darkTokens = TestPaths.CssVars(tokensCss, ":root");
 var lightTokens = TestPaths.CssVars(tokensCss, ":root[data-theme=light]");
@@ -646,12 +646,12 @@ foreach (var (refFile, assetRef) in assetRefs)
     var target = Path.Combine(wwwRoot, assetRef["/assets/".Length..]);
     Debug.Assert(assetRef.EndsWith('/') ? Directory.Exists(target) : File.Exists(target), $"Missing {assetRef} referenced in {refFile}");
 }
-var serviceCsproj = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/ParentalControl.Service.csproj"));
+var serviceCsproj = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/TitipPC.Service.csproj"));
 Debug.Assert(serviceCsproj.Contains("GenerateEmbeddedFilesManifest") && serviceCsproj.Contains("wwwroot\\**"), "wwwroot must be embedded");
 Console.WriteLine("✅ Web Asset References Passed.");
 
 // i18n: id/en parity, used keys exist, no old terminology
-var i18nWww = Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot");
+var i18nWww = Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/wwwroot");
 var idKeys = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(i18nWww, "i18n/id.json"))).RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
 var enKeys = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(i18nWww, "i18n/en.json"))).RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString()!);
 Debug.Assert(idKeys.Keys.OrderBy(k => k).SequenceEqual(enKeys.Keys.OrderBy(k => k)), "id.json and en.json must have the same keys");
@@ -770,10 +770,10 @@ foreach (var (type, details, kind) in new[] {
 Console.WriteLine("✅ Dashboard Read Model Passed.");
 
 // Web API routes: every /api reference in wwwroot is mapped by the host
-var hostSrc = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/Web/WebServerHost.cs"));
-var webSrc = string.Join("\n", Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/Web"), "*.cs").Select(File.ReadAllText));
+var hostSrc = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/Web/WebServerHost.cs"));
+var webSrc = string.Join("\n", Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/Web"), "*.cs").Select(File.ReadAllText));
 var apiRoutes = Regex.Matches(webSrc, @"Map(?:Get|Post|Put|Delete)\(""(/api/[^""]*)""").Select(m => m.Groups[1].Value).ToHashSet();
-var apiRefs = Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot"), "*.*", SearchOption.AllDirectories)
+var apiRefs = Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/wwwroot"), "*.*", SearchOption.AllDirectories)
     .Where(p => p.EndsWith(".js") || p.EndsWith(".html"))
     .SelectMany(p => Regex.Matches(File.ReadAllText(p), @"/api/[A-Za-z0-9_/-]+").Select(m => (File: p, Route: m.Value))).ToList();
 Debug.Assert(apiRefs.Count > 0 && apiRoutes.Count > 0, "Expected API references and routes");
@@ -784,7 +784,7 @@ foreach (var (apiFile, route) in apiRefs.Where(r => !(r.File.EndsWith("settings-
 Console.WriteLine("✅ Web API Routes Passed.");
 
 // Reusable web components: decline reasons match Telegram, and components stay independent of the admin app
-var declineJs = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components/decline-sheet.js"));
+var declineJs = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/wwwroot/js/components/decline-sheet.js"));
 var declineKeys = new[] { "none", "homework", "bedtime", "meal", "rules" }; // Telegram preset numbers 0..4
 foreach (var declineLang in new[] { "id", "en" })
 {
@@ -792,14 +792,14 @@ foreach (var declineLang in new[] { "id", "en" })
     for (var preset = 0; preset < declineKeys.Length; preset++)
     {
         // The web sheet keeps {admin} where Telegram already has the admin's name.
-        var sentence = ParentalControl.Core.Platform.PopupText.DeclineReason(declineLang, preset)
-            .Replace(ParentalControl.Core.Platform.PopupText.AdminName(), "{admin}");
+        var sentence = TitipPC.Core.Platform.PopupText.DeclineReason(declineLang, preset)
+            .Replace(TitipPC.Core.Platform.PopupText.AdminName(), "{admin}");
         Debug.Assert(webRow.Contains($"{declineKeys[preset]}: '{sentence}'"), $"Web and Telegram decline reason differ ({declineLang}): {sentence}");
     }
 }
-var botSrc = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Core/Services/TelegramBotService.cs"));
-Debug.Assert(botSrc.Contains("PopupText.DeclineReason(presetLang, bonusMins)") && ParentalControl.Core.Platform.PopupText.DeclineReason("", 1) == ParentalControl.Core.Platform.PopupText.DeclineReason("id", 1), "Telegram decline reasons follow the child language");
-foreach (var f in Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot/js/components"), "*.js"))
+var botSrc = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Core/Services/TelegramBotService.cs"));
+Debug.Assert(botSrc.Contains("PopupText.DeclineReason(presetLang, bonusMins)") && TitipPC.Core.Platform.PopupText.DeclineReason("", 1) == TitipPC.Core.Platform.PopupText.DeclineReason("id", 1), "Telegram decline reasons follow the child language");
+foreach (var f in Directory.EnumerateFiles(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/wwwroot/js/components"), "*.js"))
 {
     Debug.Assert(!File.ReadAllText(f).Contains("/assets/js/admin/"), $"Component depends on the admin app: {f}");
     Debug.Assert(!File.ReadAllText(f).Contains("innerHTML"), $"Component uses innerHTML: {f}");
@@ -819,7 +819,7 @@ UserRepository.DeleteBySid(freeChild.Sid);
 Console.WriteLine("✅ Schedule Without A Limit Passed.");
 
 // Web admin guards: no old script, no HTML injection or browser dialogs, no loops or stray colours, no dead copy
-var webRoot = Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot");
+var webRoot = Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/wwwroot");
 Debug.Assert(!File.Exists(Path.Combine(webRoot, "js/admin.js")), "Old admin.js must be gone");
 foreach (var dir in new[] { "js/admin", "js/components" })
     foreach (var f in Directory.EnumerateFiles(Path.Combine(webRoot, dir), "*.js", SearchOption.AllDirectories))
@@ -856,24 +856,24 @@ VpsCoreChecks.Run();
 TunnelChecks.Run();
 IdentityChecks.Run();
 AdminSessionChecks.Run();
-ParentalControl.Tests.Phase5.LoopbackChecks.Run();
+TitipPC.Tests.Phase5.LoopbackChecks.Run();
 LinkChecks.Run();
 QueueApplyChecks.Run();
-ParentalControl.Tests.Phase4.EndToEndChecks.Run();
-ParentalControl.Tests.Phase5.EndToEndChecks.Run();
+TitipPC.Tests.Phase4.EndToEndChecks.Run();
+TitipPC.Tests.Phase5.EndToEndChecks.Run();
 GuardChecks4.Run();
 AllowanceChecks.Run();
 ChatBridgeChecks.Run();
 ChatAlertChecks.Run();
 NoticeChecks.Run();
-ParentalControl.Tests.Phase5.AdminNameChecks.Run();
+TitipPC.Tests.Phase5.AdminNameChecks.Run();
 EnforcementChecks.Run();
 VpsMonitorChecks.Run();
 PortalIdentityChecks.Run();
 PcSessionChecks.Run();
-ParentalControl.Tests.Phase5.VpsDeclineChecks.Run();
+TitipPC.Tests.Phase5.VpsDeclineChecks.Run();
 GuardChecks5.Run();
-ParentalControl.Tests.Phase5.R7DashboardChecks.Run();
+TitipPC.Tests.Phase5.R7DashboardChecks.Run();
 ServiceDiChecks.Run();
 
 // Cleanup test user

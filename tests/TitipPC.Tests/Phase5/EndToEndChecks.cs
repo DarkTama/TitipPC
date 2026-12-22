@@ -6,18 +6,18 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Links;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Vps;
-using ParentalControl.Service;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Service.Web;
-using ParentalControl.Tests.Phase2c;
-using ParentalControl.Tests.Phase4;
+using TitipPC.Core.Data;
+using TitipPC.Core.Links;
+using TitipPC.Core.Models;
+using TitipPC.Core.Services;
+using TitipPC.Core.Vps;
+using TitipPC.Service;
+using TitipPC.Service.Tunnel;
+using TitipPC.Service.Web;
+using TitipPC.Tests.Phase2c;
+using TitipPC.Tests.Phase4;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>
 /// Project 5 on this PC, whole chain: the real Go server (dev TLS on localhost, scratch data dir), the real tunnel worker and web

@@ -1,6 +1,6 @@
-using ParentalControl.Core.Data;
+using TitipPC.Core.Data;
 
-namespace ParentalControl.Core.Setup;
+namespace TitipPC.Core.Setup;
 
 public static class SetupState
 {

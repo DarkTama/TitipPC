@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Tests.Phase3;
+namespace TitipPC.Tests.Phase3;
 
 /// <summary>Leftovers: minutes actually taken.</summary>
 internal static class LeftoverChecks

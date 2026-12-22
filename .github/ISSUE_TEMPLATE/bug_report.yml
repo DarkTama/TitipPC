@@ -21,13 +21,13 @@ body:
       label: Component Affected
       description: Which part of the system is experiencing the issue?
       options:
-        - Background Service (ParentalControl.Service)
-        - Desktop Admin UI (ParentalControl.Admin)
-        - Session Agent / Floating Widget (ParentalControl.Agent)
+        - Background Service (TitipPC.Service)
+        - Desktop Admin UI (TitipPC.Admin)
+        - Session Agent / Floating Widget (TitipPC.Agent)
         - Web Admin Portal (/admin)
         - User Request Portal (/request)
         - Telegram Bot Integration
-        - Installer / Setup (ParentalControlSetup.exe)
+        - Installer / Setup (TitipPCSetup.exe)
         - Other
     validations:
       required: true
@@ -73,5 +73,5 @@ body:
     id: logs
     attributes:
       label: Logs / Error Output
-      description: Paste relevant logs from C:\ProgramData\ParentalControl\logs or Event Viewer (DO NOT paste private bot tokens, chat IDs, or TOTP secrets!).
+      description: Paste relevant logs from C:\ProgramData\TitipPC\logs or Event Viewer (DO NOT paste private bot tokens, chat IDs, or TOTP secrets!).
       render: shell

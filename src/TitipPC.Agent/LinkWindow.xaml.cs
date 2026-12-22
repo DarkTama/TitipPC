@@ -5,9 +5,9 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using ParentalControl.Shared;
+using TitipPC.Shared;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 /// <summary>What starting a link gave: a code to show, or the key of the message that says why not.</summary>
 public sealed record LinkStart(string? Url, DateTime ExpiresAt, string? ErrorKey, string? Code = null, string? Address = null);

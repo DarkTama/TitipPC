@@ -24,7 +24,7 @@ Cara lama (file program + systemd) tetap ada di **Bagian 1 sampai 13** di bawah 
 
 | Hal | Nilai |
 |---|---|
-| Nama image | `ghcr.io/darktama/parentalcontrol-server` |
+| Nama image | `ghcr.io/darktama/titippc-server` |
 | Tag | `latest` (versi terbaru dari `main`), `1.2.3` (dari tag `server-v1.2.3`), dan 7 huruf awal SHA commit, misalnya `a1b2c3d` |
 | Platform | linux/amd64 dan linux/arm64 |
 | Port di dalam container | **8080** (HTTP biasa; HTTPS diurus Traefik milik Dokploy) |
@@ -42,7 +42,7 @@ Workflow `.github/workflows/server-image.yml` berjalan saat:
 - ada tag yang diawali `server-v` (misalnya `git tag server-v1.0.0` lalu push tag itu);
 - Anda menjalankannya sendiri: GitHub, tab **Actions**, **Server image**, **Run workflow**.
 
-Sebelum membuat image, workflow menjalankan `go vet` dan `go test`. Jika tes gagal, image tidak dibuat. Setelah selesai, image ada di GitHub, halaman profil Anda, tab **Packages**, `parentalcontrol-server`.
+Sebelum membuat image, workflow menjalankan `go vet` dan `go test`. Jika tes gagal, image tidak dibuat. Setelah selesai, image ada di GitHub, halaman profil Anda, tab **Packages**, `titippc-server`.
 
 Rilis Windows (`release.yml`) tidak terpengaruh: ia hanya jalan untuk tag `v*`.
 
@@ -52,7 +52,7 @@ Package GHCR yang baru dibuat berstatus **private**. Ada dua pilihan. **Disarank
 
 **Pilihan 1 (disarankan): public**
 
-1. GitHub, foto profil, **Your profile**, tab **Packages**, buka `parentalcontrol-server`.
+1. GitHub, foto profil, **Your profile**, tab **Packages**, buka `titippc-server`.
 2. **Package settings**, paling bawah **Danger Zone**, **Change visibility**, pilih **Public**, ketik nama package untuk konfirmasi.
 
 **Pilihan 2: tetap private**
@@ -65,7 +65,7 @@ Package GHCR yang baru dibuat berstatus **private**. Ada dua pilihan. **Disarank
 1. DNS dulu: buat catatan **A** untuk `pc.example.com` ke alamat IP VPS (lihat Bagian 3.6), tunggu sampai `nslookup pc.example.com` benar.
 2. Di Dokploy: **Projects**, pilih atau buat project, **Create Service**, **Application**. Beri nama, misalnya `parentalcontrol-server`.
 3. Buka aplikasi itu, tab **General**, bagian **Provider**, pilih **Docker**.
-4. **Docker Image**: `ghcr.io/darktama/parentalcontrol-server:latest`. Jika package private, isi juga username dan password dari D.2. Simpan (**Save**).
+4. **Docker Image**: `ghcr.io/darktama/titippc-server:latest`. Jika package private, isi juga username dan password dari D.2. Simpan (**Save**).
 
 Jangan tekan **Deploy** dulu. Isi dulu env, volume, dan domain di langkah berikut.
 
@@ -153,7 +153,7 @@ Setiap kali kode di `server/` berubah dan masuk ke `main`, GitHub Actions membua
 
 **Otomatis lewat webhook (opsional).** Dokploy menyediakan Webhook URL per aplikasi (tab **Deployments**, bagian **Webhook URL** atau **Auto Deploy**; letaknya bisa berbeda antarversi). Anda bisa memanggil URL itu dari akhir workflow supaya deploy berjalan sendiri setelah image selesai. Simpan URL itu sebagai secret repositori (misalnya `DOKPLOY_WEBHOOK_URL`), jangan di file workflow. Untuk server yang dipakai satu keluarga, deploy manual setelah mengecek hasilnya lebih aman, jadi webhook tidak diaktifkan secara default.
 
-Untuk mundur ke versi lama: ubah **Docker Image** menjadi tag tertentu, misalnya `ghcr.io/darktama/parentalcontrol-server:a1b2c3d`, lalu Deploy.
+Untuk mundur ke versi lama: ubah **Docker Image** menjadi tag tertentu, misalnya `ghcr.io/darktama/titippc-server:a1b2c3d`, lalu Deploy.
 
 ### D.10 Backup
 

@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Tests.Phase3;
+namespace TitipPC.Tests.Phase3;
 
 /// <summary>Round 6 G: our own windows are not usage, apps show a readable name, and the sign-in detail is the widget's number.</summary>
 internal static class ActivityNameChecks
@@ -15,10 +15,13 @@ internal static class ActivityNameChecks
         var today = DateOnly.FromDateTime(DateTime.Now);
 
         // Own processes: not recorded, and rows already stored are hidden from every query (kept in the table).
-        Debug.Assert(ActivityNames.IsOwnProcess("ParentalControl.Agent") && ActivityNames.IsOwnProcess("parentalcontrol.admin.exe"), "Own processes");
+        Debug.Assert(ActivityNames.IsOwnProcess("ParentalControl.Agent") && ActivityNames.IsOwnProcess("parentalcontrol.admin.exe"), "Own processes of a 2.x install");
+        Debug.Assert(ActivityNames.IsOwnProcess("TitipPC.Agent") && ActivityNames.IsOwnProcess("titippc.admin.exe") && ActivityNames.IsOwnProcess("TitipPC.Service"), "Own processes");
         Debug.Assert(!ActivityNames.IsOwnProcess("msedge") && !ActivityNames.IsOwnProcess(""), "Others are not own");
         AppUsageRepository.AddMinutes(kid.Id, today, "ParentalControl.Agent", "Pesan penting dari DarkTama", 23);
         AppUsageRepository.AddSeconds(kid.Id, today, "ParentalControl.Admin", "Admin", 120);
+        AppUsageRepository.AddMinutes(kid.Id, today, "TitipPC.Agent", "Pesan penting dari DarkTama", 23);
+        AppUsageRepository.AddSeconds(kid.Id, today, "TitipPC.Admin", "Admin", 120);
         using (var c = DatabaseManager.CreateConnection())
         {
             using var legacy = c.CreateCommand();
@@ -32,7 +35,7 @@ internal static class ActivityNameChecks
             legacyHour.Parameters.AddWithValue("@d", today.AddDays(-1).ToString("yyyy-MM-dd"));
             legacyHour.ExecuteNonQuery();
             using var count = c.CreateCommand();
-            count.CommandText = "SELECT COUNT(*) FROM app_usage WHERE user_id = @u AND process_name LIKE 'ParentalControl.%'";
+            count.CommandText = "SELECT COUNT(*) FROM app_usage WHERE user_id = @u AND (process_name LIKE 'ParentalControl.%' OR process_name LIKE 'TitipPC.%')";
             count.Parameters.AddWithValue("@u", kid.Id);
             Debug.Assert(Convert.ToInt32(count.ExecuteScalar()) == 1, "New own samples are not stored; the legacy row stays in the table");
         }

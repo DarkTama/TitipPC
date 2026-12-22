@@ -1,13 +1,13 @@
 using System.Diagnostics;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Core.Vps;
-using ParentalControl.Service.Tunnel;
-using ParentalControl.Tests.Phase4;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Core.Vps;
+using TitipPC.Service.Tunnel;
+using TitipPC.Tests.Phase4;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>Quiet notice cards: where a popup goes (card or message box), the merge rule, the foreground rule, and chat.notice.</summary>
 internal static class NoticeChecks
@@ -116,7 +116,7 @@ internal static class NoticeChecks
     /// <summary>Nothing but the router's one fallback may use the Windows message box.</summary>
     private static void NoNativeOutsideRouter()
     {
-        var src = Path.Combine(ParentalControl.Tests.Phase2c.TestPaths.RepoRoot(), "src");
+        var src = Path.Combine(TitipPC.Tests.Phase2c.TestPaths.RepoRoot(), "src");
         var sep = Path.DirectorySeparatorChar;
         var files = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
             .Where(p => !p.Contains($"{sep}obj{sep}") && !p.Contains($"{sep}bin{sep}"))
@@ -177,7 +177,7 @@ internal static class NoticeChecks
     {
         System.Xml.Linq.XNamespace p = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
         System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
-        var doc = System.Xml.Linq.XDocument.Load(Path.Combine(ParentalControl.Tests.Phase2c.TestPaths.RepoRoot(), "src/Shared/Controls.xaml"));
+        var doc = System.Xml.Linq.XDocument.Load(Path.Combine(TitipPC.Tests.Phase2c.TestPaths.RepoRoot(), "src/Shared/Controls.xaml"));
 
         var tab = doc.Descendants(p + "Style").Single(s => (string?)s.Attribute("TargetType") == "TabItem" && s.Attribute(x + "Key") == null);
         var tabTriggers = tab.Descendants(p + "ControlTemplate.Triggers").Single().Elements().ToList();
@@ -258,11 +258,11 @@ internal static class NoticeChecks
     {
         var limit = new LimitConfig { DailyMinutes = 300, ScheduleStart = new TimeOnly(8, 0), ScheduleEnd = new TimeOnly(19, 19) };
         var evening = new TimeSpan(18, 49, 57);
-        Debug.Assert(ParentalControl.Service.Chat.SnapshotBuilder.RemainingMinutes(4 * 60 + 26, limit, evening) == 29, "The phone shows the window-limited 29 min, like the widget");
-        Debug.Assert(ParentalControl.Service.Chat.SnapshotBuilder.RemainingMinutes(4 * 60 + 26, limit, evening) == EffectiveRemaining.Seconds(4 * 60 + 26, 0, limit, evening) / 60, "Same function as the widget");
-        Debug.Assert(ParentalControl.Service.Chat.SnapshotBuilder.RemainingMinutes(20, limit, new TimeSpan(10, 0, 0)) == 20, "The allowance runs out first: the allowance");
-        Debug.Assert(ParentalControl.Service.Chat.SnapshotBuilder.RemainingMinutes(120, limit, new TimeSpan(20, 0, 0)) == 0, "Outside the window: 0");
-        Debug.Assert(ParentalControl.Service.Chat.SnapshotBuilder.RemainingMinutes(120, null, evening) == 120, "No limit: the allowance");
+        Debug.Assert(TitipPC.Service.Chat.SnapshotBuilder.RemainingMinutes(4 * 60 + 26, limit, evening) == 29, "The phone shows the window-limited 29 min, like the widget");
+        Debug.Assert(TitipPC.Service.Chat.SnapshotBuilder.RemainingMinutes(4 * 60 + 26, limit, evening) == EffectiveRemaining.Seconds(4 * 60 + 26, 0, limit, evening) / 60, "Same function as the widget");
+        Debug.Assert(TitipPC.Service.Chat.SnapshotBuilder.RemainingMinutes(20, limit, new TimeSpan(10, 0, 0)) == 20, "The allowance runs out first: the allowance");
+        Debug.Assert(TitipPC.Service.Chat.SnapshotBuilder.RemainingMinutes(120, limit, new TimeSpan(20, 0, 0)) == 0, "Outside the window: 0");
+        Debug.Assert(TitipPC.Service.Chat.SnapshotBuilder.RemainingMinutes(120, null, evening) == 120, "No limit: the allowance");
     }
 
     private static void Sounds()

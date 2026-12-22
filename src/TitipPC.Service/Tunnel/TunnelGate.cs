@@ -4,10 +4,10 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Vps;
+using TitipPC.Core.Data;
+using TitipPC.Core.Vps;
 
-namespace ParentalControl.Service.Tunnel;
+namespace TitipPC.Service.Tunnel;
 
 /// <summary>
 /// Decides whether a request really came through the VPS tunnel. Only this process's own replay (loopback plus the
@@ -90,7 +90,7 @@ public static class TunnelGate
     };
 
     /// <summary>The restricted child a tunnelled child identity points at.</summary>
-    public static ParentalControl.Core.Models.User? LinkedChild(TunnelIdentity id)
+    public static TitipPC.Core.Models.User? LinkedChild(TunnelIdentity id)
     {
         if (id.Role != "child" || string.IsNullOrEmpty(id.ChildSid)) return null;
         var user = UserRepository.GetBySid(id.ChildSid);

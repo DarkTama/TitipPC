@@ -1,7 +1,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 
-namespace ParentalControl.Core.Setup;
+namespace TitipPC.Core.Setup;
 
 /// <summary>
 /// Locks the data folder (database, VPS secret, captures, logs) to SYSTEM and Administrators.
@@ -10,7 +10,7 @@ namespace ParentalControl.Core.Setup;
 /// </summary>
 public static class DataDirAcl
 {
-    public const string OverrideEnv = "PARENTAL_CONTROL_DATA_DIR";
+    public const string OverrideEnv = "TITIPPC_DATA_DIR";
 
     /// <summary>Returns true when the ACL was applied. A no-op (false) when the data folder is overridden (unless <paramref name="ignoreOverride"/>, for tests) or the call lacks the right to change it.</summary>
     public static bool Apply(string dir, bool ignoreOverride = false)

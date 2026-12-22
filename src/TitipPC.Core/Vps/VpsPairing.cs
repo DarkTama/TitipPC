@@ -1,15 +1,15 @@
 using System.Net.Http.Json;
 using System.Text.Json;
-using ParentalControl.Core.Data;
+using TitipPC.Core.Data;
 
-namespace ParentalControl.Core.Vps;
+namespace TitipPC.Core.Vps;
 
 public sealed record PairResult(bool Ok, string? Error);
 
 /// <summary>Pairs this PC with the VPS using the one-time code printed by <c>pcserver pair</c>.</summary>
 public static class VpsPairing
 {
-    public const string InsecureEnv = "PARENTAL_CONTROL_VPS_INSECURE";
+    public const string InsecureEnv = "TITIPPC_VPS_INSECURE";
     public const string PairPath = "/api/pc/pair";
 
     /// <summary>https only; plain http is accepted for localhost (development).</summary>
@@ -26,7 +26,7 @@ public static class VpsPairing
 
     private static bool IsLocalhost(Uri uri) => uri.IsLoopback && uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>An HttpClient for this address. Accepts any certificate only for localhost with PARENTAL_CONTROL_VPS_INSECURE=1.</summary>
+    /// <summary>An HttpClient for this address. Accepts any certificate only for localhost with TITIPPC_VPS_INSECURE=1.</summary>
     public static HttpClient CreateHttpClient(string baseUrl)
     {
         var handler = new HttpClientHandler();

@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
-using ParentalControl.Core;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
+using TitipPC.Core;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
 
-namespace ParentalControl.Tests.Phase2c;
+namespace TitipPC.Tests.Phase2c;
 
 internal static class MessageChecks
 {
@@ -49,7 +49,7 @@ internal static class MessageChecks
         Debug.Assert(WebAddress.PickLanAddress([new("10.0.0.2", true, true), new("192.168.1.9", false, false)]) == "192.168.1.9", "Physical beats a virtual gateway");
         Debug.Assert(WebAddress.PickLanAddress([new("127.0.0.1", false, false)]) == null, "No network");
         Debug.Assert(WebAddress.AdminUrl("localhost", 5050) == "http://localhost:5050/admin", "URL");
-        var host = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/Web/WebServerHost.cs"));
+        var host = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/Web/WebServerHost.cs"));
         Debug.Assert(Regex.Matches(host, @"language = SettingsRepository\.Get\(SettingsRepository\.KeyLanguagePreset").Count >= 2, "Agent status carries the language");
         Console.WriteLine("✅ Child Messages & Web Address Passed.");
     }

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace ParentalControl.Core.Vps;
+namespace TitipPC.Core.Vps;
 
 /// <summary>Who a tunnelled request speaks for. Role is "admin", "child" or "anon". Go: app.Identity.</summary>
 public sealed record TunnelIdentity(string Role, string? ChildSid = null, string? DeviceId = null);

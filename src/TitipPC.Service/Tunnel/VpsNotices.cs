@@ -1,9 +1,9 @@
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Services;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Services;
 
-namespace ParentalControl.Service.Tunnel;
+namespace TitipPC.Service.Tunnel;
 
 /// <summary>What the PC does when the VPS tells it something happened (calls VPS to PC).</summary>
 public static class VpsNotices

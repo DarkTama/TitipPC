@@ -6,10 +6,10 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
-using ParentalControl.Core.Platform;
-using ParentalControl.Shared;
+using TitipPC.Core.Platform;
+using TitipPC.Shared;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 /// <summary>
 /// The quiet notice cards in the corner of the screen: they never take focus, are not in Alt-Tab, play a Windows sound when they appear (see NoticeRules.SoundFor), and stay out of the

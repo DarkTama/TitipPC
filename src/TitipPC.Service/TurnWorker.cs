@@ -1,10 +1,10 @@
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Turns;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Core.Services;
+using TitipPC.Core.Turns;
 
-namespace ParentalControl.Service;
+namespace TitipPC.Service;
 
 /// <summary>Moves turn requests forward every 5 seconds and does what they ask: warn, lock, tell the parent.</summary>
 public sealed class TurnWorker : BackgroundService

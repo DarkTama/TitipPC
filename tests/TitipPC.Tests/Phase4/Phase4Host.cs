@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Sockets;
-using ParentalControl.Core.Services;
-using ParentalControl.Service;
-using ParentalControl.Service.Web;
+using TitipPC.Core.Services;
+using TitipPC.Service;
+using TitipPC.Service.Web;
 
-namespace ParentalControl.Tests.Phase4;
+namespace TitipPC.Tests.Phase4;
 
 /// <summary>The real web host on a scratch port, started once and shared by the project 4 checks.</summary>
 internal static class Phase4Host
@@ -26,8 +26,8 @@ internal static class Phase4Host
         probe.Start();
         Port = ((IPEndPoint)probe.LocalEndpoint).Port;
         probe.Stop();
-        Environment.SetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT", Port.ToString());
-        Environment.SetEnvironmentVariable("PARENTAL_CONTROL_WEB_LOOPBACK", "1");
+        Environment.SetEnvironmentVariable("TITIPPC_WEB_PORT", Port.ToString());
+        Environment.SetEnvironmentVariable("TITIPPC_WEB_LOOPBACK", "1");
 
         RequestSubmission.Connectivity = () => Task.FromResult(true);
         _tracker = new SessionTracker(Logger);

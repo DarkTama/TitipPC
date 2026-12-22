@@ -4,11 +4,11 @@ using System.Drawing;
 using System.IO;
 using System.Net.Http.Json;
 using System.Windows.Threading;
-using ParentalControl.Core;
-using ParentalControl.Core.Platform;
-using ParentalControl.Shared;
+using TitipPC.Core;
+using TitipPC.Core.Platform;
+using TitipPC.Shared;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 /// <summary>The popup to show. level is "important" (Penting) or "urgent" (Mendesak); a Mendesak has no timeout.</summary>
 public sealed record ActivePromptDto(
@@ -85,7 +85,7 @@ internal static class InputIdle
 /// <summary>Where the service listens. Same port rule as the web host.</summary>
 internal static class ServiceUrl
 {
-    private static readonly int Port = WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"));
+    private static readonly int Port = WebAddress.Port(Environment.GetEnvironmentVariable("TITIPPC_WEB_PORT"));
 
     public static string Api(string path) => $"http://127.0.0.1:{Port}/api/agent/{path}";
 

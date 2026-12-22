@@ -1,13 +1,13 @@
-using ParentalControl.Core.Links;
+using TitipPC.Core.Links;
 using System.Net;
 using Microsoft.AspNetCore.Http;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Core.Services;
-using ParentalControl.Service.Tunnel;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Core.Services;
+using TitipPC.Service.Tunnel;
 
-namespace ParentalControl.Service.Web;
+namespace TitipPC.Service.Web;
 
 public sealed record ScheduleDayView(
     DayOfWeek Day,

@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
-using ParentalControl.Core.Data;
+using TitipPC.Core.Data;
 
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 /// <summary>Validation of the settings the web admin can change.</summary>
 public static class SettingsInput

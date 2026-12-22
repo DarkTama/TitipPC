@@ -1,8 +1,8 @@
 using System.Windows;
-using ParentalControl.Admin.ViewModels;
-using ParentalControl.Shared;
+using TitipPC.Admin.ViewModels;
+using TitipPC.Shared;
 
-namespace ParentalControl.Admin;
+namespace TitipPC.Admin;
 
 public partial class MainWindow : Window
 {

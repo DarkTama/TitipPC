@@ -1,4 +1,4 @@
-namespace ParentalControl.Core;
+namespace TitipPC.Core;
 
 /// <summary>The theme rule shared by the WPF apps: follow Windows unless the user picked one.</summary>
 public static class ThemeChoice

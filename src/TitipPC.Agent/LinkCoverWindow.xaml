@@ -1,4 +1,4 @@
-<Window x:Class="ParentalControl.Agent.LinkCoverWindow"
+<Window x:Class="TitipPC.Agent.LinkCoverWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource agent.link.cover_title}"

@@ -1,4 +1,4 @@
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 /// <summary>
 /// The detail stored with a sign-in event: structured, so the dashboard writes it in its own language.

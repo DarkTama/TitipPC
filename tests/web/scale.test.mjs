@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-const CSS = 'src/ParentalControl.Service/wwwroot/css/';
+const CSS = 'src/TitipPC.Service/wwwroot/css/';
 const files = ['admin.css', 'components.css', 'login.css', ...fs.readdirSync(CSS + 'admin').map((f) => 'admin/' + f)];
 const SPACE = new Set([0, 1, 4, 8, 12, 16, 24, 32, 48]);
 const TYPE = new Set([12, 14, 16, 18, 22, 28]);

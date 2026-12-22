@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/darktama/parentalcontrol/server/internal/push"
+	"github.com/darktama/titippc/server/internal/push"
 )
 
 // Push values from the plan's Global Constraints.

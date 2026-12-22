@@ -1,8 +1,8 @@
 using System.Media;
 using System.Runtime.InteropServices;
-using ParentalControl.Core.Platform;
+using TitipPC.Core.Platform;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 /// <summary>
 /// Plays the Windows sound of a notice card. Soft = the "Notification.IM" event sound when it is registered, else the Asterisk
@@ -15,8 +15,8 @@ public static class NoticeSounds
     [DllImport("winmm.dll", EntryPoint = "PlaySoundW", CharSet = CharSet.Unicode)]
     private static extern bool PlaySound(string sound, IntPtr module, uint flags);
 
-    /// <summary>The checks and the UI smoke run turn this off so a test run is silent (PARENTAL_CONTROL_NO_SOUND=1 does the same).</summary>
-    public static bool Enabled { get; set; } = Environment.GetEnvironmentVariable("PARENTAL_CONTROL_NO_SOUND") != "1";
+    /// <summary>The checks and the UI smoke run turn this off so a test run is silent (TITIPPC_NO_SOUND=1 does the same).</summary>
+    public static bool Enabled { get; set; } = Environment.GetEnvironmentVariable("TITIPPC_NO_SOUND") != "1";
 
     public static void Play(NoticeSound sound)
     {

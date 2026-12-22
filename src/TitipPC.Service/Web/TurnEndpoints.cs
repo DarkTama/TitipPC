@@ -3,14 +3,14 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Turns;
-using ParentalControl.Service.Tunnel;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
+using TitipPC.Core.Services;
+using TitipPC.Core.Turns;
+using TitipPC.Service.Tunnel;
 
-namespace ParentalControl.Service.Web;
+namespace TitipPC.Service.Web;
 
 public static class TurnEndpoints
 {

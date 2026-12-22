@@ -2,13 +2,13 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
-using ParentalControl.Admin.Services;
-using ParentalControl.Core;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Setup;
-using ParentalControl.Shared;
+using TitipPC.Admin.Services;
+using TitipPC.Core;
+using TitipPC.Core.Data;
+using TitipPC.Core.Setup;
+using TitipPC.Shared;
 
-namespace ParentalControl.Admin.ViewModels;
+namespace TitipPC.Admin.ViewModels;
 
 /// <summary>The shell: sidebar state plus the page shown, either the setup wizard or the status page.</summary>
 public partial class MainViewModel : ObservableObject
@@ -45,7 +45,7 @@ public partial class MainViewModel : ObservableObject
         Refresh();
     }
 
-    public static int WebPort => WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT"));
+    public static int WebPort => WebAddress.Port(Environment.GetEnvironmentVariable("TITIPPC_WEB_PORT"));
 
     public bool IsWizard => Current is WizardViewModel;
 

@@ -1,10 +1,10 @@
-using ParentalControl.Core.Links;
+using TitipPC.Core.Links;
 using System.Collections.Concurrent;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Platform;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Platform;
 
-namespace ParentalControl.Service;
+namespace TitipPC.Service;
 
 public sealed class UsageMonitorWorker : BackgroundService
 {

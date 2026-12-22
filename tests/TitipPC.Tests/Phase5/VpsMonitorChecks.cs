@@ -1,9 +1,9 @@
 using System.Diagnostics;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Service.Tunnel;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Service.Tunnel;
 
-namespace ParentalControl.Tests.Phase5;
+namespace TitipPC.Tests.Phase5;
 
 /// <summary>VPS health monitor: threshold, single alert/recovery, offline pause, restart survival, queue fallback.</summary>
 internal static class VpsMonitorChecks

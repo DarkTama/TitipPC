@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using System.Windows.Media.Animation;
-using ParentalControl.Admin.ViewModels;
-using ParentalControl.Shared;
+using TitipPC.Admin.ViewModels;
+using TitipPC.Shared;
 
-namespace ParentalControl.Admin.Views;
+namespace TitipPC.Admin.Views;
 
 public partial class WizardView : System.Windows.Controls.UserControl
 {

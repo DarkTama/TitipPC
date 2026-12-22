@@ -1,8 +1,8 @@
 using System.Windows;
 using System.Windows.Threading;
-using ParentalControl.Shared;
+using TitipPC.Shared;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 /// <summary>
 /// The cover: shown when the free minutes of an unlinked child are used up. Full screen, topmost, a large code that is

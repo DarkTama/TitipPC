@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Serilog;
 
-namespace ParentalControl.Core.Services;
+namespace TitipPC.Core.Services;
 
 public sealed record UpdateCheckResult(
     bool HasUpdate,
@@ -30,9 +30,9 @@ public static class UpdateService
     };
     static UpdateService()
     {
-        HttpClient.DefaultRequestHeaders.Add("User-Agent", "WindowsParentalControl-Updater");
+        HttpClient.DefaultRequestHeaders.Add("User-Agent", ProductNames.UpdaterUserAgent);
         HttpClient.DefaultRequestHeaders.Add("Accept", "application/vnd.github.v3+json");
-        DownloadHttpClient.DefaultRequestHeaders.Add("User-Agent", "WindowsParentalControl-Updater");
+        DownloadHttpClient.DefaultRequestHeaders.Add("User-Agent", ProductNames.UpdaterUserAgent);
     }
     public static async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken cancellationToken = default)
     {
@@ -125,13 +125,13 @@ public static class UpdateService
 
         try
         {
-            var tempDir = Path.Combine(Path.GetTempPath(), "ParentalControlUpdate");
+            var tempDir = Path.Combine(Path.GetTempPath(), ProductNames.UpdateTempFolder);
             if (!Directory.Exists(tempDir))
             {
                 Directory.CreateDirectory(tempDir);
             }
 
-            var installerPath = Path.Combine(tempDir, "ParentalControlSetup_Update.exe");
+            var installerPath = Path.Combine(tempDir, ProductNames.UpdateInstallerFile);
             if (File.Exists(installerPath))
             {
                 try { File.Delete(installerPath); } catch { }

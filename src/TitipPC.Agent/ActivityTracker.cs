@@ -4,9 +4,9 @@ using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
 using System.Text;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 public static class ActivityTracker
 {

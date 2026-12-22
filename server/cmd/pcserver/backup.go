@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/store"
+	"github.com/darktama/titippc/server/internal/store"
 )
 
 // backupHour and backupMinute are the local time of the daily copy (03:10).

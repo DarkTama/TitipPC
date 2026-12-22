@@ -1,11 +1,11 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Turns;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Turns;
 
-namespace ParentalControl.Tests.Phase3;
+namespace TitipPC.Tests.Phase3;
 
 /// <summary>Turn rules and transitions, with "who is using the PC" passed in.</summary>
 internal static class TurnChecks

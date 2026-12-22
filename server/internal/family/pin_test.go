@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/darktama/parentalcontrol/server/internal/devices"
+	"github.com/darktama/titippc/server/internal/devices"
 )
 
 func unlockCookieOf(w *httptest.ResponseRecorder) *http.Cookie {

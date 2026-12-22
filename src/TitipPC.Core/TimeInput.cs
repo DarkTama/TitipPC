@@ -1,4 +1,4 @@
-namespace ParentalControl.Core;
+namespace TitipPC.Core;
 
 /// <summary>
 /// Parses a time typed by an admin: "21:30", "9:05", "21.30", "2130", "930", "7".

@@ -1,8 +1,8 @@
 using System.Diagnostics;
-using ParentalControl.Core.Data;
-using ParentalControl.Tests.Phase2c;
+using TitipPC.Core.Data;
+using TitipPC.Tests.Phase2c;
 
-namespace ParentalControl.Tests.Phase3;
+namespace TitipPC.Tests.Phase3;
 
 internal static class ExceptionChecks
 {
@@ -25,7 +25,7 @@ internal static class ExceptionChecks
         ScheduleExceptionRepository.UpsertRange(kid.Id, today.AddDays(1), today.AddDays(2), 60, new TimeOnly(9, 0), new TimeOnly(10, 0));
         Debug.Assert(UsageRepository.GetUsage(kid.Id, today)!.ScheduleEndExtended == new TimeOnly(23, 0), "A later range leaves today alone");
 
-        var portal = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/ParentalControl.Service/wwwroot/js/request.js"));
+        var portal = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src/TitipPC.Service/wwwroot/js/request.js"));
         Debug.Assert(portal.Contains("date.value = state.today"), "Portal defaults to today");
         Console.WriteLine("✅ Schedule Exception Range Passed.");
     }

@@ -1,8 +1,8 @@
-using ParentalControl.Core.Links;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
+using TitipPC.Core.Links;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
 
-namespace ParentalControl.Core.Turns;
+namespace TitipPC.Core.Turns;
 
 public enum TurnEffectKind { Escalated, WarnHolder, LockHolder }
 

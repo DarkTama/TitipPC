@@ -2,14 +2,14 @@ using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text.Json;
 using Microsoft.Extensions.Hosting;
-using ParentalControl.Core;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Links;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Services;
-using ParentalControl.Core.Vps;
+using TitipPC.Core;
+using TitipPC.Core.Data;
+using TitipPC.Core.Links;
+using TitipPC.Core.Models;
+using TitipPC.Core.Services;
+using TitipPC.Core.Vps;
 
-namespace ParentalControl.Service.Tunnel;
+namespace TitipPC.Service.Tunnel;
 
 /// <summary>A PC to VPS call that failed: the VPS is not connected, did not answer, or answered with an error.</summary>
 public sealed class VpsCallException(string code) : Exception(code)
@@ -148,7 +148,7 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
             }
             _socket = ws;
 
-            var replay = TunnelReplay.ForPort(WebAddress.Port(Environment.GetEnvironmentVariable("PARENTAL_CONTROL_WEB_PORT")), _loopback);
+            var replay = TunnelReplay.ForPort(WebAddress.Port(Environment.GetEnvironmentVariable("TITIPPC_WEB_PORT")), _loopback);
             var watcher = WatchSettingsAsync(config, session);
             var lastRx = new long[] { Environment.TickCount64 };
             var ponged = new bool[1];
@@ -174,7 +174,7 @@ public sealed class TunnelWorker : BackgroundService, ITunnelRpc
                         LinkRuntime.TunnelConnected = true;
                         bridge ??= Chat.ChatBridge.RunAsync(session.Token);
                         // The VPS keeps its own copy of the chat switch; resend it on every connect (the reply is read by this loop).
-                        _ = Task.Run(() => ParentalControl.Service.Web.WebServerHost.ForwardChatSettingsAsync(this));
+                        _ = Task.Run(() => TitipPC.Service.Web.WebServerHost.ForwardChatSettingsAsync(this));
                         break;
                     case "req":
                         _ = Task.Run(() => AnswerRequestAsync(ws, VpsProtocol.Parse<Req>(text), replay, session.Token), session.Token);

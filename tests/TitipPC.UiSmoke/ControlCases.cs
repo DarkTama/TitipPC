@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Markup;
 
-namespace ParentalControl.UiSmoke;
+namespace TitipPC.UiSmoke;
 
 /// <summary>A gallery of the Controls.xaml styles.</summary>
 internal static class ControlCases

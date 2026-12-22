@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
+	"github.com/darktama/titippc/server/internal/app"
 )
 
 // "/" does not look at the chat switch. The dashboard (/admin) is the admin's home while the PC is

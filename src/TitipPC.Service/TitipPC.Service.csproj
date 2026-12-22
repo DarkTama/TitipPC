@@ -19,6 +19,6 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\ParentalControl.Core\ParentalControl.Core.csproj" />
+    <ProjectReference Include="..\TitipPC.Core\TitipPC.Core.csproj" />
   </ItemGroup>
 </Project>

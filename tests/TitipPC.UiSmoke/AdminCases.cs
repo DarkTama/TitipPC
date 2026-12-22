@@ -1,15 +1,15 @@
 using System.Windows;
-using ParentalControl.Admin;
-using ParentalControl.Admin.Services;
-using ParentalControl.Admin.ViewModels;
-using ParentalControl.Admin.Views;
-using ParentalControl.Core;
-using ParentalControl.Core.Data;
-using ParentalControl.Core.Models;
-using ParentalControl.Core.Setup;
-using ParentalControl.Core.Vps;
+using TitipPC.Admin;
+using TitipPC.Admin.Services;
+using TitipPC.Admin.ViewModels;
+using TitipPC.Admin.Views;
+using TitipPC.Core;
+using TitipPC.Core.Data;
+using TitipPC.Core.Models;
+using TitipPC.Core.Setup;
+using TitipPC.Core.Vps;
 
-namespace ParentalControl.UiSmoke;
+namespace TitipPC.UiSmoke;
 
 internal static class AdminCases
 {

@@ -1,8 +1,9 @@
+using TitipPC.Core;
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace ParentalControl.Agent;
+namespace TitipPC.Agent;
 
 public enum CornerPreset
 {
@@ -24,7 +25,7 @@ public sealed class WidgetSettings
 
     public static string SettingsFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "ParentalControl",
+        ProductNames.UserFolder,
         "widget.json");
 
     public static WidgetSettings Load()

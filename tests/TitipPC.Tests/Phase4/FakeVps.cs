@@ -3,9 +3,9 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using ParentalControl.Core.Vps;
+using TitipPC.Core.Vps;
 
-namespace ParentalControl.Tests.Phase4;
+namespace TitipPC.Tests.Phase4;
 
 /// <summary>A stand-in for the VPS end of the tunnel: an HttpListener that upgrades to a WebSocket.</summary>
 internal sealed class FakeVps : IDisposable

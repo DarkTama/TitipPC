@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.FileProviders;
 
-namespace ParentalControl.Service.Web;
+namespace TitipPC.Service.Web;
 
 /// <summary>The web files from wwwroot, embedded in the service assembly.</summary>
 public static class WebAssets

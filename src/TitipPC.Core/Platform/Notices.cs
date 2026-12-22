@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace ParentalControl.Core.Platform;
+namespace TitipPC.Core.Platform;
 
 /// <summary>One quiet card for the corner of a child's screen. Names are the wire names of the agent status.</summary>
 /// <param name="kind">info (6 s), warning (10 s) or sticky (until closed).</param>

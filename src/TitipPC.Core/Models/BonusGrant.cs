@@ -1,6 +1,6 @@
-using ParentalControl.Core.Data;
+using TitipPC.Core.Data;
 
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 public sealed record BonusGrantResult(int TotalBonusMinutes, TimeOnly? ScheduleEndExtendedTo, int TakenMinutes = 0)
 {

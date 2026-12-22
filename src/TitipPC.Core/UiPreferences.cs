@@ -1,12 +1,12 @@
 using System.Text.Json;
 
-namespace ParentalControl.Core;
+namespace TitipPC.Core;
 
 /// <summary>Per-user look of the WPF apps. Kept outside the database because the agent runs as a standard user.</summary>
 public sealed record UiPreferences(string Theme = "system", string Language = "id", string AdminName = "")
 {
     private static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ParentalControl", "ui.json");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), ProductNames.UserFolder, "ui.json");
 
     public static UiPreferences Load(string? path = null)
     {

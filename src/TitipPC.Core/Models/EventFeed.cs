@@ -1,4 +1,4 @@
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 /// <summary>
 /// Turns a stored event into the kind the web admin has copy for. Grants and decisions are stored under

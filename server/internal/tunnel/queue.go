@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/darktama/parentalcontrol/server/internal/app"
-	"github.com/darktama/parentalcontrol/server/internal/web"
+	"github.com/darktama/titippc/server/internal/app"
+	"github.com/darktama/titippc/server/internal/web"
 )
 
 // Queue errors (the code is the text, so it can go straight into a JSON answer).

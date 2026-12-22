@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace ParentalControl.Core.Models;
+namespace TitipPC.Core.Models;
 
 /// <summary>The optional from/to dates of the schedule endpoint: both or neither, yyyy-MM-dd, at most 42 days (six calendar weeks).</summary>
 public static class DateRangeQuery
