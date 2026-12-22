@@ -345,8 +345,8 @@ Debug.Assert(latestReq != null && latestReq.Id == schedReq.Id, "Latest request s
 Console.WriteLine("✅ Schedule Exception Precedence & Extended Grace Requests Verification Passed.");
 
 // 15. Test AppVersion & UpdateService SemVer Logic
-Debug.Assert(AppVersion.Current == "2.0.0", "Current version should be 2.0.0");
-Debug.Assert(AppVersion.DisplayName == "v2.0.0", "Display name should be v2.0.0");
+Debug.Assert(AppVersion.Current == "2.1.0", "Current version should be 2.1.0");
+Debug.Assert(AppVersion.DisplayName == "v2.1.0", "Display name should be v2.1.0");
 Debug.Assert(AppVersion.GitHubRepo == "DarkTama/WindowsParentalControl", "GitHub repo match");
 
 Debug.Assert(UpdateService.IsNewerVersion("1.5.1", "1.5.0") == true, "1.5.1 is newer than 1.5.0");
