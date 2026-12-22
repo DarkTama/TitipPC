@@ -22,7 +22,7 @@ import { createList } from './views/list.js';
 import { createThread } from './views/thread.js';
 import { openSettings } from './views/settings.js';
 import { dropPcPush, isPcSession } from './push.js';
-import { isSeen, soundOn, chimeForMessage, chimeForSync, createChime, unlockOnGesture } from './sound.js';
+import { isSeen, pageSounds, soundOn, chimeForMessage, chimeForSync, createChime, unlockOnGesture } from './sound.js';
 import { createInstallUi } from './views/banner.js';
 import { showLock } from './views/lock.js';
 import { openSheet, askSheet, toast } from './views/sheet.js';
@@ -418,9 +418,9 @@ const chime = createChime(window);
 unlockOnGesture(document, chime);
 let lastQuiet = null; // the server's quiet-hours flag on the last live message (null: none seen yet)
 const pcSession = () => isPcSession(store.me());
-// A PC session has the Agent's cards in the corner of the screen (they sound themselves): no chime from the page there.
+// On a PC session only the focused window sounds (sound.js, pageSounds).
 function maybeChime(on) {
-  if (on && !pcSession() && soundOn(localStorage)) chime.play();
+  if (on && pageSounds(pcSession(), isSeen(document)) && soundOn(localStorage)) chime.play();
 }
 
 // Read markers and the "seen" report use one rule: the page is shown and has the focus.

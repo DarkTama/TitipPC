@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { soundOn, setSoundOn, isSeen, chimeForMessage, chimeForSync, createChime, unlockOnGesture, SOUND_KEY } from '../../server/internal/chat/ui/assets/js/sound.js';
+import { pageSounds, soundOn, setSoundOn, isSeen, chimeForMessage, chimeForSync, createChime, unlockOnGesture, SOUND_KEY } from '../../server/internal/chat/ui/assets/js/sound.js';
 
 const mem = () => {
   const m = new Map();
@@ -25,6 +25,13 @@ test('seen = visible AND focused', () => {
   assert.equal(isSeen({ visibilityState: 'visible', hasFocus: () => false }), false); // a window behind other apps
   assert.equal(isSeen({ visibilityState: 'hidden', hasFocus: () => true }), false);
   assert.equal(isSeen({ visibilityState: 'visible', hasFocus() { throw new Error('x'); } }), false);
+});
+
+test('on a PC session only the focused window sounds: behind it the Agent card does', () => {
+  assert.equal(pageSounds(true, true), true);
+  assert.equal(pageSounds(true, false), false);
+  assert.equal(pageSounds(false, true), true);
+  assert.equal(pageSounds(false, false), true);
 });
 
 test('chime decision for one live message', () => {

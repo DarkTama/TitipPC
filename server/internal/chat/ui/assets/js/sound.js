@@ -31,6 +31,13 @@ export function isSeen(doc) {
   }
 }
 
+// A PC session gets the Agent's cards in the corner of the screen, and those sound by themselves. No card is made
+// while one of its chat windows is focused (the server sees a visible socket), so that window has to sound itself.
+// A window that is not focused stays silent: the card is on its way. One focused window, so never two sounds.
+export function pageSounds(pcSession, seen) {
+  return !pcSession || seen;
+}
+
 // One live message: should the page chime? `quiet` is the server's flag on the frame (same rule as push).
 export function chimeForMessage({ own, deleted = false, convOpen, seen, quiet, enabled }) {
   if (!enabled || own || deleted || quiet) return false;

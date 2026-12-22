@@ -250,7 +250,8 @@ try {
 
   check('sound checks: quiet hours moved away from this run', noQuietNow('S-KAKAK') && noQuietNow('S-ADIK'));
   // The chime: the real page code runs; only the WebAudio entry point is replaced by a counter (the sound itself cannot be heard here).
-  await kid.send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__osc = 0; window.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; } resume() { return Promise.resolve(); } createOscillator() { window.__osc++; return { frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; } createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } };` });
+  const chimeStub = `window.__osc = 0; window.AudioContext = class { constructor() { this.state = 'running'; this.currentTime = 0; this.destination = {}; } resume() { return Promise.resolve(); } createOscillator() { window.__osc++; return { frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; } createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; } };`;
+  await kid.send('Page.addScriptToEvaluateOnNewDocument', { source: chimeStub });
   await kid.goto('about:blank', 300); // a new document, so the stub is installed before the page runs
   await kid.goto(O + '/chat#/c/' + direct, 3500);
   const osc = () => kid.evalJs('window.__osc');
@@ -580,6 +581,29 @@ try {
   await say(admin, whileOpen);
   await sleep(2500);
   check('notice: no chat.notice while the chat window of that child is open and visible', fake.calls.filter((c) => c.op === 'chat.notice').length === noticesOpen);
+  // r8: on the PC no card comes while the chat window is focused, so the page itself sounds for another conversation.
+  await pc.send('Page.addScriptToEvaluateOnNewDocument', { source: chimeStub });
+  await pc.goto('about:blank', 300);
+  await pc.goto(O + '/chat#/c/' + direct, 3000);
+  const pcOsc = () => pc.evalJs('window.__osc');
+  const group = JSON.parse(await pc.evalJs(`fetch('/api/chat/me').then(r => r.text())`)).convs.find((c) => c.id !== direct && c.kind !== 'direct')?.id;
+  const sendTo = (conv) => admin.evalJs(`fetch('/api/chat/msgs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conv: ${conv}, clientId: 'r8-' + Math.random().toString(36).slice(2, 14), kind: 'text', body: 'r8 ${randomBytes(2).toString('hex')}' }) }).then(r => r.status)`);
+  const heard = async (conv) => { const n = await pcOsc(); const st = await sendTo(conv); await sleep(2500); return st === 200 || st === 201 ? (await pcOsc()) - n : 'send ' + st; };
+  const inOpen = await heard(direct);
+  check('r8 pc sound: a message in the open conversation of the focused chat window is silent', inOpen === 0, String(inOpen));
+  const noticesGroup = fake.calls.filter((c) => c.op === 'chat.notice').length;
+  const inOther = await heard(group);
+  check('r8 pc sound: a message in another conversation makes one sound in the focused window, and no card is asked from the PC', inOther === 1 && fake.calls.filter((c) => c.op === 'chat.notice').length === noticesGroup, `conv ${group}: ${inOther}`);
+  await blurPage(pc);
+  await sleep(600);
+  const behind = await heard(group);
+  check('r8 pc sound: with the window behind, the page stays silent and the PC gets the card (which sounds by itself)', behind === 0 && fake.calls.filter((c) => c.op === 'chat.notice').length === noticesGroup + 1, `${behind}`);
+  await focusPage(pc);
+  await pc.evalJs(`localStorage.setItem('pc.msgSound', '0')`);
+  await sleep(600);
+  const off = await heard(group);
+  check('r8 pc sound: nothing with "Suara pesan" off', off === 0, String(off));
+  await pc.evalJs(`localStorage.removeItem('pc.msgSound')`);
   await pc.goto('about:blank', 300);
 
   // ---- Beranda "Perlu tindakan" (round 2, worker H): the real dashboard files through the fake PC ----
